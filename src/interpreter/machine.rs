@@ -242,7 +242,7 @@ impl<'a,X> Machine<'a,X> {
         }
     }
 
-    pub fn print_stack_trace(&self, ) {
+    pub fn print_stack_trace(&self, show_src:bool,) {
         //google says so
         eprintln!("Stack Trace:");
 
@@ -311,13 +311,16 @@ impl<'a,X> Machine<'a,X> {
                     eprint!(
                         "\tBuildFunc({path:?},{func_ind},{instr_rel_ind}/{instr_rel_len}) :: {func_display}({params}){captures}"
                     );
+
                     if let Some(loc) = loc {
                         eprint!(", at {loc}");
                     }
                     eprintln!();
 
-                    if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
-                        eprintln!("{}", error_line_src(src, loc));
+                    if show_src {
+                        if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
+                            eprintln!("{}", error_line_src(src, loc));
+                        }
                     }
                 }
 
@@ -333,13 +336,16 @@ impl<'a,X> Machine<'a,X> {
                         "\tInclude({path:?},{}/{})",
                         frame_instr_pos, build.main_instruct_len
                     );
+
                     if let Some(loc) = loc {
                         eprint!(", at {loc}");
                     }
                     eprintln!();
 
-                    if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
-                        eprintln!("{}", error_line_src(src, loc));
+                    if show_src {
+                        if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
+                            eprintln!("{}", error_line_src(src, loc));
+                        }
                     }
                 }
                 FrameInfo::Main { build } => {
@@ -348,13 +354,16 @@ impl<'a,X> Machine<'a,X> {
                     let loc = b.instr_locs.get(&frame_instr_pos).copied();
 
                     eprint!("\tMain({path:?},{}/{})", frame_instr_pos, b.main_instruct_len);
+
                     if let Some(loc) = loc {
                         eprint!(", at {loc}");
                     }
                     eprintln!();
 
-                    if let (Some(src), Some(loc)) = (b.src.as_ref().map(|s| s.as_str()), loc) {
-                        eprintln!("{}", error_line_src(src, loc));
+                    if show_src {
+                        if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
+                            eprintln!("{}", error_line_src(src, loc));
+                        }
                     }
                 }
             }
@@ -913,15 +922,27 @@ impl<'a,X> Machine<'a,X> {
             Instruction::SetStackVar(stack_offset_ind,allow_void) => { //
                 let result_val=self.result_val();
 
+                // let void_ok=*allow_void || !result_val.is_void();
+
                 if !*allow_void && result_val.is_void() {
                     // let v=self.copy_val(result_val)?.clone_root();
                     // println!("v4 {v:?}");
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
 
-                let v=self.copy_val(result_val)?.clone_root(); //should be root, since on stack
+                //should be cloning result_val as root?
+                let v=if result_val.is_void() {
+                    result_val.clone_root() //don't copy
+                } else {
+                    self.copy_val(result_val.clone_root())?.clone_root() //should be root, since on stack
+                };
 
-                if v.is_void() { return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr)); }
+                // if v.is_void() { return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr)); }
+
+                //so if copy returns void, then error, but if result val was void, and allow void, then ok
+                if v.is_void() && !result_val.is_void()  {
+                    return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
+                }
 
                 self.set_stack_offset_val(*stack_offset_ind, v)?;
 
@@ -937,7 +958,7 @@ impl<'a,X> Machine<'a,X> {
                 self.set_result_val(v.clone_root());
             }
             Instruction::MakeStackVarRef(stack_offset_ind) => {
-                let v = self.copy_val(self.get_stack_offset_value(*stack_offset_ind)?)?.clone_leaf();
+                let v = self.copy_val(self.get_stack_offset_value(*stack_offset_ind)?)?.clone_leaf(); //why copy?
                 let v2=Value::custom_managed_mut(v, self.gc_scope);
                 self.set_stack_offset_val(*stack_offset_ind, v2)?;
                 // self.debugger.set_stack_val_offset_from_last(*stack_offset_ind);
@@ -950,7 +971,13 @@ impl<'a,X> Machine<'a,X> {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
 
-                let to_val=self.copy_val(result_val.clone_leaf())?;
+                let to_val=self.copy_val(result_val.clone_leaf())?; //why copy ? because sets always copy?
+
+
+                if to_val.is_void() && !result_val.is_void()  {
+                    return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
+                }
+
                 let custom=self.get_stack_offset_value(*stack_offset_ind)?.as_custom();
 
                 // if custom.is_type::<GlobalAccessRef>() {
@@ -1006,8 +1033,8 @@ impl<'a,X> Machine<'a,X> {
                         return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar ));
                     }
 
-                    let v=self.copy_val(data.clone_leaf())?; //leaf, to skip incr root count
-
+                    // let v=self.copy_val(data.clone_leaf())?; //leaf, to skip incr root count //why copy?
+                    let v=data.clone_leaf();
                     self.set_result_val(v);
                     Ok(())
                 })?;
@@ -1016,64 +1043,64 @@ impl<'a,X> Machine<'a,X> {
             }
 
 
-            Instruction::CallStackVarDeref(stack_offset_ind,params_num,call_name) => {
-                let params_num=*params_num;
+            // Instruction::CallStackVarDeref(stack_offset_ind,params_num,call_name) => {
+            //     let params_num=*params_num;
 
-                let custom=self.get_stack_offset_value(*stack_offset_ind)?.as_custom();
+            //     let custom=self.get_stack_offset_value(*stack_offset_ind)?.as_custom();
 
-                // if custom.is_type::<GlobalAccessRef>() {
-                //     let data=custom.data_clone::<GlobalAccessRef>()
-                //         .or_else(|e|Err(MachineError::from_machine(&self, e.into())))?;
-                //     let var_data=data.var.as_custom().data_clone::<Value>()
-                //         .or_else(|e|Err(MachineError::from_machine(&self, e.into())))?;
+            //     // if custom.is_type::<GlobalAccessRef>() {
+            //     //     let data=custom.data_clone::<GlobalAccessRef>()
+            //     //         .or_else(|e|Err(MachineError::from_machine(&self, e.into())))?;
+            //     //     let var_data=data.var.as_custom().data_clone::<Value>()
+            //     //         .or_else(|e|Err(MachineError::from_machine(&self, e.into())))?;
 
-                //     let name = call_name.clone().or_else(|| Some(data.name.clone()));
+            //     //     let name = call_name.clone().or_else(|| Some(data.name.clone()));
 
-                //     if !var_data.is_undefined() {
+            //     //     if !var_data.is_undefined() {
 
-                //         // self.debugger.add_func_name(data.name.as_str());
+            //     //         // self.debugger.add_func_name(data.name.as_str());
 
-                //         if self.inner_call_value(params_num,var_data,false, name)? {
-                //             return Ok(()); //continue;
-                //         }
-                //     } else if let Some(v)=self.constant_get(data.name.as_str())  //not needed for deref? there was the option  for globals (and constants) being captured
+            //     //         if self.inner_call_value(params_num,var_data,false, name)? {
+            //     //             return Ok(()); //continue;
+            //     //         }
+            //     //     } else if let Some(v)=self.constant_get(data.name.as_str())  //not needed for deref? there was the option  for globals (and constants) being captured
 
-                //     {
-                //         //call v
+            //     //     {
+            //     //         //call v
 
-                //         // self.debugger.add_func_name(data.name.as_str());
+            //     //         // self.debugger.add_func_name(data.name.as_str());
 
-                //         if self.inner_call_value(params_num,v,false, name)? {
-                //             return Ok(()); //continue;
-                //         }
-                //     } else if let Some(x)=self.get_method(data.name.as_str(), params_num) {
-                //         // self.debugger.add_func_name(data.name.as_str());
-                //         if self.inner_call_vm_method(params_num, x,true,data.name.clone())? {
-                //             return Ok(());
-                //         }
-                //         //return Ok(()); //continue;
-                //     } else {
-                //         let param_types=self.get_stack_param_types(params_num);
-                //         return Err(MachineError::from_machine(self, MachineErrorType::GlobalFuncOrMethodNotFound(data.name.to_string(),param_types) ));
-                //     }
-                // } else {
-                let data=custom.data_clone::<Value>()
-                    .or_else(|e|Err(MachineError::from_machine(&self, e.into())))?;
+            //     //         if self.inner_call_value(params_num,v,false, name)? {
+            //     //             return Ok(()); //continue;
+            //     //         }
+            //     //     } else if let Some(x)=self.get_method(data.name.as_str(), params_num) {
+            //     //         // self.debugger.add_func_name(data.name.as_str());
+            //     //         if self.inner_call_vm_method(params_num, x,true,data.name.clone())? {
+            //     //             return Ok(());
+            //     //         }
+            //     //         //return Ok(()); //continue;
+            //     //     } else {
+            //     //         let param_types=self.get_stack_param_types(params_num);
+            //     //         return Err(MachineError::from_machine(self, MachineErrorType::GlobalFuncOrMethodNotFound(data.name.to_string(),param_types) ));
+            //     //     }
+            //     // } else {
+            //     let data=custom.data_clone::<Value>()
+            //         .or_else(|e|Err(MachineError::from_machine(&self, e.into())))?;
 
-                if data.is_undefined() {
-                    return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar ));
-                }
+            //     if data.is_undefined() {
+            //         return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar ));
+            //     }
 
-                //
-                //let v=self.copy_val(data.clone())?;
-                let v=data;
+            //     //
+            //     //let v=self.copy_val(data.clone())?;
+            //     let v=data;
 
-                if self.inner_call_value(params_num,v,false, call_name.clone())? {
-                    return Ok(()); //continue;
-                }
-                // }
+            //     if self.inner_call_value(params_num,v,false, call_name.clone())? {
+            //         return Ok(()); //continue;
+            //     }
+            //     // }
 
-            }
+            // }
             // Instruction::DeclGlobalVar(symbol) => {
             //     self.var_scope.decl(symbol.as_str(),None).or_else(|e|Err(MachineError::from_machine(&self, e.error_type)))?;
             // }

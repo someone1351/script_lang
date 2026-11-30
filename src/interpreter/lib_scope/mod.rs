@@ -1,0 +1,552 @@
+// use std::any::Any;
+// use std::cell::Cell;
+// use std::cell::RefCell;
+use std::collections::HashMap;
+use std::collections::HashSet;
+// use std::collections::HashSet;
+// use std::marker::PhantomData;
+// use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::Mutex;
+
+// use parking_lot::Mutex;
+
+use crate::interpreter::lib_scope::arg::Arg;
+use crate::interpreter::lib_scope::fast_any_shape::classify_fast_any_shape;
+use crate::interpreter::lib_scope::fast_any_shape::FastAnyShape;
+// use crate::interpreter::lib_scope::arg_node::ArgNode;
+use crate::interpreter::lib_scope::hash_arg::HashArg;
+use crate::interpreter::lib_scope::method_entry::MethodEntry;
+use crate::interpreter::lib_scope::method_input::MethodInput;
+use crate::interpreter::lib_scope::method_key::MethodKey;
+use crate::interpreter::lib_scope::method_key::MethodKeyRef;
+use crate::interpreter::lib_scope::method_key::MethodLookup;
+pub use crate::interpreter::lib_scope::method_type::MethodType;
+use crate::BuildT;
+
+// use super::super::common::*;
+use super::libs;
+// use super::var_scope::*;
+use super::error::*;
+use super::func_context::*;
+use super::value::*;
+// use super::machine::*;
+// use super::data::*;
+
+mod arg;
+mod fast_any_shape;
+mod hash_arg;
+mod method;
+mod method_entry;
+mod method_input;
+mod method_key;
+mod method_type;
+
+pub use method::Method;
+/*
+* have option to use method as get_field or not ?
+
+TODO
+* add num() ?
+* allow specific float/int types eg .int_type::<i32>()
+
+* allow i32 custom to be read as int param
+*/
+
+/*
+[params_num][method_name][params]=[]
+[method_name][params_num][params]=[]
+[method_name][params]=[]
+
+
+* hash by method name
+** then by params num
+*** or can just hash a vec of param types?
+** then by param types
+** then have vec of methods matching that
+
+* hash all customs (mut,immut) as custom
+** then store customs in vec,
+*** sorted by containing most muts to less
+*** just check the mut params against the input params
+** check in order: custom_ref_mut, custom_mut, custom_ref, custom
+*** is custom_mut needed?
+**** since mut is used primararily as a way to modify a custom in place
+**** can rename custom_mut_ref => custom_mut, custom_ref => custom, custom => custom_copy
+***** or just custom_mut_ref => custom_mut
+****** so its just custom_mut, custom_ref, custom
+** how to handle custom any?
+*** are they even needed?
+
+** also store ones with any at the back, the more anys, the further back
+*** what about custom_any_mut?
+**** would need to priortise above typed immut
+**** get rid of the mut anys?
+***** what are they needed for anyway?
+
+
+* if method has variadic, is it optional or atleast one param must be avail for it?
+* in method_input, varidic is the last param? think so
+
+* could limit any params to the end, so can hash first params
+** could make any's like variadic, and specified at the end
+*** only problem is can't have .or_any()
+** what about infix methods eg add(any,string), add(string,any)
+*** could have special case for 2 param methods, with any as first
+* for methods with variadic that are optional, can store node search at end of it?
+
+*/
+
+/*
+
+* remove custom_mut, not needed, probably rename custom_mut_ref to custom_mut
+* hash all customs (mut,ref,copy) as custom
+* for hashed params, have vec of methods
+** have vec containing muts, another containing refs
+** sort them by most muts num then most refs num
+** match method in order of sorted
+
+* for each optional argument,
+** for i in 0..params_num-optional_start {for j in 0 .. i { .. }}
+
+    params(3) = param0 optional_start(1) param1 param2
+        (param0)
+        (param0,param1)
+        (param,param1,param2)
+    params(3) = optional_start(0) param0 param1 param2
+        ()
+        (param0)
+        (param0,param1)
+        (param,param1,param2)
+    params(3) = param0 param1 param2 optional_start(3)
+        (param,param1,param2)
+
+* need ways to limit any params,
+** could return error on .end() if any params placed outside allowed places
+*** but don't really want result on end() due to chaining further params sets
+**** have different way of inputting params?
+**** have .validate() at end?
+** only allow anys at end
+** only allow any at front when two params
+* record prefix any's and postfix anys max num,
+** maybe also the params num they are used in?
+** and if used with variadic
+*/
+
+/*
+
+* allow mut methods, but not callable from other methods?
+*/
+// #[derive(Clone,Hash,PartialEq, Eq)]
+// struct HashedMethod {
+
+// }
+
+// #[derive(Clone,Debug,Hash,PartialEq, Eq)]
+// pub enum HashedParam {
+//     Bool,
+//     Float,
+//     Int,
+//     String,
+//     Nil,
+//     Custom(std::any::TypeId),
+//     // CustomRef(std::any::TypeId),
+//     // CustomMutRef(std::any::TypeId),
+
+//     // Func,
+//     Any,
+// }
+// #[derive(Clone,Debug,Hash,PartialEq, Eq)]
+// pub struct HashedParams(Vec<HashedParam>);
+
+// 5. Per-method-name metadata to skip impossible Any / variadic probes at runtime
+#[derive(Debug, Default, Clone, Copy)]
+pub struct MethodMeta {
+    pub max_prefix_any: usize,  // 0 or 1 for fast-path methods
+    pub max_postfix_any: usize, // max trailing Any count
+    pub has_all_any: bool,      // e.g. eq(Any, Any), string(Any)
+    pub has_typed_variadic: bool,
+    pub has_any_variadic: bool,
+}
+
+#[derive(Clone)]
+pub struct LibScope<X> {
+    //
+    constants: HashMap<String, Value>,
+    // methods : HashMap<String,usize>, //node_ind
+    // // methods : HashMap<MethodInputType2,usize>, //node_ind
+    // nodes : Vec<ArgNode<X>>,
+
+    // // hashed_methods:HashMap<usize,HashMap<String,HashSet<HashedMethod,>>>,
+    // hashed_methods:HashMap<String,HashMap<HashedParams,Vec<HashedMethod,>>>,
+
+    //google says so
+    methods2: HashMap<MethodKey, Vec<MethodEntry<X>>>,
+    method_meta: HashMap<String, MethodMeta>,
+    fallback_methods: HashMap<String, Vec<MethodEntry<X>>>,
+}
+
+impl<X> Default for LibScope<X> {
+    fn default() -> Self {
+        Self::new_full()
+    }
+}
+
+impl<X> LibScope<X> {
+    pub fn new() -> Self {
+        Self {
+            constants: Default::default(),
+            // methods: Default::default(),
+            // nodes: Default::default(),
+            // // p:Default::default(),
+            // hashed_methods: Default::default(),
+            methods2: Default::default(),
+            method_meta: Default::default(),
+            fallback_methods: Default::default(),
+        }
+    }
+    pub fn new_full() -> Self {
+        let mut lib_scope = Self::new();
+        libs::register_all(&mut lib_scope);
+        lib_scope
+    }
+
+    pub fn insert_constant(&mut self, n: &str, v: Value) {
+        self.constants.insert(n.to_string(), v.clone_root());
+    }
+
+    pub fn get_constant(&self, n: &str) -> Option<Value> {
+        self.constants.get(n).map(|x| x.clone_root())
+    }
+
+
+    pub fn get_method<'x, I>(
+        &self,
+        n: &str,
+        params: I,
+        // var_scope : &VarScope,
+    ) -> Option<Method<X>>
+    where
+        I: IntoIterator<Item = &'x Value>,
+    {
+        self.inner_get_method(n, params)
+    }
+
+    // //
+    // // pub fn method_mut<'m>(&'m mut self,name : &'m str,
+    // //     // slot:usize
+    // //     func:impl FnMut(FuncContext<X>)->Result<Value,MachineError> + 'static + Send + Sync
+    // // ) -> MethodInput<'m,X> {
+    // //     MethodInput {
+    // //         lib_scope: self,
+    // //         name,
+    // //         method_type:MethodType::Mut(Arc::new(Mutex::new(func))),
+    // //         args: Vec::new(),
+    // //         optional_start: None,
+    // //         // variadic: false,
+    // //     }
+    // // }
+
+    pub fn methods<'m, const N: usize>(
+        &'m mut self,
+        names: [&'m str; N],
+        func: impl Fn(FuncContext<X>) -> Result<Value, MachineError> + 'static + Send + Sync,
+    ) -> MethodInput<'m, X> {
+        MethodInput {
+            lib_scope: self,
+            names: names.to_vec(),
+            // name,
+            // input_type:MethodInputType::Method { name, },
+            method_type: MethodType::NonMut(Arc::new(func)),
+            args: Vec::new(),
+            optional_start: None,
+            // variadic: false,
+        }
+    }
+    pub fn method<'m>(
+        &'m mut self,
+        name: &'m str,
+        func: impl Fn(FuncContext<X>) -> Result<Value, MachineError> + 'static + Send + Sync,
+    ) -> MethodInput<'m, X> {
+        self.methods([name], func)
+    }
+
+    //google says so
+    pub fn methods_build<'m, const N: usize>(
+        &'m mut self,
+        names: [&'m str; N],
+        build: BuildT,
+        // func_ind: usize,
+    ) -> MethodInput<'m, X> {
+        MethodInput {
+            lib_scope: self,
+            names: names.to_vec(),
+            method_type: MethodType::BuildFunc {
+                build,
+                // func_ind
+            },
+            args: Vec::new(),
+            optional_start: None,
+        }
+    }
+
+    //google says so
+    pub fn method_build<'m>(
+        &'m mut self,
+        name: &'m str,
+        build: BuildT,
+        // func_ind: usize,
+    ) -> MethodInput<'m, X> {
+        self.methods_build(
+            [name],
+            build,
+            // func_ind
+        )
+    }
+
+    //google says so (all below)
+
+    fn insert_single_signature(
+        &mut self,
+        name: &str,
+        slice: &[Arg],
+        variadic: bool,
+        func: MethodType<X>,
+    ) {
+        let entry = MethodEntry::from_args_slice(slice, func, variadic);
+
+        if let Some(shape) = classify_fast_any_shape(slice) {
+            let meta = self.method_meta.entry(name.to_string()).or_default();
+
+            match shape {
+                FastAnyShape::TypedOnly => {}
+                FastAnyShape::TrailingAny(k) => {
+                    meta.max_postfix_any = meta.max_postfix_any.max(k);
+                }
+                FastAnyShape::LeadingSingleAny => {
+                    meta.max_prefix_any = 1;
+                }
+                FastAnyShape::AllAny => {
+                    meta.has_all_any = true;
+                }
+            }
+
+            if variadic {
+                if matches!(slice.last(), Some(Arg::Any)) {
+                    meta.has_any_variadic = true;
+                } else {
+                    meta.has_typed_variadic = true;
+                }
+            }
+
+            let hash_args: Vec<HashArg> = slice.iter().copied().map(HashArg::from_arg).collect();
+            let key = MethodKey::new(name, hash_args, variadic);
+            let bucket = self.methods2.entry(key).or_default();
+            MethodEntry::upsert_into_bucket(bucket, entry);
+        } else {
+            // self.warnings.push(MethodWarning {
+            //     names: vec![name.to_string()],
+            //     args: slice.to_vec(),
+            //     message: format!(
+			// 			"Method '{name}' has non-edge `any` parameters and will use slower fallback lookup"
+			// 		),
+            // });
+
+            let bucket = self.fallback_methods.entry(name.to_string()).or_default();
+            MethodEntry::upsert_into_bucket(bucket, entry);
+        }
+    }
+
+    fn inner_insert_method<T>(
+        &mut self,
+        n: &str,
+        args: T,
+        optional_start: Option<usize>,
+        variadic: bool,
+        func: MethodType<X>,
+    ) where
+        T: AsRef<[Arg]>,
+    {
+        let args = args.as_ref();
+
+        if variadic {
+            if args.is_empty() {
+                return;
+            }
+
+            // Optional prefixes before the variadic parameter (e.g. [a, b, ? c ...] -> [a, b])
+            if let Some(opt_start) = optional_start {
+                let max_prefix = opt_start.min(args.len() - 1);
+                for len in max_prefix..args.len() {
+                    self.insert_single_signature(n, &args[..len], false, func.clone());
+                }
+            }
+
+            // Exact 1-variadic-arg non-variadic entry ([a, b, c]) + 2+ variadic entry ([a, b, c ...])
+            self.insert_single_signature(n, args, false, func.clone());
+            self.insert_single_signature(n, args, true, func);
+        } else {
+            let start_len = optional_start.unwrap_or(args.len());
+            for len in start_len..=args.len() {
+                self.insert_single_signature(n, &args[..len], false, func.clone());
+            }
+        }
+    }
+
+    fn lookup_bucket(
+        &self,
+        name: &str,
+        args: &[HashArg],
+        variadic: bool,
+        params: &[&Value],
+    ) -> Option<Method<X>> {
+        let lookup = MethodKeyRef::new(name, args, variadic);
+        let bucket = self.methods2.get(&lookup as &dyn MethodLookup)?;
+
+        for entry in bucket {
+            if entry.matches_mutability(params) {
+                return Some(Method {
+                    method_type: entry.method_type.clone(),
+                    args_path: entry.args_path.clone(),
+                });
+            }
+        }
+
+        None
+    }
+
+    fn inner_get_method<'x, I>(&self, n: &str, params: I) -> Option<Method<X>>
+    where
+        I: IntoIterator<Item = &'x Value>,
+    {
+        let params: Vec<&'x Value> = params.into_iter().collect();
+        let param_count = params.len();
+
+        // 0-argument fast path
+        if param_count == 0 {
+            if let Some(m) = self.lookup_bucket(n, &[], false, &params) {
+                return Some(m);
+            }
+            return self.lookup_fallback(n, &params);
+        }
+
+        // Convert all runtime values to HashArg once (rejects Void / Undefined immediately)
+        let mut typed_args = Vec::with_capacity(param_count);
+        for &p in &params {
+            typed_args.push(HashArg::from_value(p)?);
+        }
+
+        let meta = self.method_meta.get(n).copied().unwrap_or_default();
+
+        // 1. Non-variadic fast path
+        // 1a. Exact all-typed match (0 Anys)
+        if let Some(m) = self.lookup_bucket(n, &typed_args, false, &params) {
+            return Some(m);
+        }
+
+        // Scratch buffer for wildcard probes
+        let mut probe_buf = typed_args.clone();
+
+        // 1b. Trailing Anys: [typed+, Any+]
+        let max_post = meta.max_postfix_any.min(param_count.saturating_sub(1));
+        for post in 1..=max_post {
+            probe_buf[param_count - post] = HashArg::Any;
+            if let Some(m) = self.lookup_bucket(n, &probe_buf, false, &params) {
+                return Some(m);
+            }
+        }
+
+        // 1c. Single leading Any: [Any, typed+]
+        if meta.max_prefix_any == 1 && param_count >= 2 {
+            probe_buf.copy_from_slice(&typed_args);
+            probe_buf[0] = HashArg::Any;
+            if let Some(m) = self.lookup_bucket(n, &probe_buf, false, &params) {
+                return Some(m);
+            }
+        }
+
+        // 1d. All Anys: [Any+]
+        if meta.has_all_any {
+            probe_buf.fill(HashArg::Any);
+            if let Some(m) = self.lookup_bucket(n, &probe_buf, false, &params) {
+                return Some(m);
+            }
+        }
+        // 2. Variadic fast path (collapsing 2+ trailing args into ...)
+        if param_count >= 2 {
+            // 2a. Typed variadic: trailing args must all share the last argument's HashArg
+            if meta.has_typed_variadic {
+                let tail_type = typed_args[param_count - 1];
+                let mut split = param_count - 1;
+                while split > 0 && typed_args[split - 1] == tail_type {
+                    split -= 1;
+                }
+                // Require at least 2 trailing args (split <= param_count - 2)
+                for s in (split..=(param_count - 2)).rev() {
+                    let prefix_slice = &typed_args[..=s];
+                    if let Some(m) = self.lookup_bucket(n, prefix_slice, true, &params) {
+                        return Some(m);
+                    }
+                    if meta.max_prefix_any == 1 && s >= 1 {
+                        probe_buf.truncate(s + 1);
+                        probe_buf.copy_from_slice(prefix_slice);
+                        probe_buf[0] = HashArg::Any;
+                        if let Some(m) = self.lookup_bucket(n, &probe_buf, true, &params) {
+                            return Some(m);
+                        }
+                    }
+                }
+            }
+            // 2b. Any variadic: trailing args can have mixed types (e.g. array(1, "two", true))
+            if meta.has_any_variadic {
+                for s in (0..=(param_count - 2)).rev() {
+                    probe_buf.truncate(s + 1);
+                    probe_buf[..s].copy_from_slice(&typed_args[..s]);
+                    probe_buf[s] = HashArg::Any;
+                    if let Some(m) = self.lookup_bucket(n, &probe_buf, true, &params) {
+                        return Some(m);
+                    }
+                    if meta.max_prefix_any == 1 && s >= 1 {
+                        probe_buf[0] = HashArg::Any;
+                        if let Some(m) = self.lookup_bucket(n, &probe_buf, true, &params) {
+                            return Some(m);
+                        }
+                    }
+                }
+            }
+        }
+        // 3. Fallback Vec for non-edge any signatures (e.g. [any, typed, any])
+        self.lookup_fallback(n, &params)
+    }
+    fn lookup_fallback(&self, name: &str, params: &[&Value]) -> Option<Method<X>> {
+        let bucket = self.fallback_methods.get(name)?;
+        for entry in bucket {
+            if entry.matches_fallback(params) {
+                return Some(Method {
+                    method_type: entry.method_type.clone(),
+                    args_path: entry.args_path.clone(),
+                });
+            }
+        }
+        None
+    }
+}
+
+/*
+Method parameter hashing rules (fast path vs. fallback):
+
+ - Type collapsing: `Custom(T)`, `CustomRef(T)`, and `CustomMutRef(T)` all hash as
+   `HashArg::Custom(T)` and share a bucket sorted by `custom_mut_ref` -> `custom_ref` -> `custom`.
+ - Allowed fast-path `Any` shapes:
+   - `typed*` (0 `Any`s, including `[]`)
+   - `typed* any+` (trailing `Any`s only, e.g. `[Array, Any]`)
+   - `any typed+` (single leading `Any` + 1+ typed params, e.g. `[Any, String]`)
+   - `any+` (all `Any`s, e.g. `[Any, Any]`)
+ - Optional (`?`): Hashes every prefix from `optional_start..=args.len()` (e.g. `a b ? c d` ->
+   `[a, b]`, `[a, b, c]`, `[a, b, c, d]`).
+ - Variadic (`...`): Hashes non-variadic `[a, b, c]` (1 trailing arg) + variadic `[a, b, c, ...]`
+   (2+ trailing args), plus any optional prefixes before `c`.
+ - Fallback: Signatures with non-edge `Any`s (e.g. `[Any, typed, Any]`, `[Any, Any, typed]`)
+    go into `fallback_methods` for linear matching after fast-path misses.
+
+*/

@@ -31,7 +31,9 @@ pub fn register<X>(lib_scope : &mut LibScope<X>) {
     lib_scope.method("is_string", |_|{
         Ok(Value::Bool(false))
     })
-        .any().end();
+        .any().end()
+        // .end_ext(1, false)
+        ;
 
     //add(str,str), add(any,str), add(str,any)
     lib_scope.method("add",|context|{

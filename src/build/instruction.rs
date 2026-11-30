@@ -67,44 +67,24 @@ impl JmpCond {
 pub enum Instruction {
     Include(Arc<PathBuf>), //path_ind
 
-    Jmp{
-        // cond:Option<bool>,
-        cond:JmpCond,
-        instr_pos:usize,
-        debug:(usize,i64),
-    },
+    Jmp{ cond:JmpCond, instr_pos:usize, debug:(usize,i64), },
 
     ResultSymbol(StringVal),//symbol_ind
-    // ResultSymbol(&'static str),
-
     ResultInt(IntVal),
     ResultFloat(FloatVal),
     ResultVararg,
-    // ResultCustomUnmanaged(Box<dyn Any>),
-
     ResultBool(bool),
     ResultNil,
     ResultVoid,
-
     ResultUndefined,
-
-    // ResultVararg,
-    // ResultCopy,
-    // StackMakeRef,
-    // Deref,
-    // SetStackDeref,
-
     ResultFunc(usize,usize),//lambda_ind,captures_num
 
     MakeStackVarRef(usize), //stack_offset,
     SetStackVarDeref(usize,bool,bool), //stack_offset, init,allow_void
     GetStackVarDeref(usize), //stack_offset
-    CallStackVarDeref(usize,usize, Option<StringVal>), //stack_offset, params_num, call_name
 
     SetStackVar(usize,bool), //stack_offset,allow_void
     GetStackVar(usize), //stack_offset,
-    // GetStackParam(usize), //param_ind,
-
 
     StackPush,
     StackLocals(usize), //amount
@@ -113,20 +93,39 @@ pub enum Instruction {
     StackRotRight, //currently rot right, but rot left would be more useful, only need single rot for set_field instead of 2
     StackRotLeft,
     StackDup,
+
+    GetConst(StringVal,), //symbol_ind, get_global //GetGlobalVarOrConst
+
+    CallMethod(StringVal,usize), //symbol_ind, params_num
+    TryCallMethod{name:StringVal,params_num:usize,}, //symbol_ind, params_num
+
+    CallMethodOrResult(StringVal,usize), //symbol_ind, params_num
+    CallConstOrMethod(StringVal,usize), //symbol_ind, params_num
+
+    CallResult(usize, Option<StringVal>), //params_num,call_name
+
+    // CallStackVarDeref(usize,usize, Option<StringVal>), //stack_offset, params_num, call_name
+
+    // ResultSymbol(&'static str),
+    // ResultCustomUnmanaged(Box<dyn Any>),
+    // ResultVararg,
+    // ResultCopy,
+    // StackMakeRef,
+    // Deref,
+    // SetStackDeref,
+
+
+    // GetStackParam(usize), //param_ind,
     // StackDup(usize), //stack_offset,
 
     // GetGlobalVarRef(StringVal), //symbol_ind, read,write,call //readonly
     // GetGlobalAccessRef(StringVal), //symbol_ind
     // DeclGlobalVar(StringVal), //symbol_ind ////, store
     // SetGlobalVar(StringVal), //symbol_ind
-    GetConst(StringVal,), //symbol_ind, get_global //GetGlobalVarOrConst
-    CallConstOrMethod(StringVal,usize), //symbol_ind, params_num //CallGlobalOrMethod
+    // GetGlobalVarOrConst(StringVal,), //symbol_ind, get_global
+    // CallGlobalOrMethod(StringVal,usize), //symbol_ind, params_num //
     // GetGlobalOrConstOrCallMethod(StringVal,bool), //symbol_ind, get_global
 
-    CallMethod(StringVal,usize), //symbol_ind, params_num
-    TryCallMethod{name:StringVal,params_num:usize,}, //symbol_ind, params_num
-    CallMethodOrResult(StringVal,usize), //symbol_ind, params_num
-    CallResult(usize, Option<StringVal>), //params_num,call_name
 
     // HasMethod(usize), //symbol_ind,
     // GetFields(usize), //params_num

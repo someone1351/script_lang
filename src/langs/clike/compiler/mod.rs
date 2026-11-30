@@ -825,7 +825,8 @@ impl Compiler {
                 builder.block_end();
             }
             "for" => {
-                let var= top_group.child(0).unwrap().name2().unwrap().0;
+                // let var= top_group.child(0).unwrap().name2().unwrap().0;
+                let var = top_group.child(0).unwrap().tokens().identifier().unwrap();
                 let from= top_group.child(1).unwrap();
                 let func=match top_group.child(2).unwrap().name2().unwrap().0 {
                     "to" => "lt",
@@ -836,6 +837,7 @@ impl Compiler {
                 let body= top_group.child(4).unwrap();
 
                 builder
+                    .loc(top_group.tokens().start_loc())
                     .block_start(None)
                         .decl_var_start(var, )
 

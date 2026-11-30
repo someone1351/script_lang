@@ -52,7 +52,7 @@ pub fn test_script<P:AsRef<Path>>(path:P,debug_compile:bool,debug:bool) {
 
         if let Err(e)=&res {
             e.eprint(None);
-            machine.print_stack_trace();
+            machine.print_stack_trace(false);
             machine.print_stack();
         }
 
@@ -85,7 +85,7 @@ fn test_script2_run<'a>(build:BuildT,gc_scope:&mut GcScope,lib_scope:& LibScope<
 
     if let Err(e)=&res {
         e.eprint(None);
-        machine.print_stack_trace();
+        machine.print_stack_trace(false);
         machine.print_stack();
     }
 }
@@ -179,7 +179,7 @@ pub fn test_script3<P: AsRef<Path>>(path: P, debug_compile: bool, debug: bool) {
 
         if let Err(e) = &res {
             e.eprint(None);
-            machine.print_stack_trace();
+            machine.print_stack_trace(false);
             machine.print_stack();
         }
     }
@@ -188,13 +188,65 @@ pub fn test_script3<P: AsRef<Path>>(path: P, debug_compile: bool, debug: bool) {
     gc_scope.test();
 }
 
+fn test_methods() {
+    let src = r#"
+var arr = array(1, 2, 3, 4);
+var s = "x";
+var sum = 0;
+
+for i in 0 .. 200000 {
+    // Typed methods: add(int, int), mul(int, int), lt(int, int)
+    sum = sum + (i * 2);
+
+    // CustomRef / CustomMutRef + trailing Any: _index(Array, int), push(Array, Any), pop(Array), len(Array)
+    var v = arr[0] + len(arr);
+    push(arr, v);
+    pop(arr);
+
+    // Leading / trailing Any: add(str, Any), add(Any, str), eq(Any, Any)
+    var t = s + 1;
+    var u = 1 + s;
+    var ok = (t == u);
+}
+
+sum
+    "#;
+
+    let compiler = Compiler::new();
+    let build = compiler.compile(src, 0, None, true).unwrap();
+    build.print();
+
+    let lib_scope = LibScope::<()>::new_full();
+    let mut gc_scope = GcScope::new();
+    let mut core_val = ();
+
+    let start = std::time::Instant::now();
+    let mut machine = Machine::new(&mut gc_scope, &lib_scope, &mut core_val);
+    let res = machine.run_build(&build);
+
+    match res {
+        Ok(res) => {
+
+            let elapsed = start.elapsed();
+
+            println!("Result: {res:?} in {elapsed:.4?}");
+        }
+        Err(e) => {
+            e.eprint(None);
+            machine.print_stack_trace(false);
+            machine.print_stack();
+        }
+    }
+}
 fn main() {
 
-    let start_time = std::time::Instant::now();
-    test_script("scripts/clike/test18.script",false,false);
-    let time_elapsed=start_time.elapsed().as_secs_f64();
-    println!("Time elapsed3: {time_elapsed:?}" ,);
+    // let start_time = std::time::Instant::now();
+    // test_script("scripts/clike/test18.script",false,false);
+    // let time_elapsed=start_time.elapsed().as_secs_f64();
+    // println!("Time elapsed3: {time_elapsed:?}" ,);
 
     // test_script2();
     // test_script3("scripts/clike/test19.script",false,false);
+
+    test_methods();
 }

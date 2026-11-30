@@ -91,6 +91,7 @@ pub fn register<X>(lib_scope : &mut LibScope<X>) {
         let x=context.param(0).as_custom();
         Ok(x.is_alive().into())
     })
-        .custom_any()
+        // .custom_any()
+        .any()
         .end();
 }

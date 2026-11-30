@@ -1942,9 +1942,11 @@ impl<'a> Ast<'a> {
                         instructions.push(Instruction::GetConst(symbol_inds.get(name),)); //false
                     }
                 }
-                AstNodeType::SetVar{name,var,
+                AstNodeType::SetVar{
+                    // name,
+                    var,
                     anon_id,
-                    // ..
+                    ..
                 } => { //copy result ?
 
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
@@ -1975,11 +1977,17 @@ impl<'a> Ast<'a> {
                             // instructions.push(Instruction::GetStackVarDeref(stack_offset));
                             // instructions.push(Instruction::CallResult(params_num));
 
-                            instructions.push(Instruction::CallStackVarDeref(stack_offset,params_num,Some(symbol_inds.get(name))));
+                            // instructions.push(Instruction::CallStackVarDeref(stack_offset,params_num,Some(symbol_inds.get(name))));
+
+                            instructions.push(Instruction::GetStackVarDeref(stack_offset));
+
                         } else {
                             instructions.push(Instruction::GetStackVar(stack_offset));
-                            instructions.push(Instruction::CallResult(params_num,Some(symbol_inds.get(name))));
+                            // instructions.push(Instruction::CallResult(params_num,Some(symbol_inds.get(name))));
                         }
+
+                        instructions.push(Instruction::CallResult(params_num,Some(symbol_inds.get(name))));
+
 
                     }
                     else {
