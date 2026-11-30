@@ -46,6 +46,7 @@ use super::func_context::*;
 // use super::debug::*;
 
 pub use crate::custom_type::*;
+use crate::ParamSlice;
 use crate::StringVal;
 
 #[derive(Debug, Clone)]
@@ -593,7 +594,12 @@ impl<'a,X> Machine<'a,X> {
     }
 
     fn get_method(&self, method_name : &str, params_num : usize) -> Option<Method<X>> {
-        self.lib_scope.get_method(method_name,self.stack_params_iter(params_num),)
+        //google says so (commented)
+        // self.lib_scope.get_method(method_name,self.stack_params_iter(params_num),)
+
+        //google says so
+        let params_start = self.stack.len() - params_num;
+        self.lib_scope.get_method_slice(method_name, ParamSlice::Reversed(&self.stack[params_start..]))
     }
 
     fn get_stack_param_types(&self,params_num : usize) -> Vec<String> {
@@ -643,7 +649,11 @@ impl<'a,X> Machine<'a,X> {
     fn inner_try_call_method(&mut self,name:&str,params_num : usize) -> Result<Option<Value>,MachineError> {
 
         // if let Some(x)=self.lib_scope.get_method(name,params.into_iter(),self.var_scope)
-        if let Some(x)=self.get_method(name, params_num) {
+        if let Some(x)=
+            self.get_method(name, params_num)
+
+
+        {
             let symbol = StringVal::new(name);
             // self.debugger.add_func_name(&symbol.as_str());
             self.inner_call_bound_func(params_num, x,true,symbol.as_str())?; //
@@ -1614,7 +1624,10 @@ impl<'a,X> Machine<'a,X> {
         let params_num=self.stack_push_params(params)?;
 
         // println!("== call_method {name:?}", );
-        if let Some(func)=self.get_method(name,params_num) {
+        if let Some(func)=
+            self.get_method(name,params_num)
+            // self.lib_scope.get_method_slice(name, ParamSlice::Forward(params.as_ref())) //google says so
+        {
             // // self.debugger.add_func_name("call");
             // self.debugger.add_func_name(name);
             self.inner_call_bound_func(params_num, func,true,name)?;

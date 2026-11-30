@@ -23,6 +23,8 @@ use crate::interpreter::lib_scope::method_key::MethodKeyRef;
 use crate::interpreter::lib_scope::method_key::MethodLookup;
 pub use crate::interpreter::lib_scope::method_type::MethodType;
 use crate::BuildT;
+use crate::ParamSlice;
+use crate::MAX_STACK_HASH_PARAMS;
 
 // use super::super::common::*;
 use super::libs;
@@ -229,7 +231,14 @@ impl<X> LibScope<X> {
     where
         I: IntoIterator<Item = &'x Value>,
     {
-        self.inner_get_method(n, params)
+        // self.inner_get_method(n, params)
+
+        //google says so
+        // Backwards-compatible iterator wrapper if any external callers pass an iterator.
+        let params: Vec<&'x Value> = params.into_iter().collect();
+        // Convert to owned slice only if needed, or expose `get_method_slice` as primary
+        let owned: Vec<Value> = params.into_iter().map(|v| v.clone_leaf()).collect();
+        self.get_method_slice(n, ParamSlice::Forward(&owned))
     }
 
     // //
@@ -348,8 +357,8 @@ impl<X> LibScope<X> {
             //     names: vec![name.to_string()],
             //     args: slice.to_vec(),
             //     message: format!(
-			// 			"Method '{name}' has non-edge `any` parameters and will use slower fallback lookup"
-			// 		),
+            // 			"Method '{name}' has non-edge `any` parameters and will use slower fallback lookup"
+            // 		),
             // });
 
             let bucket = self.fallback_methods.entry(name.to_string()).or_default();
@@ -357,7 +366,11 @@ impl<X> LibScope<X> {
         }
     }
 
-    fn inner_insert_method<T>(
+
+    // === Method registration ===
+
+
+    pub(super) fn inner_insert_method<T>(
         &mut self,
         n: &str,
         args: T,
@@ -393,16 +406,55 @@ impl<X> LibScope<X> {
         }
     }
 
+    // === Method lookup (zero-allocation stack fast path) ===
+
+    pub fn get_method_slice(&self, n: &str, params: ParamSlice<'_>) -> Option<Method<X>> {
+        let param_count = params.len();
+
+        if param_count == 0 {
+            if let Some(m) = self.lookup_bucket(n, &[], false, params) {
+                return Some(m);
+            }
+            return self.lookup_fallback(n, params);
+        }
+
+        if param_count <= MAX_STACK_HASH_PARAMS {
+            let mut typed_buf = [HashArg::Nil; MAX_STACK_HASH_PARAMS];
+            let mut probe_buf = [HashArg::Nil; MAX_STACK_HASH_PARAMS];
+
+            for i in 0..param_count {
+                typed_buf[i] = HashArg::from_value(params.get(i))?;
+            }
+
+            self.inner_get_method_with_bufs(
+                n,
+                params,
+                &typed_buf[..param_count],
+                &mut probe_buf[..param_count],
+            )
+        } else {
+            let mut typed_vec = Vec::with_capacity(param_count);
+            for i in 0..param_count {
+                typed_vec.push(HashArg::from_value(params.get(i))?);
+            }
+            let mut probe_vec = typed_vec.clone();
+
+            self.inner_get_method_with_bufs(n, params, &typed_vec, &mut probe_vec)
+        }
+    }
+
+
+
     fn lookup_bucket(
         &self,
         name: &str,
         args: &[HashArg],
         variadic: bool,
-        params: &[&Value],
+        params: ParamSlice<'_>,
     ) -> Option<Method<X>> {
         let lookup = MethodKeyRef::new(name, args, variadic);
-        let bucket = self.methods2.get(&lookup as &dyn MethodLookup)?;
 
+        let bucket = self.methods2.get(&lookup as &dyn MethodLookup)?;
         for entry in bucket {
             if entry.matches_mutability(params) {
                 return Some(Method {
@@ -411,64 +463,57 @@ impl<X> LibScope<X> {
                 });
             }
         }
-
         None
     }
-
-    fn inner_get_method<'x, I>(&self, n: &str, params: I) -> Option<Method<X>>
-    where
-        I: IntoIterator<Item = &'x Value>,
-    {
-        let params: Vec<&'x Value> = params.into_iter().collect();
-        let param_count = params.len();
-
-        // 0-argument fast path
-        if param_count == 0 {
-            if let Some(m) = self.lookup_bucket(n, &[], false, &params) {
-                return Some(m);
+    fn lookup_fallback(&self, name: &str, params: ParamSlice<'_>) -> Option<Method<X>> {
+        let bucket = self.fallback_methods.get(name)?;
+        for entry in bucket {
+            if entry.matches_fallback(params) {
+                return Some(Method {
+                    method_type: entry.method_type.clone(),
+                    args_path: entry.args_path.clone(),
+                });
             }
-            return self.lookup_fallback(n, &params);
         }
-
-        // Convert all runtime values to HashArg once (rejects Void / Undefined immediately)
-        let mut typed_args = Vec::with_capacity(param_count);
-        for &p in &params {
-            typed_args.push(HashArg::from_value(p)?);
-        }
-
+        None
+    }
+    fn inner_get_method_with_bufs(
+        &self,
+        n: &str,
+        params: ParamSlice<'_>,
+        typed_args: &[HashArg],
+        probe_buf: &mut [HashArg],
+    ) -> Option<Method<X>> {
+        let param_count = typed_args.len();
         let meta = self.method_meta.get(n).copied().unwrap_or_default();
-
         // 1. Non-variadic fast path
         // 1a. Exact all-typed match (0 Anys)
-        if let Some(m) = self.lookup_bucket(n, &typed_args, false, &params) {
+        if let Some(m) = self.lookup_bucket(n, typed_args, false, params) {
             return Some(m);
         }
-
-        // Scratch buffer for wildcard probes
-        let mut probe_buf = typed_args.clone();
-
         // 1b. Trailing Anys: [typed+, Any+]
         let max_post = meta.max_postfix_any.min(param_count.saturating_sub(1));
-        for post in 1..=max_post {
-            probe_buf[param_count - post] = HashArg::Any;
-            if let Some(m) = self.lookup_bucket(n, &probe_buf, false, &params) {
-                return Some(m);
+        if max_post > 0 {
+            probe_buf.copy_from_slice(typed_args);
+            for post in 1..=max_post {
+                probe_buf[param_count - post] = HashArg::Any;
+                if let Some(m) = self.lookup_bucket(n, probe_buf, false, params) {
+                    return Some(m);
+                }
             }
         }
-
         // 1c. Single leading Any: [Any, typed+]
         if meta.max_prefix_any == 1 && param_count >= 2 {
-            probe_buf.copy_from_slice(&typed_args);
+            probe_buf.copy_from_slice(typed_args);
             probe_buf[0] = HashArg::Any;
-            if let Some(m) = self.lookup_bucket(n, &probe_buf, false, &params) {
+            if let Some(m) = self.lookup_bucket(n, probe_buf, false, params) {
                 return Some(m);
             }
         }
-
         // 1d. All Anys: [Any+]
         if meta.has_all_any {
             probe_buf.fill(HashArg::Any);
-            if let Some(m) = self.lookup_bucket(n, &probe_buf, false, &params) {
+            if let Some(m) = self.lookup_bucket(n, probe_buf, false, params) {
                 return Some(m);
             }
         }
@@ -481,17 +526,16 @@ impl<X> LibScope<X> {
                 while split > 0 && typed_args[split - 1] == tail_type {
                     split -= 1;
                 }
-                // Require at least 2 trailing args (split <= param_count - 2)
                 for s in (split..=(param_count - 2)).rev() {
                     let prefix_slice = &typed_args[..=s];
-                    if let Some(m) = self.lookup_bucket(n, prefix_slice, true, &params) {
+                    if let Some(m) = self.lookup_bucket(n, prefix_slice, true, params) {
                         return Some(m);
                     }
                     if meta.max_prefix_any == 1 && s >= 1 {
-                        probe_buf.truncate(s + 1);
-                        probe_buf.copy_from_slice(prefix_slice);
-                        probe_buf[0] = HashArg::Any;
-                        if let Some(m) = self.lookup_bucket(n, &probe_buf, true, &params) {
+                        let sub = &mut probe_buf[..=s];
+                        sub.copy_from_slice(prefix_slice);
+                        sub[0] = HashArg::Any;
+                        if let Some(m) = self.lookup_bucket(n, sub, true, params) {
                             return Some(m);
                         }
                     }
@@ -500,15 +544,15 @@ impl<X> LibScope<X> {
             // 2b. Any variadic: trailing args can have mixed types (e.g. array(1, "two", true))
             if meta.has_any_variadic {
                 for s in (0..=(param_count - 2)).rev() {
-                    probe_buf.truncate(s + 1);
-                    probe_buf[..s].copy_from_slice(&typed_args[..s]);
-                    probe_buf[s] = HashArg::Any;
-                    if let Some(m) = self.lookup_bucket(n, &probe_buf, true, &params) {
+                    let sub = &mut probe_buf[..=s];
+                    sub[..s].copy_from_slice(&typed_args[..s]);
+                    sub[s] = HashArg::Any;
+                    if let Some(m) = self.lookup_bucket(n, sub, true, params) {
                         return Some(m);
                     }
                     if meta.max_prefix_any == 1 && s >= 1 {
-                        probe_buf[0] = HashArg::Any;
-                        if let Some(m) = self.lookup_bucket(n, &probe_buf, true, &params) {
+                        sub[0] = HashArg::Any;
+                        if let Some(m) = self.lookup_bucket(n, sub, true, params) {
                             return Some(m);
                         }
                     }
@@ -516,19 +560,7 @@ impl<X> LibScope<X> {
             }
         }
         // 3. Fallback Vec for non-edge any signatures (e.g. [any, typed, any])
-        self.lookup_fallback(n, &params)
-    }
-    fn lookup_fallback(&self, name: &str, params: &[&Value]) -> Option<Method<X>> {
-        let bucket = self.fallback_methods.get(name)?;
-        for entry in bucket {
-            if entry.matches_fallback(params) {
-                return Some(Method {
-                    method_type: entry.method_type.clone(),
-                    args_path: entry.args_path.clone(),
-                });
-            }
-        }
-        None
+        self.lookup_fallback(n, params)
     }
 }
 

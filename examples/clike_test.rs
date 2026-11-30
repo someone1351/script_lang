@@ -214,7 +214,7 @@ sum
 
     let compiler = Compiler::new();
     let build = compiler.compile(src, 0, None, true).unwrap();
-    build.print();
+    // build.print();
 
     let lib_scope = LibScope::<()>::new_full();
     let mut gc_scope = GcScope::new();

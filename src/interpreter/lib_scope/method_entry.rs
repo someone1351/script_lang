@@ -1,7 +1,7 @@
 
 //google says so (all below)
 
-use crate::{interpreter::lib_scope::{arg::Arg, MethodType}, Value};
+use crate::{interpreter::lib_scope::{arg::Arg, MethodType}, ParamSlice, Value};
 
 // 4. Stored entry inside each hash bucket (and inside fallback Vecs)
 #[derive(Clone)]
@@ -46,26 +46,28 @@ impl<X> MethodEntry<X> {
         }
     }
 
-    pub fn matches_mutability(&self, params: &[&Value]) -> bool {
+    pub(super) fn matches_mutability(&self, params: ParamSlice<'_>) -> bool {
         if !self
             .custom_mut_ref_inds
             .iter()
-            .all(|&i| params[i].is_mut())
+            .all(|&i| params.get(i).is_mut())
         {
             return false;
         }
 
         if self.variadic_is_mut_ref {
             let var_start = self.args_path.len() - 1;
-            if !params[var_start..].iter().all(|p| p.is_mut()) {
-                return false;
+            for i in var_start..params.len() {
+                if !params.get(i).is_mut() {
+                    return false;
+                }
             }
         }
 
         true
     }
 
-    pub fn matches_fallback(&self, params: &[&Value]) -> bool {
+    pub(super) fn matches_fallback(&self, params: ParamSlice<'_>) -> bool {
         let req_len = self.args_path.len();
 
         if self.variadic {
@@ -73,13 +75,13 @@ impl<X> MethodEntry<X> {
                 return false;
             }
             for i in 0..(req_len - 1) {
-                if !self.args_path[i].is_value(params[i]) {
+                if !self.args_path[i].is_value(params.get(i)) {
                     return false;
                 }
             }
             let var_arg = self.args_path[req_len - 1];
-            for p in &params[(req_len - 1)..] {
-                if !var_arg.is_value(p) {
+            for i in (req_len - 1)..params.len() {
+                if !var_arg.is_value(params.get(i)) {
                     return false;
                 }
             }
@@ -88,12 +90,15 @@ impl<X> MethodEntry<X> {
             if params.len() != req_len {
                 return false;
             }
-            self.args_path
-                .iter()
-                .zip(params.iter())
-                .all(|(arg, p)| arg.is_value(p))
+            for i in 0..req_len {
+                if !self.args_path[i].is_value(params.get(i)) {
+                    return false;
+                }
+            }
+            true
         }
     }
+
 
     fn sort_bucket(bucket: &mut Vec<Self>) {
         bucket.sort_by(|a, b| {

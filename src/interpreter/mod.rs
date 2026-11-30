@@ -15,6 +15,10 @@ mod func_context;
 // mod mem_scope;
 // mod gc;
 
+mod param_slice;
+
+
+pub use param_slice::*;
 pub mod libs;
 
 // pub use mem_scope::*;
