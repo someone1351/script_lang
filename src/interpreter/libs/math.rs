@@ -2,6 +2,8 @@
 
 // use super::super::super::common::*;
 
+use crate::CoreType;
+
 // use super::super::func_context::*;
 use super::super::value::*;
 // use super::super::error::*;
@@ -9,7 +11,7 @@ use super::super::lib_scope::*;
 
 // use super::super::data::*;
 
-pub fn register_num_misc<X>(lib_scope : &mut LibScope<X>) {
+pub fn register_num_misc<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //string(bool)
     lib_scope.method("string",|context|{
@@ -19,7 +21,7 @@ pub fn register_num_misc<X>(lib_scope : &mut LibScope<X>) {
 
 }
 
-pub fn register_float<X>(lib_scope : &mut LibScope<X>) {
+pub fn register_float<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //string(float)
     lib_scope.method("string",|context|{
         let a=context.param(0).as_float();
@@ -280,7 +282,7 @@ pub fn register_float<X>(lib_scope : &mut LibScope<X>) {
     lib_scope.insert_constant("pi4", Value::float(std::f64::consts::FRAC_PI_4));
 }
 
-pub fn register_int<X>(lib_scope : &mut LibScope<X>) {
+pub fn register_int<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //string(int)
     lib_scope.method("string",|context|{
@@ -417,7 +419,7 @@ pub fn register_int<X>(lib_scope : &mut LibScope<X>) {
     }).int().int().end();
 }
 
-pub fn register<X>(lib_scope : &mut LibScope<X>) {
+pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     register_float(lib_scope);
     register_int(lib_scope);
     register_num_misc(lib_scope);

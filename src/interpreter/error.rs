@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 
 // use crate::interpreter::custom::CustomError;
-use crate::{custom_type::*, FloatValErr, IntValErr};
+use crate::{custom_type::*, CoreType, FloatValErr, IntValErr};
 
 use super::super::build::*;
 use super::machine::*;
@@ -102,7 +102,7 @@ pub struct MachineError{
 }
 
 impl MachineError{
-    pub fn from_machine<X>(machine:&Machine<X>, error_type : MachineErrorType) -> Self {
+    pub fn from_machine<C:CoreType>(machine:&Machine<C>, error_type : MachineErrorType) -> Self {
         Self{
             build : machine.cur_build(),
             loc : machine.cur_build().and_then(|cur_build|cur_build.instr_locs.get(&machine.instr_pos()).cloned()),

@@ -1,5 +1,7 @@
 // use super::super::super::common::*;
 
+use crate::CoreType;
+
 // use super::super::func_context::*;
 use super::super::value::*;
 // use super::super::error::*;
@@ -8,7 +10,7 @@ use super::super::data::*;
 // use super::array::Array;
 
 
-pub fn register<X>(lib_scope : &mut LibScope<X>) {
+pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //len(vararg)
     lib_scope.method("len", |context|{
         Ok(Value::int(if let Some(stack_frame) = context.stack_frame() {

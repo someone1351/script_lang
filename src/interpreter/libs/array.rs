@@ -6,6 +6,7 @@
 use crate::func_builder::compile_func;
 use crate::func_builder::FuncCompileError;
 use crate::BuildT;
+use crate::CoreType;
 
 // pub use crate::custom_type::*;
 // use super::super::data::*;
@@ -207,7 +208,7 @@ pub fn build_array_map() -> Result<BuildT, FuncCompileError<()>> {
 
 
 
-pub fn register<X>(lib_scope : &mut LibScope<X>) {
+pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //array(?any ...)
     lib_scope.method("array",|mut context|{
         let data=(0..context.params_num()).map(|i|context.param(i)).collect::<Vec<_>>();

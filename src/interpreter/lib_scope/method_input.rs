@@ -16,7 +16,7 @@ use crate::interpreter::lib_scope::arg::Arg;
 // use crate::interpreter::lib_scope::arg::Arg;
 use crate::interpreter::lib_scope::method_type::MethodType;
 // use crate::BuildT;
-use crate::LibScope;
+use crate::{CoreType, LibScope};
 
 // // use super::super::common::*;
 // use super::libs;
@@ -27,11 +27,11 @@ use crate::LibScope;
 // use super::machine::*;
 use super::super::data::*;
 
-pub struct MethodInput<'m,X> {
-    pub(super) lib_scope:&'m mut LibScope<X>,
+pub struct MethodInput<'m,C: CoreType> {
+    pub(super) lib_scope:&'m mut LibScope<C>,
     // name:&'m str,
     // input_type:MethodInputType<'m>,
-    pub(super) method_type:MethodType<X>,
+    pub(super) method_type:MethodType<C>,
 
     pub(super) names : Vec<&'m str>,
     pub(super) args : Vec<Vec<Arg>>,
@@ -40,7 +40,7 @@ pub struct MethodInput<'m,X> {
 
 }
 
-impl<'m,X> MethodInput<'m,X> {
+impl<'m,C: CoreType> MethodInput<'m,C> {
     pub fn optional(mut self) -> Self {
         self.optional_start=Some(self.args.len());
         // println!("opt {:?}",self.optional_start);

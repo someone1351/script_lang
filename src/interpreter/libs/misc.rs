@@ -2,10 +2,12 @@
 // use super::super::func_context::*;
 // use super::super::error::*;
 
+use crate::CoreType;
+
 use super::super::value::*;
 use super::super::lib_scope::*;
 
-pub fn register<X>(lib_scope : &mut LibScope<X>) {
+pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //stdout(str)
     lib_scope.method("stdout", |context|{
         print!("{}",context.param(0).as_string());

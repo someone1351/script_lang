@@ -5,6 +5,7 @@
 // use super::super::common::*;
 
 use crate::custom_type::GcScope;
+use crate::CoreType;
 use crate::StringVal;
 
 // use super::debug::*;
@@ -34,8 +35,8 @@ todo:
 * * could allow inserting instructions or manipulating (or adding to) the stack?
 */
 
-pub struct FuncContext<'q,'a,X> { //,'b
-    machine:&'q mut Machine<'a, X>, //,'b
+pub struct FuncContext<'q,'a,C: CoreType> { //,'b
+    machine:&'q mut Machine<'a, C>, //,'b
     params_start : usize,
     params_num : usize,
 
@@ -56,8 +57,13 @@ pub struct FuncContext<'q,'a,X> { //,'b
 //     }
 // }
 
-impl<'q,'a,'c,X> FuncContext<'q,'a,X> { //,'b //,'b
+impl<'q,'a,'c,C: CoreType> FuncContext<'q,'a,C> { //,'b //,'b
+    pub fn new(machine:&'q mut Machine<'a,C>,params_num : usize,) -> Self {
+        let params_start = machine.stack().len()-params_num;
+        Self { machine, params_num, params_start,}
+    }
 
+    //
     // pub fn get_core_mut(&mut self) -> &mut X {
     //     self.machine.get_core_mut()
     // }
@@ -65,20 +71,17 @@ impl<'q,'a,'c,X> FuncContext<'q,'a,X> { //,'b //,'b
     //     self.machine.get_core()
     // }
 
-    pub fn core_mut(&mut self) -> &mut X {
+    pub fn core_mut(&mut self) ->
+        // &mut X
+        &mut C::Core<'a>
+    {
         self.machine.core_mut()
     }
-    pub fn core(&self) -> &X {
+    pub fn core(&self) ->
+        //&X
+        &C::Core<'a>
+    {
         self.machine.core()
-    }
-    pub fn new(machine:&'q mut Machine<'a,X>,params_num : usize,) -> Self { //,'b
-        let stack_len = machine.stack().len();
-
-        Self {
-            machine,
-            params_num,
-            params_start : stack_len-params_num,
-        }
     }
 
 

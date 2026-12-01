@@ -43,8 +43,8 @@ pub fn test_script<P:AsRef<Path>>(path:P,debug_compile:bool,debug:bool) {
         // let mut var_scope=VarScope::new();
         // var_scope.decl("self", Some(Value::int(5))).unwrap();
 
-        let mut core_val=();
-        let mut machine = Machine::new(&mut gc_scope,&lib_scope,  &mut core_val);
+        // let mut core_val=();
+        let mut machine = Machine::new_simple(&mut gc_scope,&lib_scope,   );
 
 
         let res=machine.run_build(&build.unwrap());
@@ -76,55 +76,55 @@ pub fn test_script<P:AsRef<Path>>(path:P,debug_compile:bool,debug:bool) {
 // }
 
 
-fn test_script2_run<'a>(build:BuildT,gc_scope:&mut GcScope,lib_scope:& LibScope<i32>, core_val:&'a mut i32) {
-    // let mut var_scope=VarScope::new();
-    let mut machine = Machine::new(gc_scope,lib_scope,   core_val);
+// fn test_script2_run<'a>(build:BuildT,gc_scope:&mut GcScope,lib_scope:& LibScope<CoreVal<i32>>, core_val:&'a mut i32) {
+//     // let mut var_scope=VarScope::new();
+//     let mut machine = Machine::new(gc_scope,lib_scope,   core_val);
 
-    let res=machine.run_build(&build);
-    println!("the result is {res:?}");
+//     let res=machine.run_build(&build);
+//     println!("the result is {res:?}");
 
-    if let Err(e)=&res {
-        e.eprint(None);
-        machine.print_stack_trace(false);
-        machine.print_stack();
-    }
-}
-fn test_script2() {
+//     if let Err(e)=&res {
+//         e.eprint(None);
+//         machine.print_stack_trace(false);
+//         machine.print_stack();
+//     }
+// }
+// // fn test_script2() {
 
-    let mut gc_scope= GcScope::new();
+//     let mut gc_scope= GcScope::new();
 
-    let path = None;
-    let src = "go()";
+//     let path = None;
+//     let src = "go()";
 
-    let compiler=Compiler::new();
+//     let compiler=Compiler::new();
 
-    let build = compiler.compile(src, 0, path, true, );
-
-
-
-    let mut lib_scope=LibScope::<i32>::new_full();
-
-    lib_scope.method("go", |mut context|{
-        *context.core_mut()+=5;
-        Ok(Value::Void)
-    }).end();
+//     let build = compiler.compile(src, 0, path, true, );
 
 
-    if let Err(e)=&build {
-        eprintln!("In {path:?}, {}",e.msg());
-        return;
-    }
 
-    //
+//     let mut lib_scope=LibScope::<CoreVal<i32>>::new_full();
 
-    {
-        let mut core_val=4;
+//     lib_scope.method("go", |mut context|{
+//         *context.core_mut()+=5;
+//         Ok(Value::Void)
+//     }).end();
 
-        test_script2_run(build.unwrap(),&mut gc_scope,&lib_scope, &mut core_val);
-        println!("core is {core_val}");
-    }
 
-}
+//     if let Err(e)=&build {
+//         eprintln!("In {path:?}, {}",e.msg());
+//         return;
+//     }
+
+//     //
+
+//     {
+//         let mut core_val=4;
+
+//         test_script2_run(build.unwrap(),&mut gc_scope,&lib_scope, &mut core_val);
+//         println!("core is {core_val}");
+//     }
+
+// }
 
 pub fn test_script3<P: AsRef<Path>>(path: P, debug_compile: bool, debug: bool) {
     let mut gc_scope = GcScope::new();
@@ -149,8 +149,8 @@ pub fn test_script3<P: AsRef<Path>>(path: P, debug_compile: bool, debug: bool) {
 
     {
         // let mut var_scope = VarScope::new();
-        let mut core_val = ();
-        let mut machine = Machine::new(&mut gc_scope, &lib_scope,  &mut core_val);
+        // let mut core_val = ();
+        let mut machine = Machine::new_simple(&mut gc_scope, &lib_scope,   );
 
         let mut include_cache: HashMap<PathBuf, BuildT> = HashMap::new();
         let include_compiler = Compiler::new();
@@ -216,12 +216,12 @@ sum
     let build = compiler.compile(src, 0, None, true).unwrap();
     // build.print();
 
-    let lib_scope = LibScope::<()>::new_full();
+    let lib_scope = LibScope::new_full();
     let mut gc_scope = GcScope::new();
-    let mut core_val = ();
+    // let mut core_val = ();
 
     let start = std::time::Instant::now();
-    let mut machine = Machine::new(&mut gc_scope, &lib_scope, &mut core_val);
+    let mut machine = Machine::new_simple(&mut gc_scope, &lib_scope, );
     let res = machine.run_build(&build);
 
     match res {
@@ -238,15 +238,59 @@ sum
         }
     }
 }
+
+fn test_gat() {
+
+    // // struct MutIntCore;
+    // // impl script_lang::CoreType for MutIntCore {
+    // //     type Core<'a> = (&'a mut i32,);
+    // // }
+
+    // // let mut lib_scope: LibScope<CoreVal<MutIntCore>> = LibScope::new();
+    struct Game<'w> { score: &'w mut i32, }
+    impl CoreType for Game<'static> { type Core<'a> = Game<'a>; }
+
+    // struct GameCore;
+    // impl CoreType for GameCore { type Core<'a> = Game<'a>; }
+
+    // let mut lib_scope = LibScope::<GameCore>::new_full();
+    // lib_scope.method("add_score", |mut ctx| {
+    //     *ctx.core_mut().score = 4;
+    //     Ok(Value::Void)
+    // }).int().end();
+
+    let mut gc_scope = GcScope::new();
+    // let mut score = 0;
+    // let mut game = Game { score: &mut score };
+
+    // {
+    //     let mut machine = Machine::new(&mut gc, &lib_scope, &mut game);
+    //     // run machine...
+    // }
+
+    // let mut lib_scope = LibScope::<CoreRef<Game<'_>>>::new_full();
+    // let mut lib_scope = LibScope::<Game<'static>>::new_full();
+    let mut lib_scope = LibScope::<Game<'static>>::new_full();
+
+    lib_scope.method("add_score", |mut context| {
+        *context.core_mut().score = 1;
+        Ok(Value::Void)
+    }).int().end();
+
+    let mut score = 10;
+    let mut game = Game { score: &mut score };
+    let mut machine = Machine::new(&mut gc_scope, &lib_scope, game);
+
+}
 fn main() {
 
-    // let start_time = std::time::Instant::now();
-    // test_script("scripts/clike/test18.script",false,false);
-    // let time_elapsed=start_time.elapsed().as_secs_f64();
-    // println!("Time elapsed3: {time_elapsed:?}" ,);
+    let start_time = std::time::Instant::now();
+    test_script("scripts/clike/test18.script",false,false);
+    let time_elapsed=start_time.elapsed().as_secs_f64();
+    println!("Time elapsed3: {time_elapsed:?}" ,);
 
-    // test_script2();
-    // test_script3("scripts/clike/test19.script",false,false);
+    // // test_script2();
+    // // test_script3("scripts/clike/test19.script",false,false);
 
-    test_methods();
+    // test_methods();
 }

@@ -1,12 +1,14 @@
 // use super::super::super::common::*;
 
+use crate::CoreType;
+
 // use super::super::func_context::*;
 use super::super::value::*;
 // use super::super::error::*;
 use super::super::lib_scope::*;
 // use super::utils::*;
 
-pub fn register<X>(lib_scope : &mut LibScope<X>) {
+pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //len(str)
     lib_scope.method("len", |context|{
         Ok(Value::int(context.param(0).as_string().as_str().chars().count()))

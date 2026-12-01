@@ -23,6 +23,7 @@ use crate::interpreter::lib_scope::method_key::MethodKeyRef;
 use crate::interpreter::lib_scope::method_key::MethodLookup;
 pub use crate::interpreter::lib_scope::method_type::MethodType;
 use crate::BuildT;
+use crate::CoreType;
 use crate::ParamSlice;
 use crate::MAX_STACK_HASH_PARAMS;
 
@@ -172,29 +173,29 @@ pub struct MethodMeta {
 }
 
 #[derive(Clone)]
-pub struct LibScope<X> {
+pub struct LibScope<C: CoreType> {
     //
     constants: HashMap<String, Value>,
     // methods : HashMap<String,usize>, //node_ind
     // // methods : HashMap<MethodInputType2,usize>, //node_ind
-    // nodes : Vec<ArgNode<X>>,
+    // nodes : Vec<ArgNode<C>>,
 
     // // hashed_methods:HashMap<usize,HashMap<String,HashSet<HashedMethod,>>>,
     // hashed_methods:HashMap<String,HashMap<HashedParams,Vec<HashedMethod,>>>,
 
     //google says so
-    methods2: HashMap<MethodKey, Vec<MethodEntry<X>>>,
+    methods2: HashMap<MethodKey, Vec<MethodEntry<C>>>,
     method_meta: HashMap<String, MethodMeta>,
-    fallback_methods: HashMap<String, Vec<MethodEntry<X>>>,
+    fallback_methods: HashMap<String, Vec<MethodEntry<C>>>,
 }
 
-impl<X> Default for LibScope<X> {
+impl<C: CoreType> Default for LibScope<C> {
     fn default() -> Self {
         Self::new_full()
     }
 }
 
-impl<X> LibScope<X> {
+impl<C: CoreType> LibScope<C> {
     pub fn new() -> Self {
         Self {
             constants: Default::default(),
@@ -227,7 +228,7 @@ impl<X> LibScope<X> {
         n: &str,
         params: I,
         // var_scope : &VarScope,
-    ) -> Option<Method<X>>
+    ) -> Option<Method<C>>
     where
         I: IntoIterator<Item = &'x Value>,
     {
@@ -244,7 +245,7 @@ impl<X> LibScope<X> {
     // //
     // // pub fn method_mut<'m>(&'m mut self,name : &'m str,
     // //     // slot:usize
-    // //     func:impl FnMut(FuncContext<X>)->Result<Value,MachineError> + 'static + Send + Sync
+    // //     func:impl FnMut(FuncContext<C>)->Result<Value,MachineError> + 'static + Send + Sync
     // // ) -> MethodInput<'m,X> {
     // //     MethodInput {
     // //         lib_scope: self,
@@ -259,8 +260,8 @@ impl<X> LibScope<X> {
     pub fn methods<'m, const N: usize>(
         &'m mut self,
         names: [&'m str; N],
-        func: impl Fn(FuncContext<X>) -> Result<Value, MachineError> + 'static + Send + Sync,
-    ) -> MethodInput<'m, X> {
+        func: impl Fn(FuncContext<C>) -> Result<Value, MachineError> + 'static + Send + Sync,
+    ) -> MethodInput<'m, C> {
         MethodInput {
             lib_scope: self,
             names: names.to_vec(),
@@ -275,8 +276,8 @@ impl<X> LibScope<X> {
     pub fn method<'m>(
         &'m mut self,
         name: &'m str,
-        func: impl Fn(FuncContext<X>) -> Result<Value, MachineError> + 'static + Send + Sync,
-    ) -> MethodInput<'m, X> {
+        func: impl Fn(FuncContext<C>) -> Result<Value, MachineError> + 'static + Send + Sync,
+    ) -> MethodInput<'m, C> {
         self.methods([name], func)
     }
 
@@ -286,7 +287,7 @@ impl<X> LibScope<X> {
         names: [&'m str; N],
         build: BuildT,
         // func_ind: usize,
-    ) -> MethodInput<'m, X> {
+    ) -> MethodInput<'m, C> {
         MethodInput {
             lib_scope: self,
             names: names.to_vec(),
@@ -305,7 +306,7 @@ impl<X> LibScope<X> {
         name: &'m str,
         build: BuildT,
         // func_ind: usize,
-    ) -> MethodInput<'m, X> {
+    ) -> MethodInput<'m, C> {
         self.methods_build(
             [name],
             build,
@@ -320,7 +321,7 @@ impl<X> LibScope<X> {
         name: &str,
         slice: &[Arg],
         variadic: bool,
-        func: MethodType<X>,
+        func: MethodType<C>,
     ) {
         let entry = MethodEntry::from_args_slice(slice, func, variadic);
 
@@ -376,7 +377,7 @@ impl<X> LibScope<X> {
         args: T,
         optional_start: Option<usize>,
         variadic: bool,
-        func: MethodType<X>,
+        func: MethodType<C>,
     ) where
         T: AsRef<[Arg]>,
     {
@@ -408,7 +409,7 @@ impl<X> LibScope<X> {
 
     // === Method lookup (zero-allocation stack fast path) ===
 
-    pub fn get_method_slice(&self, n: &str, params: ParamSlice<'_>) -> Option<Method<X>> {
+    pub fn get_method_slice(&self, n: &str, params: ParamSlice<'_>) -> Option<Method<C>> {
         let param_count = params.len();
 
         if param_count == 0 {
@@ -451,7 +452,7 @@ impl<X> LibScope<X> {
         args: &[HashArg],
         variadic: bool,
         params: ParamSlice<'_>,
-    ) -> Option<Method<X>> {
+    ) -> Option<Method<C>> {
         let lookup = MethodKeyRef::new(name, args, variadic);
 
         let bucket = self.methods2.get(&lookup as &dyn MethodLookup)?;
@@ -465,7 +466,7 @@ impl<X> LibScope<X> {
         }
         None
     }
-    fn lookup_fallback(&self, name: &str, params: ParamSlice<'_>) -> Option<Method<X>> {
+    fn lookup_fallback(&self, name: &str, params: ParamSlice<'_>) -> Option<Method<C>> {
         let bucket = self.fallback_methods.get(name)?;
         for entry in bucket {
             if entry.matches_fallback(params) {
@@ -483,7 +484,7 @@ impl<X> LibScope<X> {
         params: ParamSlice<'_>,
         typed_args: &[HashArg],
         probe_buf: &mut [HashArg],
-    ) -> Option<Method<X>> {
+    ) -> Option<Method<C>> {
         let param_count = typed_args.len();
         let meta = self.method_meta.get(n).copied().unwrap_or_default();
         // 1. Non-variadic fast path

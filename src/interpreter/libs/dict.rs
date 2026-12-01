@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::hash::Hash;
 
+use crate::CoreType;
 // use crate::Custom;
 // use crate::GcTraversable;
 // pub use crate::custom_type::*;
@@ -77,7 +78,7 @@ impl Into<Dict> for Vec<(String,Value)> {
     }
 }
 
-pub fn register<X>(lib_scope : &mut LibScope<X>) {
+pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //dict(any? ...)
     lib_scope.method("dict",|mut context|{
         let mut data=BTreeMap::new();

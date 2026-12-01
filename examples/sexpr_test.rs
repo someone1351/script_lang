@@ -24,8 +24,7 @@ pub fn test_script<P:AsRef<Path>>(path:P) {
         let  lib_scope=script_lang::LibScope::new_full();
 
         // let mut core=&x;
-        let mut core=();
-        let mut machine = script_lang::Machine::new(&mut gc_scope,&lib_scope,   &mut core);
+        let mut machine = script_lang::Machine::new_simple(&mut gc_scope,&lib_scope,);
         // machine.set_debug_print(true);
 
         // build.clone().unwrap().print();

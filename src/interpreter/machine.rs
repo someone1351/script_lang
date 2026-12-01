@@ -46,6 +46,7 @@ use super::func_context::*;
 // use super::debug::*;
 
 pub use crate::custom_type::*;
+use crate::CoreType;
 use crate::ParamSlice;
 use crate::StringVal;
 
@@ -92,7 +93,7 @@ pub struct StackFrame {
 }
 
 
-pub struct Machine<'a,X> { //,'b
+pub struct Machine<'a,C:CoreType> { //,'b
     cur_build : Option<BuildT>,
     instr_pos : usize,
     instr_end_pos : usize,
@@ -103,10 +104,11 @@ pub struct Machine<'a,X> { //,'b
     // debugger : Debugger,
     gc_scope : &'a mut GcScope,
     // var_scope : &'a mut VarScope,
-    lib_scope : &'a LibScope<X>, //<'c> //<'b>
+    lib_scope : &'a LibScope<C>, //<'c> //<'b>
     includer : Option<Box<dyn FnMut(&Path) -> Option<BuildT> + 'a>>, //can use lifetime a for some reason?
     const_scope:HashMap<&'a str,Value>,
-    core_val : &'a mut X, //&'a mut
+    // core_val : &'a mut X, //&'a mut
+    core_val:  C::Core<'a>, //google says so
 
     // core_empty : (), //&'a mut
 
@@ -144,7 +146,24 @@ pub struct Machine<'a,X> { //,'b
 //     }
 // }
 
-impl<'a,X> Machine<'a,X> {
+//google says so
+// impl<'a> Machine<'a, ()> {
+//     pub fn new_simple(
+//         gc_scope: &'a mut GcScope,
+//         lib_scope: &'a LibScope<()>,
+//     ) -> Self {
+//         Self::new(gc_scope, lib_scope, Box::leak(Box::new(())))
+//     }
+// }
+//google says so
+impl<'a> Machine<'a, ()> {
+    pub fn new_simple(gc_scope: &'a mut GcScope, lib_scope: &'a LibScope<()>) -> Self {
+        Self::new(gc_scope, lib_scope, ())
+    }
+}
+
+//
+impl<'a,C:CoreType> Machine<'a,C> {
     // pub fn get_core_mut(&mut self) -> &mut X {
     //     // &mut
     //     self.core_val
@@ -153,18 +172,35 @@ impl<'a,X> Machine<'a,X> {
     //     // &
     //     self.core_val
     // }
-    pub fn core_mut(&mut self) -> &mut X {
-        self.core_val
-    }
-    pub fn core(& self) -> &X {
-        self.core_val
+    // pub fn core_mut(&mut self) ->
+    //     //&mut X
+    //     &mut C::Core<'a> //google says so
+    // {
+    //     self.core_val
+    // }
+    // pub fn core(& self) ->
+    //     // &X
+    //     &C::Core<'a> //google says so
+    // {
+    //     self.core_val
+    // }
+
+//google says so
+    pub fn core(&self) -> &C::Core<'a> {
+        &self.core_val
     }
 
+
+//google says so
+    pub fn core_mut(&mut self) -> &mut C::Core<'a> {
+        &mut self.core_val
+    }
+        // var_scope : &'a mut VarScope,
+        // core_val :  &'a mut X,//&'a mut X,
     pub fn new (
         gc_scope : &'a mut GcScope,
-        lib_scope : &'a LibScope<X>,
-        // var_scope : &'a mut VarScope,
-        core_val :  &'a mut X,//&'a mut X,
+        lib_scope : &'a LibScope<C>,
+        core_val: C::Core<'a>, //google says so
     ) -> Self
     {
         // let debugger = Debugger::new(); //debugger_enabled,debugger_print
@@ -593,7 +629,7 @@ impl<'a,X> Machine<'a,X> {
         self.const_scope.get(n).map(|x|x.clone_root()).or_else(||self.lib_scope.get_constant(n))
     }
 
-    fn get_method(&self, method_name : &str, params_num : usize) -> Option<Method<X>> {
+    fn get_method(&self, method_name : &str, params_num : usize) -> Option<Method<C>> {
         //google says so (commented)
         // self.lib_scope.get_method(method_name,self.stack_params_iter(params_num),)
 
@@ -1382,7 +1418,7 @@ impl<'a,X> Machine<'a,X> {
     }
 
 
-    fn inner_call_bound_func(&mut self, params_num : usize, bound_func : Method<X>, pop_params:bool,
+    fn inner_call_bound_func(&mut self, params_num : usize, bound_func : Method<C>, pop_params:bool,
         name: &str, //google says so
     ) -> Result<(),MachineError> {
 
@@ -1461,7 +1497,7 @@ impl<'a,X> Machine<'a,X> {
     fn inner_call_vm_method(
         &mut self,
         params_num: usize,
-        method: Method<X>,
+        method: Method<C>,
         pop_params: bool,
         call_name: StringVal,
     ) -> Result<bool, MachineError> {

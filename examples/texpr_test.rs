@@ -1,5 +1,6 @@
 
-use script_lang::langs::texpr::compiler::Compiler;
+use script_lang::{langs::texpr::compiler::Compiler};
+// use script_lang::CoreVal;
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -27,16 +28,21 @@ pub fn test_script<P:AsRef<Path>>(path:P,debug_compile:bool,debug:bool) {
 
     let mut lib_scope=script_lang::LibScope::<
         // (&mut i32,)
-        i32
+        // CoreVal<i32>
+        // (&'static mut i32,)
+        &'static mut i32,
     >::new_full();
 
     lib_scope.method("get_test", |context|{
         // Ok(script_lang::Value::Int(*context.core().0 as script_lang::IntT))
-        Ok((*context.core()).into())
+        // let x=context.core();
+        Ok((**context.core()).into())
+        // Ok((*(*context.core()).0).into())
     }).end();
     lib_scope.method("set_test", |mut context|{
         // *context.core_mut().0=context.param(0).as_int() as i32;
-        *context.core_mut()=context.param(0).as_int().try_into()?;
+        // *context.core_mut().0=context.param(0).as_int().try_into()?;
+        **context.core_mut()=context.param(0).as_int().try_into()?;
         Ok(script_lang::Value::Void)
     }).int().end();
 
@@ -76,9 +82,12 @@ pub fn test_script<P:AsRef<Path>>(path:P,debug_compile:bool,debug:bool) {
         //     Ok(Value::int(x))
         // }))).unwrap();
 
-        let mut machine = script_lang::Machine::new(&mut gc_scope,&lib_scope,   &mut
-            // core
-            my_num
+        let mut my_num=4;
+        // let mut core = (&mut my_num,);
+
+        let mut machine = script_lang::Machine::new(&mut gc_scope,&lib_scope,
+            // &mut
+            &mut my_num
         );
 
         // if debug {
