@@ -79,12 +79,12 @@ pub use libs::math::*;
 // //     type Core<'a> = T;
 // // }
 
-// /// For owned `'static` core values (e.g. `LibScope<CoreVal<i32>>`)
-// pub struct CoreVal<T: 'static>(std::marker::PhantomData<T>);
+/// For owned `'static` core values (e.g. `LibScope<CoreVal<i32>>`)
+pub struct CoreVal<T: 'static>(std::marker::PhantomData<T>);
 
-// impl<T: 'static> CoreType for CoreVal<T> {
-//     type Core<'a> = T;
-// }
+impl<T: 'static> CoreType for CoreVal<T> {
+    type Core<'a> = T;
+}
 
 // /// For borrowed non-`'static` core values (e.g. `LibScope<CoreRef<(&mut i32,)>>`)
 // pub struct CoreRef<'x, T>(std::marker::PhantomData<&'x mut T>);

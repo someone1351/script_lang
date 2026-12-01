@@ -282,6 +282,35 @@ fn test_gat() {
     let mut machine = Machine::new(&mut gc_scope, &lib_scope, game);
 
 }
+
+fn test_gat2() {
+    struct MyStruct(i32);
+
+    // impl CoreType for MyStruct {
+    //     type Core<'a> = MyStruct;
+    // }
+
+    // let mut lib_scope = LibScope::<MyStruct>::new_full();
+    let mut lib_scope = LibScope::<CoreVal<MyStruct>>::new_full();
+
+
+    lib_scope.method("get_val", |ctx| {
+        Ok(ctx.core().0.into())
+    }).end();
+
+    lib_scope.method("set_val", |mut ctx| {
+        ctx.core_mut().0 = ctx.param(0).as_int().try_into()?;
+        Ok(Value::Void)
+    }).int().end();
+
+
+    let mut gc_scope = GcScope::new();
+    let mut machine = Machine::new(&mut gc_scope, &lib_scope, MyStruct(4));
+    // let res = machine.run_build(&build)?;
+
+    // println!("Final core: {}", machine.core().0);
+
+}
 fn main() {
 
     let start_time = std::time::Instant::now();
