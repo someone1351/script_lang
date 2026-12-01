@@ -698,8 +698,8 @@ impl<'a> Ast<'a> {
         Ok(())
     }
 
-    pub fn get_var(&mut self,name:&'a str, anon_id:Option<usize>) -> Result<(),AstError> { //gets global/local var to and stores in result
-        self.add_next(AstNodeType::GetVar{name,var:AstAccessVar::None, anon_id});
+    pub fn get_var(&mut self,name:&'a str, anon_id:Option<usize>,allow_undefined:bool,) -> Result<(),AstError> { //gets global/local var to and stores in result
+        self.add_next(AstNodeType::GetVar{name,var:AstAccessVar::None, anon_id,allow_undefined});
         Ok(())
     }
 
@@ -1713,7 +1713,7 @@ impl<'a> Ast<'a> {
                         //     instructions.push(Instruction::GetGlobalAccessRef(symbol_inds.get(capture.name)));
                         // } else
                         if let Some((stack_offset,_))=self.calc_var_stack_offset(capture.var,stack_size) {
-                            instructions.push(Instruction::GetStackVar(stack_offset));
+                            instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined:false,});
                         // } else { //from a global decl in script, as wouldn't be in captures list otherwise
                         //     instructions.push(Instruction::GetGlobalVarRef(symbol_inds.get(capture.name)));
                         }
@@ -1926,13 +1926,14 @@ impl<'a> Ast<'a> {
                 }
                 AstNodeType::GetVar{name,var,
                     // anon_id,
+                    allow_undefined,
                     ..
                 } => { //copy result ?
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
                         if captured {
-                            instructions.push(Instruction::GetStackVarDeref(stack_offset));
+                            instructions.push(Instruction::GetStackVarDeref{stack_offset,allow_undefined});
                         } else {
-                            instructions.push(Instruction::GetStackVar(stack_offset));
+                            instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined});
                         }
                     // } else if let AstAccessVar::Global=var { //global declared
                     //     instructions.push(Instruction::GetGlobalVarOrConst(symbol_inds.get(name),true));
@@ -1979,10 +1980,10 @@ impl<'a> Ast<'a> {
 
                             // instructions.push(Instruction::CallStackVarDeref(stack_offset,params_num,Some(symbol_inds.get(name))));
 
-                            instructions.push(Instruction::GetStackVarDeref(stack_offset));
+                            instructions.push(Instruction::GetStackVarDeref{stack_offset,allow_undefined:false,});
 
                         } else {
-                            instructions.push(Instruction::GetStackVar(stack_offset));
+                            instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined:false,});
                             // instructions.push(Instruction::CallResult(params_num,Some(symbol_inds.get(name))));
                         }
 
@@ -1997,9 +1998,9 @@ impl<'a> Ast<'a> {
                 AstNodeType::GetVarOrCallMethod { name, var } => {
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
                         if captured {
-                            instructions.push(Instruction::GetStackVarDeref(stack_offset));
+                            instructions.push(Instruction::GetStackVarDeref{stack_offset,allow_undefined:false,});
                         } else {
-                            instructions.push(Instruction::GetStackVar(stack_offset));
+                            instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined:false,});
                         }
                     // } else if let AstAccessVar::Global=var { //global declared
                     //     instructions.push(Instruction::GetGlobalVarOrConst(symbol_inds.get(name),true));
@@ -2065,7 +2066,7 @@ impl<'a> Ast<'a> {
                     }
 
                     //google says so
-                    // 3. Reset any skipped local declarations to Undefined on downward jumps
+                    // 3. Reset any skipped local declarations to Undefined on both downward and upward jumps
                     {
                         let target_parent_ind = to_node.parent.unwrap();
                         let mut goto_sibling_ind = cur_node_ind;
@@ -2074,30 +2075,35 @@ impl<'a> Ast<'a> {
                             goto_sibling_ind = self.get_node(goto_sibling_ind).parent.unwrap();
                         }
 
-                        if goto_sibling_ind < label_node_ind {
-                            let target_parent = self.get_node(target_parent_ind);
-                            let start_child = self.get_node(goto_sibling_ind).child_ind + 1;
-                            let end_child = to_node.child_ind;
+                        let target_parent = self.get_node(target_parent_ind);
+                        let goto_child_ind = self.get_node(goto_sibling_ind).child_ind;
+                        let label_child_ind = to_node.child_ind;
 
-                            for &sibling_ind in &target_parent.children[start_child..end_child] {
-                                if let AstNodeType::DeclVarStart {
-                                    decl: AstDeclVar::Local { local_ind },
-                                    ..
-                                } = self.get_node(sibling_ind).node_type
-                                {
-                                    let local_decl = &target_parent.local_decls[local_ind];
-                                    let stack_offset = to_stack_size - local_decl.stack_ind - 1;
+                        let (start_child, end_child) = if goto_child_ind < label_child_ind {
+                            (goto_child_ind + 1, label_child_ind) // downward jump
+                        } else {
+                            (label_child_ind + 1, goto_child_ind) // upward jump
+                        };
 
-                                    instructions.push(Instruction::ResultUndefined);
-                                    if local_decl.captured {
-                                        instructions.push(Instruction::SetStackVarDeref(stack_offset, true, false)); //true
-                                    } else {
-                                        instructions.push(Instruction::SetStackVar(stack_offset, false)); //true
-                                    }
+                        for &sibling_ind in &target_parent.children[start_child..end_child] {
+                            if let AstNodeType::DeclVarStart {
+                                decl: AstDeclVar::Local { local_ind },
+                                ..
+                            } = self.get_node(sibling_ind).node_type
+                            {
+                                let local_decl = &target_parent.local_decls[local_ind];
+                                let stack_offset = to_stack_size - local_decl.stack_ind - 1;
+
+                                instructions.push(Instruction::ResultUndefined);
+                                if local_decl.captured {
+                                    instructions.push(Instruction::SetStackVarDeref(stack_offset, true, false));
+                                } else {
+                                    instructions.push(Instruction::SetStackVar(stack_offset, false));
                                 }
                             }
                         }
                     }
+
 
                     //
                     let jmp_instr_ind = if cur_node_ind>label_node_ind { //up

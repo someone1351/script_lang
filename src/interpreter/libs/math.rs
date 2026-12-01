@@ -419,8 +419,18 @@ pub fn register_int<C:CoreType>(lib_scope : &mut LibScope<C>) {
     }).int().int().end();
 }
 
+
+pub fn register_bool<C:CoreType>(lib_scope : &mut LibScope<C>) {
+    //eq(bool,bool)
+    lib_scope.method("eq", |context| {
+        let a = context.param(0).as_bool();
+        let b = context.param(1).as_bool();
+        Ok((a == b).into())
+    }).bool().bool().end();
+}
 pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     register_float(lib_scope);
     register_int(lib_scope);
+    register_bool(lib_scope);
     register_num_misc(lib_scope);
 }

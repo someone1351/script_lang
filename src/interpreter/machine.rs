@@ -994,10 +994,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                 // self.debugger.set_stack_val_offset_from_last(*stack_offset_ind);
             }
-            Instruction::GetStackVar(stack_offset_ind) => {
+            Instruction::GetStackVar{ stack_offset:stack_offset_ind, allow_undefined } => {
                 let v = self.get_stack_offset_value(*stack_offset_ind)?;
 
-                if v.is_undefined() {
+                if !allow_undefined && v.is_undefined() {
                     return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar));
                 }
 
@@ -1057,7 +1057,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 // }
 
             }
-            Instruction::GetStackVarDeref(stack_offset_ind) => { //todo
+            Instruction::GetStackVarDeref{ stack_offset:stack_offset_ind, allow_undefined } => {
                 let custom=self.get_stack_offset_value(*stack_offset_ind)?.as_custom();
 
                 // if custom.is_type::<GlobalAccessRef>() {
@@ -1075,7 +1075,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 //     }
                 // } else {
                 custom.with_data_ref_ext(|data:& Value|{
-                    if data.is_undefined() {
+                    if !allow_undefined && data.is_undefined() {
                         return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar ));
                     }
 

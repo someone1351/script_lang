@@ -256,6 +256,7 @@ impl Compiler {
                                             builder.call_method(symbol,0);
                                         }
                                     } else {
+                                        //what is this for anyway?
                                         builder.get_var_or_call_method(symbol);
                                     }
                                 } else if self.get_var_prefix.is_some() && symbol.starts_with(self.get_var_prefix.unwrap()) { //has args, no fields, using var prefix, has prefix

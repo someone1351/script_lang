@@ -1144,6 +1144,7 @@ impl Compiler {
                 let Some(first_param)=top_group.child(0) else {return Ok(());};
                 //
 
+                //google says so (some of it atleast)
                 // if let TokenType::String(decoded,raw)=&first_param.tokens().first().unwrap().token_type {
                 if first_param.name2()==Some(MyGroup("string")) {
                     let TokenType::String(decoded,raw)=&first_param.tokens().first().unwrap().token_type else {
@@ -1187,40 +1188,61 @@ impl Compiler {
                                         builder
                                             .param_push() //prev str
                                             .loc(loc)
-                                            .get_var(name);
+                                            .get_var_ext(name,chain.is_empty())
+                                            ;
+                                        if chain.is_empty() {
+                                            builder
+                                                .block_start(None)
+                                                    .block_start(None)
+                                                        .to_block_end(JmpCond::Undefined, 0)
+                                                        .param_push()
+                                                        .call_method("string", 1)
+                                                        .to_block_end(JmpCond::None, 1)
+                                                    .block_end()
+                                                    .result_string("undefined")
+                                                .block_end();
+                                        } else {
+                                            for a in chain {
+                                                builder.param_push();
 
-                                        for a in chain {
-                                            builder.param_push();
-
-                                            match a {
-                                                format::Access::Field(field_type, loc) => {
-                                                    match field_type {
-                                                        format::FieldType::Index(x) => {
-                                                            builder.result_int(x);
+                                                match a {
+                                                    format::Access::Field(field_type, loc) => {
+                                                        match field_type {
+                                                            format::FieldType::Index(x) => {
+                                                                builder.result_int(x);
+                                                            }
+                                                            format::FieldType::Name(x) => {
+                                                                builder.result_string(x);
+                                                            }
                                                         }
-                                                        format::FieldType::Name(x) => {
-                                                            builder.result_string(x);
-                                                        }
+                                                        builder
+                                                            .loc(loc)
+                                                            .param_push()
+                                                            .swap()
+                                                            .call_method("_field", 2);
                                                     }
-                                                    builder
-                                                        .loc(loc)
-                                                        .param_push()
-                                                        .swap()
-                                                        .call_method("_field", 2);
-                                                }
-                                                format::Access::Index(x, loc) => {
-                                                    builder
-                                                        .loc(loc)
-                                                        .result_int(x)
-                                                        .param_push()
-                                                        .swap()
-                                                        .call_method("_index", 2);
+                                                    format::Access::Index(x, loc) => {
+                                                        builder
+                                                            .loc(loc)
+                                                            .result_int(x)
+                                                            .param_push()
+                                                            .swap()
+                                                            .call_method("_index", 2);
+                                                    }
                                                 }
                                             }
-                                        }
+
+
                                         builder
                                             .param_push()
                                             .call_method("string", 1)
+                                            ;
+
+                                        }
+
+                                        builder
+                                            // .param_push()
+                                            // .call_method("string", 1)
 
                                             .param_push()
                                             .swap()

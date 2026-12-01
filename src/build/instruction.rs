@@ -81,10 +81,10 @@ pub enum Instruction {
 
     MakeStackVarRef(usize), //stack_offset,
     SetStackVarDeref(usize,bool,bool), //stack_offset, init,allow_void
-    GetStackVarDeref(usize), //stack_offset
+    GetStackVarDeref{stack_offset:usize,allow_undefined:bool,},
 
     SetStackVar(usize,bool), //stack_offset,allow_void
-    GetStackVar(usize), //stack_offset,
+    GetStackVar{stack_offset:usize,allow_undefined:bool,},
 
     StackPush,
     StackLocals(usize), //amount

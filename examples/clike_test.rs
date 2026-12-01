@@ -314,7 +314,7 @@ fn test_gat2() {
 fn main() {
 
     let start_time = std::time::Instant::now();
-    test_script("scripts/clike/test18.script",false,false);
+    test_script("scripts/clike/test18.script",true,false);
     let time_elapsed=start_time.elapsed().as_secs_f64();
     println!("Time elapsed3: {time_elapsed:?}" ,);
 

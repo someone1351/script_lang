@@ -93,7 +93,7 @@ pub enum AstNodeType<'a> {
 
     DeclVarStart{name:&'a str,decl:AstDeclVar,anon_id:Option<usize>}, //the anon_id is actually an id for each "cmd" used,
     DeclVarEnd{name:&'a str,decl:AstDeclVar,anon_id:Option<usize>},
-    GetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>}, //,no_deref:bool
+    GetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>,allow_undefined:bool}, //,no_deref:bool
     SetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>},
     CallVarOrMethod{name:&'a str,params_num:usize,var:AstAccessVar,anon_id:Option<usize>},
 

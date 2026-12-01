@@ -1,25 +1,10 @@
-var a=[1,2,3].map(fn(x){return x*2+1})
-string(a)
+var i = false
 
-/*
-(
--
-5
-)
+label A:
+    if (i == true) { goto B }
+    var x = 4
 
-var a=-5;
-a.abs()
+label B:
+    println("$ i={i} x={x}") // "false 4" and then "true nil"
 
-"adssadsa\s\ndsfdsfd"
-
-1+2 *3
-
-format("abc {}",1)
-
-
-println("hello1");
-goto abc
-println("hello2");
-label abc:; println("x")
-println("hello3");
-*/
+    if (i == false) { i = true; goto A }
