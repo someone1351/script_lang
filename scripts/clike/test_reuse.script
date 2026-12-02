@@ -1,0 +1,49 @@
+// 1. Same-block reuse (should share slot, not allocate a second local)
+var x = 10;
+var x = 20;
+assert(x == 20, "same-block reuse");
+
+// 2. Nested-block reuse (inner `var x` should overwrite outer `x`)
+{
+    var x = 30;
+    assert(x == 30, "inner block sees 30");
+}
+assert(x == 30, "outer block sees 30 from inner reuse");
+
+// 3. Function parameter reuse (top-level and nested block inside function)
+fn add_and_rebind(a, b) {
+    var a = a + 1;       // reuses param `a`
+    {
+        var b = b + 2;   // reuses param `b` across inner block
+    }
+    return a + b;
+}
+assert(add_and_rebind(10, 20) == 33, "param reuse");
+
+// 4. Function boundary isolation (closure MUST NOT overwrite outer `x`)
+fn make_fn() {
+    var x = 999;         // allocates fresh local in `make_fn`, does NOT touch outer `x`
+    return fn() { return x; };
+}
+var f = make_fn();
+assert(f() == 999, "inner fn local");
+assert(x == 30, "outer x untouched across fn boundary");
+
+// 5. Goto skipping an inner-block `var x` that reused an outer `x`
+{
+    goto skip_inner;
+    var x = 777;         // `node_ind` is outer root, NOT this block -> must NOT reset `x` to Undefined!
+    label skip_inner;
+    assert(x == 30, "goto did not wipe outer-reused var");
+}
+
+// 6. Captured parameter reuse (`MakeStackVarRef` + `SetStackVarDeref`)
+fn capture_param(p) {
+    var get_p = fn() { return p; };
+    var p = p + 5;       // mutates the captured ref cell for `p`
+    return get_p();
+}
+assert(capture_param(10) == 15, "captured param reuse");
+
+println("ALL REUSE TESTS PASSED");
+x

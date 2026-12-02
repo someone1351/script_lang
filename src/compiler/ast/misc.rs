@@ -34,7 +34,11 @@ pub enum AstDeclVar {
     //only used for (var somedecl _) where somedecl matches cur func param name in root of the func, ie not in a block etc,
     Param{func_ind:usize,param_ind:usize,},
 
-    Local{local_ind:usize,},
+    Local{
+        node_ind:usize, //google says so
+
+        local_ind:usize,
+    },
     // Vararg{local_ind:usize,},
 }
 
