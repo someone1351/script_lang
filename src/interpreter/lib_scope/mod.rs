@@ -16,15 +16,18 @@ use crate::interpreter::lib_scope::fast_any_shape::classify_fast_any_shape;
 use crate::interpreter::lib_scope::fast_any_shape::FastAnyShape;
 // use crate::interpreter::lib_scope::arg_node::ArgNode;
 use crate::interpreter::lib_scope::hash_arg::HashArg;
-use crate::interpreter::lib_scope::method_entry::MethodEntry;
+pub use crate::interpreter::lib_scope::method_entry::MethodEntry;
 use crate::interpreter::lib_scope::method_input::MethodInput;
 use crate::interpreter::lib_scope::method_key::MethodKey;
 use crate::interpreter::lib_scope::method_key::MethodKeyRef;
 use crate::interpreter::lib_scope::method_key::MethodLookup;
+use crate::interpreter::lib_scope::method_meta::MethodMeta;
 pub use crate::interpreter::lib_scope::method_type::MethodType;
+use crate::interpreter::lib_scope::param_stamp::ParamStamp;
 use crate::BuildT;
 use crate::CoreType;
 use crate::ParamSlice;
+use crate::StringVal;
 use crate::MAX_STACK_HASH_PARAMS;
 
 // use super::super::common::*;
@@ -44,6 +47,8 @@ mod method_entry;
 mod method_input;
 mod method_key;
 mod method_type;
+mod method_meta;
+mod param_stamp;
 
 pub use method::Method;
 /*
@@ -140,37 +145,9 @@ TODO
 
 * allow mut methods, but not callable from other methods?
 */
-// #[derive(Clone,Hash,PartialEq, Eq)]
-// struct HashedMethod {
 
-// }
-
-// #[derive(Clone,Debug,Hash,PartialEq, Eq)]
-// pub enum HashedParam {
-//     Bool,
-//     Float,
-//     Int,
-//     String,
-//     Nil,
-//     Custom(std::any::TypeId),
-//     // CustomRef(std::any::TypeId),
-//     // CustomMutRef(std::any::TypeId),
-
-//     // Func,
-//     Any,
-// }
-// #[derive(Clone,Debug,Hash,PartialEq, Eq)]
-// pub struct HashedParams(Vec<HashedParam>);
-
-// 5. Per-method-name metadata to skip impossible Any / variadic probes at runtime
-#[derive(Debug, Default, Clone, Copy)]
-pub struct MethodMeta {
-    pub max_prefix_any: usize,  // 0 or 1 for fast-path methods
-    pub max_postfix_any: usize, // max trailing Any count
-    pub has_all_any: bool,      // e.g. eq(Any, Any), string(Any)
-    pub has_typed_variadic: bool,
-    pub has_any_variadic: bool,
-}
+pub const CALL_METHOD_ID: usize = 0;
+pub const COPY_METHOD_ID: usize = 1;
 
 #[derive(Clone)]
 pub struct LibScope<C: CoreType> {
@@ -184,9 +161,11 @@ pub struct LibScope<C: CoreType> {
     // hashed_methods:HashMap<String,HashMap<HashedParams,Vec<HashedMethod,>>>,
 
     //google says so
-    methods2: HashMap<MethodKey, Vec<MethodEntry<C>>>,
-    method_meta: HashMap<String, MethodMeta>,
-    fallback_methods: HashMap<String, Vec<MethodEntry<C>>>,
+    name_to_id: HashMap<String, usize>,
+    id_to_name: Vec<StringVal>,
+    methods2: HashMap<MethodKey, Vec<Arc<MethodEntry<C>>>>,
+    method_meta: Vec<MethodMeta>,
+    fallback_methods: Vec<Vec<Arc<MethodEntry<C>>>>,
 }
 
 impl<C: CoreType> Default for LibScope<C> {
@@ -197,16 +176,22 @@ impl<C: CoreType> Default for LibScope<C> {
 
 impl<C: CoreType> LibScope<C> {
     pub fn new() -> Self {
-        Self {
+        let mut scope = Self {
             constants: Default::default(),
-            // methods: Default::default(),
-            // nodes: Default::default(),
-            // // p:Default::default(),
-            // hashed_methods: Default::default(),
+
+            name_to_id: Default::default(),
+            id_to_name: Default::default(),
             methods2: Default::default(),
             method_meta: Default::default(),
             fallback_methods: Default::default(),
-        }
+        };
+
+        let call_id = scope.get_or_insert_method_id("call");
+        let copy_id = scope.get_or_insert_method_id("copy");
+        debug_assert_eq!(call_id, CALL_METHOD_ID);
+        debug_assert_eq!(copy_id, COPY_METHOD_ID);
+
+        scope
     }
     pub fn new_full() -> Self {
         let mut lib_scope = Self::new();
@@ -221,7 +206,6 @@ impl<C: CoreType> LibScope<C> {
     pub fn get_constant(&self, n: &str) -> Option<Value> {
         self.constants.get(n).map(|x| x.clone_root())
     }
-
 
     pub fn get_method<'x, I>(
         &self,
@@ -316,6 +300,76 @@ impl<C: CoreType> LibScope<C> {
 
     //google says so (all below)
 
+    pub fn get_or_insert_method_id(&mut self, name: &str) -> usize {
+        if let Some(&id) = self.name_to_id.get(name) {
+            return id;
+        }
+        let id = self.id_to_name.len();
+        self.name_to_id.insert(name.to_string(), id);
+        self.id_to_name.push(StringVal::new(name));
+        self.method_meta.push(MethodMeta::default());
+        self.fallback_methods.push(Vec::new());
+        id
+    }
+
+    #[inline]
+    pub fn get_method_id(&self, name: &str) -> Option<usize> {
+        self.name_to_id.get(name).copied()
+    }
+
+    #[inline]
+    pub fn get_method_name(&self, method_id: usize) -> Option<&StringVal> {
+        self.id_to_name.get(method_id)
+    }
+
+    #[inline]
+    pub fn stamp_params<const N: usize>(params: ParamSlice<'_>) -> Option<[ParamStamp; N]> {
+        let len = params.len();
+        if len > N {
+            return None;
+        }
+        let mut stamps = [ParamStamp::EMPTY; N];
+        for i in 0..len {
+            stamps[i] = ParamStamp::from_value(params.get(i))?;
+        }
+        Some(stamps)
+    }
+
+    fn upsert_arc_into_bucket(bucket: &mut Vec<Arc<MethodEntry<C>>>, entry: MethodEntry<C>) {
+        let entry = Arc::new(entry);
+        if let Some(existing) = bucket
+            .iter_mut()
+            .find(|e| e.args_path == entry.args_path && e.variadic == entry.variadic)
+        {
+            *existing = entry;
+        } else {
+            bucket.push(entry);
+        }
+
+        bucket.sort_by(|a, b| {
+            let a_typed = a
+                .args_path
+                .iter()
+                .filter(|x| !matches!(x, Arg::Any))
+                .count();
+            let b_typed = b
+                .args_path
+                .iter()
+                .filter(|x| !matches!(x, Arg::Any))
+                .count();
+
+            b_typed
+                .cmp(&a_typed)
+                .then_with(|| {
+                    b.custom_mut_ref_inds
+                        .len()
+                        .cmp(&a.custom_mut_ref_inds.len())
+                })
+                .then_with(|| b.custom_ref_inds.len().cmp(&a.custom_ref_inds.len()))
+                .then_with(|| a.variadic.cmp(&b.variadic))
+        });
+    }
+
     fn insert_single_signature(
         &mut self,
         name: &str,
@@ -323,10 +377,11 @@ impl<C: CoreType> LibScope<C> {
         variadic: bool,
         func: MethodType<C>,
     ) {
+        let method_id = self.get_or_insert_method_id(name);
         let entry = MethodEntry::from_args_slice(slice, func, variadic);
 
         if let Some(shape) = classify_fast_any_shape(slice) {
-            let meta = self.method_meta.entry(name.to_string()).or_default();
+            let meta = &mut self.method_meta[method_id];
 
             match shape {
                 FastAnyShape::TypedOnly => {}
@@ -350,26 +405,14 @@ impl<C: CoreType> LibScope<C> {
             }
 
             let hash_args: Vec<HashArg> = slice.iter().copied().map(HashArg::from_arg).collect();
-            let key = MethodKey::new(name, hash_args, variadic);
+            let key = MethodKey::new(method_id, hash_args, variadic);
             let bucket = self.methods2.entry(key).or_default();
-            MethodEntry::upsert_into_bucket(bucket, entry);
+            Self::upsert_arc_into_bucket(bucket, entry);
         } else {
-            // self.warnings.push(MethodWarning {
-            //     names: vec![name.to_string()],
-            //     args: slice.to_vec(),
-            //     message: format!(
-            // 			"Method '{name}' has non-edge `any` parameters and will use slower fallback lookup"
-            // 		),
-            // });
-
-            let bucket = self.fallback_methods.entry(name.to_string()).or_default();
-            MethodEntry::upsert_into_bucket(bucket, entry);
+            let bucket = &mut self.fallback_methods[method_id];
+            Self::upsert_arc_into_bucket(bucket, entry);
         }
     }
-
-
-    // === Method registration ===
-
 
     pub(super) fn inner_insert_method<T>(
         &mut self,
@@ -388,7 +431,6 @@ impl<C: CoreType> LibScope<C> {
                 return;
             }
 
-            // Optional prefixes before the variadic parameter (e.g. [a, b, ? c ...] -> [a, b])
             if let Some(opt_start) = optional_start {
                 let max_prefix = opt_start.min(args.len() - 1);
                 for len in max_prefix..args.len() {
@@ -396,7 +438,6 @@ impl<C: CoreType> LibScope<C> {
                 }
             }
 
-            // Exact 1-variadic-arg non-variadic entry ([a, b, c]) + 2+ variadic entry ([a, b, c ...])
             self.insert_single_signature(n, args, false, func.clone());
             self.insert_single_signature(n, args, true, func);
         } else {
@@ -407,28 +448,43 @@ impl<C: CoreType> LibScope<C> {
         }
     }
 
-    // === Method lookup (zero-allocation stack fast path) ===
+    // === Method lookup ===
 
     pub fn get_method_slice(&self, n: &str, params: ParamSlice<'_>) -> Option<Method<C>> {
+        let method_id = self.get_method_id(n)?;
+        let entry = self.get_method_entry_by_id(method_id, params)?;
+        Some(Method {
+            method_type: entry.method_type.clone(),
+            args_path: entry.args_path.clone(),
+        })
+    }
+
+    pub fn get_method_entry_by_id(
+        &self,
+        method_id: usize,
+        params: ParamSlice<'_>,
+    ) -> Option<Arc<MethodEntry<C>>> {
+        if method_id >= self.method_meta.len() {
+            return None;
+        }
+
         let param_count = params.len();
 
         if param_count == 0 {
-            if let Some(m) = self.lookup_bucket(n, &[], false, params) {
+            if let Some(m) = self.lookup_bucket(method_id, &[], false, params) {
                 return Some(m);
             }
-            return self.lookup_fallback(n, params);
-        }
 
+            return self.lookup_fallback(method_id, params);
+        }
         if param_count <= MAX_STACK_HASH_PARAMS {
             let mut typed_buf = [HashArg::Nil; MAX_STACK_HASH_PARAMS];
             let mut probe_buf = [HashArg::Nil; MAX_STACK_HASH_PARAMS];
-
             for i in 0..param_count {
                 typed_buf[i] = HashArg::from_value(params.get(i))?;
             }
-
             self.inner_get_method_with_bufs(
-                n,
+                method_id,
                 params,
                 &typed_buf[..param_count],
                 &mut probe_buf[..param_count],
@@ -439,57 +495,52 @@ impl<C: CoreType> LibScope<C> {
                 typed_vec.push(HashArg::from_value(params.get(i))?);
             }
             let mut probe_vec = typed_vec.clone();
-
-            self.inner_get_method_with_bufs(n, params, &typed_vec, &mut probe_vec)
+            self.inner_get_method_with_bufs(method_id, params, &typed_vec, &mut probe_vec)
         }
     }
-
-
-
+    #[inline]
     fn lookup_bucket(
         &self,
-        name: &str,
+        method_id: usize,
         args: &[HashArg],
         variadic: bool,
         params: ParamSlice<'_>,
-    ) -> Option<Method<C>> {
-        let lookup = MethodKeyRef::new(name, args, variadic);
-
+    ) -> Option<Arc<MethodEntry<C>>> {
+        let lookup = MethodKeyRef::new(method_id, args, variadic);
         let bucket = self.methods2.get(&lookup as &dyn MethodLookup)?;
         for entry in bucket {
             if entry.matches_mutability(params) {
-                return Some(Method {
-                    method_type: entry.method_type.clone(),
-                    args_path: entry.args_path.clone(),
-                });
+                return Some(Arc::clone(entry));
             }
         }
         None
     }
-    fn lookup_fallback(&self, name: &str, params: ParamSlice<'_>) -> Option<Method<C>> {
-        let bucket = self.fallback_methods.get(name)?;
+    #[inline]
+    fn lookup_fallback(
+        &self,
+        method_id: usize,
+        params: ParamSlice<'_>,
+    ) -> Option<Arc<MethodEntry<C>>> {
+        let bucket = self.fallback_methods.get(method_id)?;
         for entry in bucket {
             if entry.matches_fallback(params) {
-                return Some(Method {
-                    method_type: entry.method_type.clone(),
-                    args_path: entry.args_path.clone(),
-                });
+                return Some(Arc::clone(entry));
             }
         }
         None
     }
     fn inner_get_method_with_bufs(
         &self,
-        n: &str,
+        method_id: usize,
         params: ParamSlice<'_>,
         typed_args: &[HashArg],
         probe_buf: &mut [HashArg],
-    ) -> Option<Method<C>> {
+    ) -> Option<Arc<MethodEntry<C>>> {
         let param_count = typed_args.len();
-        let meta = self.method_meta.get(n).copied().unwrap_or_default();
+        let meta = self.method_meta[method_id];
         // 1. Non-variadic fast path
         // 1a. Exact all-typed match (0 Anys)
-        if let Some(m) = self.lookup_bucket(n, typed_args, false, params) {
+        if let Some(m) = self.lookup_bucket(method_id, typed_args, false, params) {
             return Some(m);
         }
         // 1b. Trailing Anys: [typed+, Any+]
@@ -498,7 +549,7 @@ impl<C: CoreType> LibScope<C> {
             probe_buf.copy_from_slice(typed_args);
             for post in 1..=max_post {
                 probe_buf[param_count - post] = HashArg::Any;
-                if let Some(m) = self.lookup_bucket(n, probe_buf, false, params) {
+                if let Some(m) = self.lookup_bucket(method_id, probe_buf, false, params) {
                     return Some(m);
                 }
             }
@@ -507,14 +558,14 @@ impl<C: CoreType> LibScope<C> {
         if meta.max_prefix_any == 1 && param_count >= 2 {
             probe_buf.copy_from_slice(typed_args);
             probe_buf[0] = HashArg::Any;
-            if let Some(m) = self.lookup_bucket(n, probe_buf, false, params) {
+            if let Some(m) = self.lookup_bucket(method_id, probe_buf, false, params) {
                 return Some(m);
             }
         }
         // 1d. All Anys: [Any+]
         if meta.has_all_any {
             probe_buf.fill(HashArg::Any);
-            if let Some(m) = self.lookup_bucket(n, probe_buf, false, params) {
+            if let Some(m) = self.lookup_bucket(method_id, probe_buf, false, params) {
                 return Some(m);
             }
         }
@@ -529,31 +580,31 @@ impl<C: CoreType> LibScope<C> {
                 }
                 for s in (split..=(param_count - 2)).rev() {
                     let prefix_slice = &typed_args[..=s];
-                    if let Some(m) = self.lookup_bucket(n, prefix_slice, true, params) {
+                    if let Some(m) = self.lookup_bucket(method_id, prefix_slice, true, params) {
                         return Some(m);
                     }
                     if meta.max_prefix_any == 1 && s >= 1 {
                         let sub = &mut probe_buf[..=s];
                         sub.copy_from_slice(prefix_slice);
                         sub[0] = HashArg::Any;
-                        if let Some(m) = self.lookup_bucket(n, sub, true, params) {
+                        if let Some(m) = self.lookup_bucket(method_id, sub, true, params) {
                             return Some(m);
                         }
                     }
                 }
             }
-            // 2b. Any variadic: trailing args can have mixed types (e.g. array(1, "two", true))
+            // 2b. Any variadic: trailing args can have mixed types
             if meta.has_any_variadic {
                 for s in (0..=(param_count - 2)).rev() {
                     let sub = &mut probe_buf[..=s];
                     sub[..s].copy_from_slice(&typed_args[..s]);
                     sub[s] = HashArg::Any;
-                    if let Some(m) = self.lookup_bucket(n, sub, true, params) {
+                    if let Some(m) = self.lookup_bucket(method_id, sub, true, params) {
                         return Some(m);
                     }
                     if meta.max_prefix_any == 1 && s >= 1 {
                         sub[0] = HashArg::Any;
-                        if let Some(m) = self.lookup_bucket(n, sub, true, params) {
+                        if let Some(m) = self.lookup_bucket(method_id, sub, true, params) {
                             return Some(m);
                         }
                     }
@@ -561,10 +612,9 @@ impl<C: CoreType> LibScope<C> {
             }
         }
         // 3. Fallback Vec for non-edge any signatures (e.g. [any, typed, any])
-        self.lookup_fallback(n, params)
+        self.lookup_fallback(method_id, params)
     }
 }
-
 /*
 Method parameter hashing rules (fast path vs. fallback):
 
