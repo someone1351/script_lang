@@ -323,7 +323,10 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
 
         MyNonTerm::Continue => &Group(&Primitive(Keyword(MyKeyword::Continue)),MyGroup("continue")),
         MyNonTerm::Break => &Group(&Primitive(Keyword(MyKeyword::Break)),MyGroup("break")),
-        MyNonTerm::Return => &Group(&And(&[&Primitive(Keyword(MyKeyword::Return)), &Or(&[&NonTerm(MyNonTerm::Expr), &Always]),]),MyGroup("return")),
+        MyNonTerm::Return => &Group(&And(&[
+            &Primitive(Keyword(MyKeyword::Return)),
+            &Or(&[&NonTerm(MyNonTerm::Expr), &Always]),
+        ]),MyGroup("return")),
 
         MyNonTerm::Include => &And(&[
             &Primitive(Keyword(MyKeyword::Include)),

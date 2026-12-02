@@ -894,18 +894,25 @@ impl Compiler {
                 let body= top_group.child(1).unwrap();
 
                 builder
-                    // .loop_instr()
-                    .block_start(Some("loop"))
-                        .eval_with_flags(cond,[("in_loop_cond",1)]) //so breaks/continues in cond, don't break out of this loop, instead break out of an outer loop
-                        .param_push()
-                        .call_method("not", 1)
-                        .to_block_end(JmpCond::True //False
-                            ,0)
-                        // .eval_sexprs(body_stmts)
-                        .eval(body)
-                        .to_block_start(JmpCond::None,0)
+                    .loc(top_group.tokens().start_loc())
+                    .block_start(None)
+                        .result_void()
+                        .decl_anon_var("r")
+
+                        .block_start(Some("loop"))
+                            .eval_with_flags(cond,[("in_loop_cond",1)]) //so breaks/continues in cond, don't break out of this loop, instead break out of an outer loop
+                            .param_push()
+                            .call_method("not", 1)
+                            .to_block_end(JmpCond::True  ,0)
+
+                            .result_void()
+                            .eval(body)
+                            .set_anon_var("r")
+
+                            .to_block_start(JmpCond::None,0)
+                        .block_end()
+                        .get_anon_var("r")
                     .block_end()
-                // .value_instr(&Value::Void)
                 ;
             }
 
@@ -994,7 +1001,7 @@ impl Compiler {
                     .func_start(params,variadic,Some(name))
                         .block_start(Some("func"))
                             .eval(body)
-                            .result_void()
+                            // .result_void()
                         .block_end()
                     .func_end()
                 .decl_var_start(name,)
@@ -1015,7 +1022,7 @@ impl Compiler {
                     .func_start(params,variadic, None)
                         .block_start(Some("func"))
                             .eval(body)
-                            .result_void()
+                            // .result_void()
                         .block_end()
                     .func_end();
             }
