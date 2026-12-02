@@ -309,7 +309,7 @@ impl Compiler {
         // //builder needs to be passed a primitive_iter instead of primitive?
 
         //
-        let mut ast = ast::Ast::new(false,); //true
+        let mut ast = ast::Ast::new(); //true
 // .map_err(|e|{
 //                 let ee=CompileError{
 //                 src:Option(src),

@@ -33,7 +33,7 @@ where
     build_fn(&mut builder);
     builder.func_end().end_stack_check();
 
-    let mut ast = Ast::new(false, ); //true
+    let mut ast = Ast::new(); //true
     builder
         .generate_ast(&mut ast, move|b, p| eval_cb(b, p))
         .map_err(FuncCompileError::Builder)?;

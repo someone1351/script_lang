@@ -6,14 +6,18 @@ use crate::StringVal;
 // use crate::primitive_data::{IntVal,FloatVal};
 
 pub struct SymbolManager {
+
     // inds : HashMap::<String,usize>,
-    inds : HashMap::<String,StringVal>,
+    inds : HashMap::<String,(StringVal,Option<usize>)>,
+    // inds : HashMap::<String,StringVal>,
+    methods : Vec<StringVal>,
 }
 
 impl SymbolManager {
     pub fn new() -> Self {
         Self {
             inds:HashMap::new(),
+            methods:Vec::new(),
         }
     }
     // pub fn get(&mut self, symbol : &str) -> usize {
@@ -21,16 +25,31 @@ impl SymbolManager {
     //     *self.inds.entry(symbol.to_string()).or_insert(num)
     // }
     pub fn get(&mut self, symbol : &str) -> StringVal {
-        self.inds.entry(symbol.to_string()).or_insert_with(||StringVal::new(symbol)).clone()
+        self.inds.entry(symbol.to_string()).or_insert_with(||(StringVal::new(symbol),None)).clone().0.clone()
     }
-    // pub fn to_vec(&self) -> Vec<StringT> {
-    //     let mut symbols = Vec::<String>::new();
-    //     symbols.resize(self.inds.len(), String::new());
+    pub fn get_method(&mut self, symbol : &str) -> (StringVal,usize) {
+        let vals_len=self.methods.len();
 
-    //     for (s,&i) in self.inds.iter() {
-    //         *symbols.get_mut(i).unwrap()=s.clone();
-    //     }
+        let (val,method_ind)=self.inds.entry(symbol.to_string())
+            .and_modify(|x|{x.1=x.1.or(Some(vals_len));})
+            .or_insert_with(||(StringVal::new(symbol),Some(vals_len))).clone();
 
-    //     symbols.iter().map(|x|StringT::new(x.clone())).collect::<_>()
-    // }
+        if method_ind.unwrap()==vals_len {
+            self.methods.push(StringVal::new(symbol));
+        }
+
+        (val,method_ind.unwrap())
+    }
+    pub fn to_vec(&self) -> Vec<StringVal> {
+        // let mut symbols = Vec::<String>::new();
+        // symbols.resize(self.inds.len(), String::new());
+
+        // for (s,&i) in self.inds.iter() {
+        //     *symbols.get_mut(i).unwrap()=s.clone();
+        // }
+
+        // symbols.iter().map(|x|StringT::new(x.clone())).collect::<_>()
+
+        self.methods.clone()
+    }
 }

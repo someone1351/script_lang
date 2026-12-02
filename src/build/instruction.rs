@@ -69,7 +69,7 @@ pub enum Instruction {
 
     Jmp{ cond:JmpCond, instr_pos:usize, debug:(usize,i64), },
 
-    ResultSymbol(StringVal),//symbol_ind
+    ResultSymbol(StringVal), //symbol_ind //
     ResultInt(IntVal),
     ResultFloat(FloatVal),
     ResultVararg,
@@ -77,13 +77,13 @@ pub enum Instruction {
     ResultNil,
     ResultVoid,
     ResultUndefined,
-    ResultFunc(usize,usize),//lambda_ind,captures_num
+    ResultFunc{lambda_ind:usize,captures_num:usize}, //(usize,usize),//lambda_ind,captures_num
 
-    MakeStackVarRef(usize), //stack_offset,
-    SetStackVarDeref(usize,bool,bool), //stack_offset, init,allow_void
+    MakeStackVarRef{stack_offset:usize,}, //(usize), //stack_offset,
+    SetStackVarDeref{stack_offset:usize,init:bool,allow_void:bool}, //(usize,bool,bool), //stack_offset, init,allow_void
     GetStackVarDeref{stack_offset:usize,allow_undefined:bool,},
 
-    SetStackVar(usize,bool), //stack_offset,allow_void
+    SetStackVar{stack_offset:usize,allow_void:bool}, //(usize,bool), //stack_offset,allow_void
     GetStackVar{stack_offset:usize,allow_undefined:bool,},
 
     StackPush,
@@ -94,44 +94,14 @@ pub enum Instruction {
     StackRotLeft,
     StackDup,
 
-    GetConst(StringVal,), //symbol_ind, get_global //GetGlobalVarOrConst
+    GetConst{name:StringVal,}, //(StringVal,), //symbol_ind, get_global //GetGlobalVarOrConst
 
-    CallMethod(StringVal,usize), //symbol_ind, params_num
-    TryCallMethod{name:StringVal,params_num:usize,}, //symbol_ind, params_num
+    CallMethod{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
+    TryCallMethod{name:StringVal,method_ind:usize,params_num:usize,}, //symbol_ind, params_num
 
-    CallMethodOrResult(StringVal,usize), //symbol_ind, params_num
-    CallConstOrMethod(StringVal,usize), //symbol_ind, params_num
+    CallMethodOrResult{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
+    CallConstOrMethod{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
 
-    CallResult(usize, Option<StringVal>), //params_num,call_name
+    CallResult{params_num:usize, call_name:Option<StringVal>}, //(usize, Option<StringVal>), //params_num,call_name
 
-    // CallStackVarDeref(usize,usize, Option<StringVal>), //stack_offset, params_num, call_name
-
-    // ResultSymbol(&'static str),
-    // ResultCustomUnmanaged(Box<dyn Any>),
-    // ResultVararg,
-    // ResultCopy,
-    // StackMakeRef,
-    // Deref,
-    // SetStackDeref,
-
-
-    // GetStackParam(usize), //param_ind,
-    // StackDup(usize), //stack_offset,
-
-    // GetGlobalVarRef(StringVal), //symbol_ind, read,write,call //readonly
-    // GetGlobalAccessRef(StringVal), //symbol_ind
-    // DeclGlobalVar(StringVal), //symbol_ind ////, store
-    // SetGlobalVar(StringVal), //symbol_ind
-    // GetGlobalVarOrConst(StringVal,), //symbol_ind, get_global
-    // CallGlobalOrMethod(StringVal,usize), //symbol_ind, params_num //
-    // GetGlobalOrConstOrCallMethod(StringVal,bool), //symbol_ind, get_global
-
-
-    // HasMethod(usize), //symbol_ind,
-    // GetFields(usize), //params_num
-    // SetFields(usize), //params_num
-
-    // GetField{is_field_symbol:bool}, //is_field_static //what is is_field_static for? if is true, then can use to call methods eg int.abc = abc(int), but if false, then int.abc is only int["abc"]
-    // SetField{is_field_symbol:bool,is_last:bool,}, //is_field_static
-    // CallField{params_num:usize,},
 }

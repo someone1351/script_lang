@@ -921,7 +921,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Instruction::ResultVararg => {
                 self.set_result_val(Value::custom_unmanaged(Vararg));
             }
-            &Instruction::ResultFunc(func_ind, captures_num)  => { //todo
+            &Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } //(func_ind, captures_num)
+            => { //todo
                 let captures=self.stack_params_iter(captures_num).rev().map(|capture|capture.clone_leaf()).collect::<Vec<_>>();
                 self.stack_pop_amount(captures_num)?;
                 let closure=Closure{ captures, build: self.cur_build.clone().unwrap(), func_ind, };
@@ -965,7 +966,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Instruction::StackRotLeft => {
                 self.stack_rot_left()?;
             }
-            Instruction::SetStackVar(stack_offset_ind,allow_void) => { //
+            Instruction::SetStackVar{ stack_offset:stack_offset_ind, allow_void } //(stack_offset_ind,allow_void)
+            => { //
                 let result_val=self.result_val();
 
                 // let void_ok=*allow_void || !result_val.is_void();
@@ -1003,13 +1005,15 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                 self.set_result_val(v.clone_root());
             }
-            Instruction::MakeStackVarRef(stack_offset_ind) => {
+            Instruction::MakeStackVarRef{ stack_offset : stack_offset_ind} //()
+            => {
                 let v = self.copy_val(self.get_stack_offset_value(*stack_offset_ind)?)?.clone_leaf(); //why copy?
                 let v2=Value::custom_managed_mut(v, self.gc_scope);
                 self.set_stack_offset_val(*stack_offset_ind, v2)?;
                 // self.debugger.set_stack_val_offset_from_last(*stack_offset_ind);
             }
-            Instruction::SetStackVarDeref(stack_offset_ind, init,allow_void) => { //
+            Instruction::SetStackVarDeref{ stack_offset:stack_offset_ind, init, allow_void } //(stack_offset_ind, init,allow_void)
+            => { //
                 let result_val=self.result_val();
 
                 if !*allow_void && result_val.is_void() {
@@ -1159,7 +1163,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             //         return Err(MachineError::from_machine(self, MachineErrorType::GlobalOrConstNotFound(symbol.to_string()) ));
             //     }
             // }
-            Instruction::GetConst(symbol, ) => { //get_global
+            Instruction::GetConst{ name:symbol } //(symbol, )
+            => { //get_global
                 // if let Some(v)=self.inner_global_get(symbol.as_str(),*get_global)? {
                 //     self.set_result_val(v);
                 // } else
@@ -1278,7 +1283,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
             // }
 
-            Instruction::CallMethod(symbol, params_num) => {
+            Instruction::CallMethod { name:symbol, method_ind, params_num } //(symbol, params_num)
+            => {
                 let params_num =*params_num;
                 // self.pending_call_name = Some(symbol.clone());
 
@@ -1293,7 +1299,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
             }
 
-            Instruction::TryCallMethod{ name:symbol, params_num } => {
+            Instruction::TryCallMethod{ name:symbol, params_num, method_ind } => {
                 let params_num =*params_num;
                 // self.pending_call_name = Some(symbol.clone());
 
@@ -1306,7 +1312,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     self.set_result_val(Value::Undefined);
                 }
             }
-            Instruction::CallMethodOrResult(symbol, params_num) => {
+            Instruction::CallMethodOrResult{ name:symbol, method_ind, params_num } //(symbol, params_num)
+            => {
                 let params_num =*params_num;
 
                 if let Some(x)=self.get_method(symbol.as_str(), params_num) {
@@ -1327,7 +1334,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
             }
 
-            Instruction::CallConstOrMethod(symbol, params_num)  => {
+            Instruction::CallConstOrMethod{ name:symbol, method_ind, params_num } //(symbol, params_num)
+            => {
                 let params_num =*params_num;
                 // self.pending_call_name = Some(symbol.clone());
 
@@ -1355,7 +1363,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
             }
 
-            Instruction::CallResult(params_num,call_name)  => {
+            Instruction::CallResult{ params_num, call_name } //(params_num,call_name)
+            => {
                 let params_num=*params_num;
                 let v = self.result_val();
                 if self.inner_call_value(params_num,v,false, call_name.clone())? {

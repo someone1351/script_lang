@@ -30,7 +30,7 @@ pub struct BuildFunc {
 #[derive(Default)]
 pub struct Build {
     pub includes : HashMap<Arc<PathBuf>,Loc>,
-    // pub symbols : Vec<StringT>, //rc?
+    pub symbols : Vec<StringVal>, //rc?
     pub instructions : Vec<Instruction>,
     pub functions : Vec<BuildFunc>,
     pub main_instruct_len : usize,
@@ -40,14 +40,14 @@ pub struct Build {
     pub src:Option<StringVal>,
 
     pub instr_locs : HashMap<usize,Loc>,
-    // pub include_first_locs : HashMap<usize,Loc>,
+    // // pub include_first_locs : HashMap<usize,Loc>,
 
-    pub instr_locs_alt : Vec<(usize,Option<Loc>)>, //[(start_instr_pos,)]
+    // pub instr_locs_alt : Vec<(usize,Option<Loc>)>, //[(start_instr_pos,)]
 
-    pub instr_stack_var_names : HashMap<usize,usize>, //instr_ind, symbol_ind
+    // pub instr_stack_var_names : HashMap<usize,usize>, //instr_ind, symbol_ind
 
-    // pub func_names : HashMap<usize,usize>, //func_ind, symbol_ind
-    // pub func_locs : HashMap<usize,Loc>, //func_ind, //can get from instr_locs[functions[i].instruct_start_pos]
+    // // pub func_names : HashMap<usize,usize>, //func_ind, symbol_ind
+    // // pub func_locs : HashMap<usize,Loc>, //func_ind, //can get from instr_locs[functions[i].instruct_start_pos]
 }
 impl std::fmt::Debug for Build {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {

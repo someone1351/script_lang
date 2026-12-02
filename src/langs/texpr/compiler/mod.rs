@@ -579,7 +579,7 @@ impl Compiler {
 
         builder.eval(parsed.root_block_primitive());
 
-        let mut ast = ast::Ast::new(false,); //true
+        let mut ast = ast::Ast::new(); //true
 
         if let Err(e)=builder.generate_ast(&mut ast,|builder,primitive|{
             self.run(builder, primitive,&mut next_anon_id)

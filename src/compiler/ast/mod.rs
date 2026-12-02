@@ -173,16 +173,17 @@ pub struct Ast<'a> {
     pub last_node_ind : usize,
     pub funcs : Vec<AstFunc<'a>>,
     pub cur_loc : Option<Loc>,
-    pub reuse_local_decls:bool,
+    // pub reuse_local_decls:bool,
     // pub must_decl_globals:bool,
 
-    pub decls_starts : Vec<(VarName<'a>,AstDeclVar,)>, //bool
+    pub decls_starts : Vec<usize>, //(VarName<'a>,AstDeclVar,) //bool
 
     // pub anon_var_decls : Vec<HashSet<VarName<'a>>>,
 }
 
 impl<'a> Ast<'a> {
-    pub fn new(reuse_local_decls:bool,
+    pub fn new(
+        // reuse_local_decls:bool,
         // must_decl_globals:bool
     ) -> Self {
         Self {
@@ -191,7 +192,7 @@ impl<'a> Ast<'a> {
             last_node_ind:0,
             funcs:Vec::new(),
             cur_loc: None,
-            reuse_local_decls,
+            // reuse_local_decls,
             // must_decl_globals,
             decls_starts : Vec::new(),
             // anon_var_decls:Vec::new(),
@@ -595,82 +596,33 @@ impl<'a> Ast<'a> {
     // ir was so you could declare a func eg var f = fn(){} where f can't be seen inside the func
     // eg decl_var_start, lambda, decl_var_end, set_var
     pub fn decl_var_start(&mut self,name:&'a str, anon_id:Option<usize>) {
-        //google says so
         let var_name = VarName { name, anon_id };
-        let mut existing_decl: Option<AstDeclVar> = None;
+        // let node_ind = self.body_node_ind;
+        let local_ind = self.body_node().local_decls.len();
+        // let decl=AstDeclVar::Local { node_ind, local_ind, };
 
-        if self.reuse_local_decls {
-            let mut cur_ind = Some(self.body_node_ind);
-
-            while let Some(node_ind) = cur_ind {
-                let node = self.get_node(node_ind);
-
-                if let Some(local_ind) = node
-                    .local_decls
-                    .iter()
-                    .position(|local_decl| local_decl.name == var_name)
-                {
-                    existing_decl = Some(AstDeclVar::Local {
-                        node_ind, // if AstDeclVar::Local stores node_ind, or see note below!
-                        local_ind,
-                    });
-                    break;
-                }
-
-                match node.node_type {
-                    AstNodeType::Function { func_ind } => {
-                        if anon_id.is_none() {
-                            if let Some(param_ind) = self.funcs[func_ind]
-                                .params
-                                .iter()
-                                .position(|param| param.name == name)
-                            {
-                                existing_decl = Some(AstDeclVar::Param {
-                                    func_ind,
-                                    param_ind,
-                                });
-                            }
-                        }
-                        break; // don't walk past function boundary into outer captures
-                    }
-                    AstNodeType::Root => break,
-                    _ => {
-                        cur_ind = node.parent;
-                    }
-                }
-            }
-        }
-
-        //
-        let decl = if let Some(decl) = existing_decl {
-            decl
-        } else {
-            let node_ind = self.body_node_ind;
-            let local_ind = self.body_node().local_decls.len();
-
-            self.body_node_mut().local_decls.push(AstLocalDecl { name: var_name, captured: false, stack_ind: 0, });
-
-            AstDeclVar::Local { node_ind, local_ind }
-        };
-
-        //
-        self.add_next(AstNodeType::DeclVarStart { name, decl, anon_id, });
-        self.decls_starts.push((var_name, decl));
-
-        //
-
-
+        self.body_node_mut().local_decls.push(AstLocalDecl { name: var_name, captured: false, stack_ind: 0, });
+        self.add_next(AstNodeType::DeclVarStart {
+            // name, decl, anon_id,
+            local_ind,
+        });
+        self.decls_starts.push(local_ind);
     }
 
     pub fn decl_var_end(&mut self) -> Result<(),AstError> {
-        if let Some((name,decl,))=self.decls_starts.pop() { //init_nil
-            self.add_next(AstNodeType::DeclVarEnd { name:name.name,decl,anon_id:name.anon_id, });
+        if let Some(local_ind)=self.decls_starts.pop() { //init_nil
+            let var_name = self.body_node().local_decls[local_ind].name;
+
+            self.add_next(AstNodeType::DeclVarEnd {
+                // name:var_name.name,decl,anon_id:var_name.anon_id,
+                local_ind,
+            });
 
             // if init_nil {
             //     self.result_nil();
             //     self.set_var(name.name,name.anon_id).unwrap();
             // }
-            self.set_var(name.name, name.anon_id).unwrap();
+            self.set_var(var_name.name, var_name.anon_id).unwrap();
 
             Ok(())
         } else {
@@ -1098,19 +1050,18 @@ impl<'a> Ast<'a> {
                 let next_sibling_start=sibling_node_inds.iter().position(|&x|x==cur_node_ind).unwrap()+1;
 
                 for &sibling_node_ind in &sibling_node_inds[next_sibling_start ..] {
-                    if let AstNodeType::DeclVarStart { name, decl, anon_id } = self.get_node(sibling_node_ind).node_type {
-                        root_after_env.entry(VarName{name,anon_id,}).or_insert(match decl {
-                            // AstDeclVar::Global => AstAccessVar::Global,
-                            AstDeclVar::Local { local_ind,node_ind } => AstAccessVar::Local {
-                                node_ind,//: parent_node_ind.unwrap(),
+                    if let AstNodeType::DeclVarStart {
+                        // name, decl, anon_id
+                        local_ind,
+                    } = self.get_node(sibling_node_ind).node_type {
+
+                        let var_name = self.get_node(parent_node_ind.unwrap()).local_decls[local_ind].name;
+
+                        root_after_env.entry(var_name).or_insert(AstAccessVar::Local {
+                                node_ind: parent_node_ind.unwrap(),
                                 local_ind,
                                 // anon_id,
-                            },
-                            AstDeclVar::Param { func_ind, param_ind } => AstAccessVar::Param {
-                                func_ind,
-                                param_ind,
-                            },
-                        });
+                            });
                     }
                 }
             }
@@ -1146,21 +1097,18 @@ impl<'a> Ast<'a> {
                     let next_sibling_start=sibling_node_inds.iter().position(|&x|x==cur_node_ind).unwrap()+1;
 
                     for &sibling_node_ind in &sibling_node_inds[next_sibling_start ..] {
-                        if let AstNodeType::DeclVarStart { name, decl, anon_id } = self.get_node(sibling_node_ind).node_type {
-                            funcs_after_envs[func_ind].entry(VarName{name,anon_id})
-                                .or_insert(match decl
-                            {
-                                // AstDeclVar::Global => AstAccessVar::Global,
-                                AstDeclVar::Local {local_ind, node_ind } => AstAccessVar::Local {
-                                    node_ind, //: parent_node_ind.unwrap(),
+                        if let AstNodeType::DeclVarStart {
+                            // name, decl, anon_id
+                            local_ind,
+                        } = self.get_node(sibling_node_ind).node_type {
+                            let var_name = self.get_node(parent_node_ind.unwrap()).local_decls[local_ind].name;
+
+                            funcs_after_envs[func_ind].entry(var_name)
+                                .or_insert(AstAccessVar::Local {
+                                    node_ind: parent_node_ind.unwrap(),
                                     local_ind,
                                     // anon_id,
-                                },
-                                AstDeclVar::Param { func_ind, param_ind } => AstAccessVar::Param {
-                                    func_ind,
-                                    param_ind,
-                                },
-                            });
+                                });
                         }
                     }
 
@@ -1181,21 +1129,15 @@ impl<'a> Ast<'a> {
                         funcs_capturables[func_ind].extend(prev_capturables);
                     }
                 }
-                AstNodeType::DeclVarEnd { name, decl, anon_id } => {
-                    let var=match decl {
-                        // AstDeclVar::Global => AstAccessVar::Global,
-                        AstDeclVar::Local {local_ind, node_ind } => AstAccessVar::Local {
-                            node_ind,//: parent_node_ind.unwrap(),
-                            local_ind,
-                            // anon_id,
-                        },
-                        AstDeclVar::Param { func_ind, param_ind } => AstAccessVar::Param {
-                            func_ind,
-                            param_ind,
-                        },
+                AstNodeType::DeclVarEnd { local_ind } => {
+                    let var_name = self.get_node(parent_node_ind.unwrap()).local_decls[local_ind].name;
+                    let var=AstAccessVar::Local {
+                        node_ind: parent_node_ind.unwrap(),
+                        local_ind,
+                        // anon_id,
                     };
 
-                    bodies_before_envs.last_mut().unwrap().insert(VarName{name,anon_id},var);
+                    bodies_before_envs.last_mut().unwrap().insert(var_name,var);
                 }
 
                 node_type => {
@@ -1533,8 +1475,8 @@ impl<'a> Ast<'a> {
         let mut label_to_ends = HashMap::<usize,Vec<usize>>::new(); //[label_node_ind]=to_label_end_node_inds
 
 
-        let //mut
-            instr_stack_var_names=HashMap::new();
+        // let //mut
+        //     instr_stack_var_names=HashMap::new();
 
         //instructions are stored main first, then functions in order after that
         let mut instrs_stk : Vec<Vec<Instruction>> = Vec::new();
@@ -1588,7 +1530,7 @@ impl<'a> Ast<'a> {
                     for local_decl in cur_node.local_decls.iter() {
                         if local_decl.captured {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
-                            instructions.push(Instruction::MakeStackVarRef(stack_offset));
+                            instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
                 }
@@ -1648,7 +1590,7 @@ impl<'a> Ast<'a> {
                     for local_decl in cur_node.local_decls.iter() {
                         if local_decl.captured {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
-                            instructions.push(Instruction::MakeStackVarRef(stack_offset));
+                            instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
 
@@ -1712,7 +1654,7 @@ impl<'a> Ast<'a> {
                     }
 
                     //
-                    instructions.push(Instruction::ResultFunc(func_ind,captures_num)); //build_func_ind
+                    instructions.push(Instruction::ResultFunc{lambda_ind:func_ind,captures_num}); //build_func_ind
 
                     //
                     continue; //not really necessary?
@@ -1739,7 +1681,7 @@ impl<'a> Ast<'a> {
                     for param in func.params.iter() {
                         if param.captured {
                             let stack_offset = cur_node.stack_size-param.stack_ind-1;
-                            instructions.push(Instruction::MakeStackVarRef(stack_offset));
+                            instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
 
@@ -1747,7 +1689,7 @@ impl<'a> Ast<'a> {
                     for local_decl in cur_node.local_decls.iter() {
                         if local_decl.captured {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
-                            instructions.push(Instruction::MakeStackVarRef(stack_offset));
+                            instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
                 }
@@ -1888,16 +1830,19 @@ impl<'a> Ast<'a> {
                 //     instructions.push(Instruction::CallField { params_num,  });
                 // }
                 AstNodeType::CallMethod{name,params_num} => {
-                    instructions.push(Instruction::CallMethod(symbol_inds.get(name),params_num));
+                    let (name,method_ind)=symbol_inds.get_method(name);
+                    instructions.push(Instruction::CallMethod{params_num, name, method_ind, });
                 }
                 AstNodeType::TryCallMethod{name,params_num} => {
-                    instructions.push(Instruction::TryCallMethod{name:symbol_inds.get(name),params_num});
+                    let (name,method_ind)=symbol_inds.get_method(name);
+                    instructions.push(Instruction::TryCallMethod{name,method_ind,params_num});
                 }
                 // AstNodeType::CallMethodOrResult{name,params_num} => {
                 //     instructions.push(Instruction::CallMethodOrResult(symbol_inds.get(name),params_num));
                 // }
                 AstNodeType::CallResult{params_num,call_name} => {
-                    instructions.push(Instruction::CallResult(params_num,call_name.map(|x|symbol_inds.get(x))));
+                    let call_name=call_name.map(|x|symbol_inds.get(x));
+                    instructions.push(Instruction::CallResult{params_num,call_name});
                 }
                 AstNodeType::Include(name) => {
                     instructions.push(Instruction::Include(include_inds.get(name,cur_node.loc.unwrap_or_default())));
@@ -1930,7 +1875,8 @@ impl<'a> Ast<'a> {
                     } else {
                         // let get_global=!self.must_decl_globals;
                         // instructions.push(Instruction::GetGlobalVarOrConst(symbol_inds.get(name),get_global));
-                        instructions.push(Instruction::GetConst(symbol_inds.get(name),)); //false
+                        let name=symbol_inds.get(name);
+                        instructions.push(Instruction::GetConst{ name, }); //false
                     }
                 }
                 AstNodeType::SetVar{
@@ -1944,13 +1890,9 @@ impl<'a> Ast<'a> {
                         let allow_void=anon_id.is_some();
                         if captured {
                             let init = if let AstAccessVar::Local { .. } = var {true}else{false};
-                            instructions.push(Instruction::SetStackVarDeref(stack_offset,init,
-                                allow_void
-                                )); //can anon be captured?
+                            instructions.push(Instruction::SetStackVarDeref{stack_offset,init,allow_void}); //can anon be captured?
                         } else {
-                            instructions.push(Instruction::SetStackVar(stack_offset,
-                                allow_void
-                            ));
+                            instructions.push(Instruction::SetStackVar{stack_offset,allow_void});
                         }
                     // } else if anon_id.is_some() {
                     }
@@ -1977,12 +1919,14 @@ impl<'a> Ast<'a> {
                             // instructions.push(Instruction::CallResult(params_num,Some(symbol_inds.get(name))));
                         }
 
-                        instructions.push(Instruction::CallResult(params_num,Some(symbol_inds.get(name))));
+                        let call_name=Some(symbol_inds.get(name));
+                        instructions.push(Instruction::CallResult{params_num,call_name});
 
 
                     }
                     else {
-                        instructions.push(Instruction::CallConstOrMethod(symbol_inds.get(name),params_num));
+                        let (name,method_ind)=symbol_inds.get_method(name);
+                        instructions.push(Instruction::CallConstOrMethod{name,method_ind,params_num});
                     }
                 }
                 AstNodeType::GetVarOrCallMethod { name, var } => {
@@ -2000,7 +1944,9 @@ impl<'a> Ast<'a> {
                         // instructions.push(Instruction::GetGlobalOrConstOrCallMethod(symbol_inds.get(name),get_global));
                         // // instructions.push(Instruction::CallMethod(symbol_inds.get(name),0));
                         // instructions.push(Instruction::GetGlobalOrConstOrCallMethod(symbol_inds.get(name),false));
-                        instructions.push(Instruction::CallMethod(symbol_inds.get(name),0));
+
+                        let (name,method_ind)=symbol_inds.get_method(name);
+                        instructions.push(Instruction::CallMethod{ name, method_ind, params_num: 0 });
                     }
 
                 }
@@ -2077,22 +2023,22 @@ impl<'a> Ast<'a> {
 
                         for &sibling_ind in &target_parent.children[start_child..end_child] {
                             if let AstNodeType::DeclVarStart {
-                                decl: AstDeclVar::Local { local_ind, node_ind },
-                                ..
+                                // decl: AstDeclVar::Local { local_ind, node_ind }, ..
+                                local_ind,
                             } = self.get_node(sibling_ind).node_type
                             {
-                                if node_ind == target_parent_ind {
-                                    let local_decl = &target_parent.local_decls[local_ind];
-                                    let stack_offset = to_stack_size - local_decl.stack_ind - 1;
+                                // if node_ind == target_parent_ind {
+                                let local_decl = &target_parent.local_decls[local_ind];
+                                let stack_offset = to_stack_size - local_decl.stack_ind - 1;
 
-                                    instructions.push(Instruction::ResultUndefined);
+                                instructions.push(Instruction::ResultUndefined);
 
-                                    if local_decl.captured {
-                                        instructions.push(Instruction::SetStackVarDeref(stack_offset, true, false));
-                                    } else {
-                                        instructions.push(Instruction::SetStackVar(stack_offset, false));
-                                    }
+                                if local_decl.captured {
+                                    instructions.push(Instruction::SetStackVarDeref{ stack_offset, init: true, allow_void: false });
+                                } else {
+                                    instructions.push(Instruction::SetStackVar{ stack_offset, allow_void: false });
                                 }
+                                // }
                             }
                         }
                     }
@@ -2228,7 +2174,7 @@ impl<'a> Ast<'a> {
         //
         Build {
             includes : include_inds.to_map().into_iter().collect(),
-            // symbols : symbol_inds.to_vec(),
+            symbols : symbol_inds.to_vec(),
             instructions,
             functions: build_funcs,
             main_instruct_len,
@@ -2237,8 +2183,8 @@ impl<'a> Ast<'a> {
             version,
             instr_locs : instr_locs_map,
             // include_first_locs : include_inds.to_locs(),
-            instr_stack_var_names,
-            instr_locs_alt,
+            // instr_stack_var_names,
+            // instr_locs_alt,
             // func_names,
             // func_locs,
         }

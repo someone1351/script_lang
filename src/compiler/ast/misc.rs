@@ -24,23 +24,23 @@ pub struct AstFunc<'a> {
 }
 
 
-#[derive(Debug,Clone,Copy)]
-pub enum AstDeclVar {
-    // Uninit,
+// #[derive(Debug,Clone,Copy)]
+// pub enum AstDeclVar {
+//     // Uninit,
 
-    //only used for global decls ie ones predefined outside cur script aren't going to be recognised at compile time
-    // Global,
+//     //only used for global decls ie ones predefined outside cur script aren't going to be recognised at compile time
+//     // Global,
 
-    //only used for (var somedecl _) where somedecl matches cur func param name in root of the func, ie not in a block etc,
-    Param{func_ind:usize,param_ind:usize,},
+//     //only used for (var somedecl _) where somedecl matches cur func param name in root of the func, ie not in a block etc,
+//     Param{func_ind:usize,param_ind:usize,},
 
-    Local{
-        node_ind:usize, //google says so
+//     Local{
+//         node_ind:usize, //not needed, but was prev for reused vars
 
-        local_ind:usize,
-    },
-    // Vararg{local_ind:usize,},
-}
+//         local_ind:usize,
+//     },
+//     // Vararg{local_ind:usize,},
+// }
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub enum AstAccessVar { //<'a>
@@ -60,10 +60,10 @@ pub enum AstAccessVar { //<'a>
     //     // func_node_index:usize,
     // },
     Local{
-        // local_stack_ind:usize,
+        // // local_stack_ind:usize,
         node_ind:usize,
         local_ind : usize,
-        // anon : bool,
+        // // anon : bool,
     },
     Capture{ //aka capture param, an additional param representing captured variables (from outside func scope) to funcs
         func_ind:usize,

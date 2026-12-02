@@ -429,7 +429,7 @@ pub fn register_bool<C:CoreType>(lib_scope : &mut LibScope<C>) {
     }).bool().bool().end();
 
     //ne(bool,bool)
-    lib_scope.method("eq", |context| {
+    lib_scope.method("ne", |context| {
         let a = context.param(0).as_bool();
         let b = context.param(1).as_bool();
         Ok((a != b).into())
