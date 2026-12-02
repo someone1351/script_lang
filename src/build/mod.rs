@@ -20,6 +20,14 @@ impl BuildT {
         Self(Arc::new(b))
     }
 
+
+    //google says so
+    #[inline]
+    pub fn as_ptr_usize(&self) -> usize {
+        Arc::as_ptr(&self.0) as usize
+    }
+
+    //
     // pub fn from_paths(paths : Vec<&Path>) -> Self {
     //     let mut b = Build::default();
 

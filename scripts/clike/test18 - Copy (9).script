@@ -1,0 +1,10 @@
+var i = false
+
+label A:
+    if (i == true) { goto B }
+    var x = 4
+
+label B:
+    println("$ i={i} x={x}") // "false 4" and then "true nil"
+
+    if (i == false) { i = true; goto A }

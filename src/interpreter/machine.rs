@@ -50,6 +50,46 @@ use crate::CoreType;
 use crate::ParamSlice;
 use crate::StringVal;
 
+
+const INLINE_CACHE_BITS: usize = 9;
+const INLINE_CACHE_SIZE: usize = 1 << INLINE_CACHE_BITS; // 512 slots
+const INLINE_CACHE_MASK: usize = INLINE_CACHE_SIZE - 1;
+const INLINE_CACHE_MAX_PARAMS: usize = 4;
+
+//google says so
+// #[derive(Clone)]
+struct InlineCacheSlot<C: CoreType> {
+    build_ptr: usize,
+    instr_pos: usize,
+    params_len: u8,
+    stamps: [ParamStamp; INLINE_CACHE_MAX_PARAMS],
+    entry: Option<Arc<MethodEntry<C>>>,
+}
+
+impl<C: CoreType> Clone for InlineCacheSlot<C> {
+    fn clone(&self) -> Self {
+        Self {
+            build_ptr: self.build_ptr,
+            instr_pos: self.instr_pos,
+            params_len: self.params_len,
+            stamps: self.stamps,
+            entry: self.entry.clone(),
+        }
+    }
+}
+impl<C: CoreType> Default for InlineCacheSlot<C> {
+    fn default() -> Self {
+        Self {
+            build_ptr: 0,
+            instr_pos: usize::MAX,
+            params_len: 0,
+            stamps: [ParamStamp::EMPTY; INLINE_CACHE_MAX_PARAMS],
+            entry: None,
+        }
+    }
+}
+
+//
 #[derive(Debug, Clone)]
 pub enum FrameInfo {
     Main {
@@ -114,6 +154,12 @@ pub struct Machine<'a,C:CoreType> { //,'b
 
     stack_limit:usize,
     // pending_call_name: Option<StringVal>,
+
+
+    // Per-Build symbol map (build.symbols[method_ind] -> lib_scope method_id)
+    build_method_ids: HashMap<usize, Vec<Option<usize>>>,
+    // Monomorphic inline method cache keyed by (build_ptr, instr_pos)
+    inline_cache: Vec<InlineCacheSlot<C>>,
 }
 
 
@@ -228,9 +274,13 @@ impl<'a,C:CoreType> Machine<'a,C> {
             stack_limit:1024,
 
             // pending_call_name:None,
+
+            build_method_ids: HashMap::new(),
+            inline_cache: vec![InlineCacheSlot::default(); INLINE_CACHE_SIZE],
         }
     }
 
+    //
     // pub fn set_debug_print(&mut self,enabled:bool) {
     //     self.debugger.set_print(enabled);
     // }
@@ -629,14 +679,14 @@ impl<'a,C:CoreType> Machine<'a,C> {
         self.const_scope.get(n).map(|x|x.clone_root()).or_else(||self.lib_scope.get_constant(n))
     }
 
-    fn get_method(&self, method_name : &str, params_num : usize) -> Option<Method<C>> {
-        //google says so (commented)
-        // self.lib_scope.get_method(method_name,self.stack_params_iter(params_num),)
+    // fn get_method(&self, method_name : &str, params_num : usize) -> Option<Method<C>> {
+    //     //google says so (commented)
+    //     // self.lib_scope.get_method(method_name,self.stack_params_iter(params_num),)
 
-        //google says so
-        let params_start = self.stack.len() - params_num;
-        self.lib_scope.get_method_slice(method_name, ParamSlice::Reversed(&self.stack[params_start..]))
-    }
+    //     //google says so
+    //     let params_start = self.stack.len() - params_num;
+    //     self.lib_scope.get_method_slice(method_name, ParamSlice::Reversed(&self.stack[params_start..]))
+    // }
 
     fn get_stack_param_types(&self,params_num : usize) -> Vec<String> {
         self.stack[self.stack.len() - params_num .. self.stack.len()].iter().rev().map(|x|x.type_string()).collect()
@@ -662,11 +712,19 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     fn copy_val(&mut self, v:Value) -> Result<Value,MachineError> {
-        if !v.is_custom_any() { //should only use copy on customs?
-            return Ok(v);
-        }
+        if !v.is_custom_any() {return Ok(v);} //should only use copy on customs?
 
-        Ok(self.inner_try_call_method_wparams("copy", vec![v.clone_root()])?.unwrap_or(v))
+        // Ok(self.inner_try_call_method_wparams("copy", vec![v.clone_root()])?.unwrap_or(v))
+
+        //google says so
+        let params_num = self.stack_push_params([v.clone_root()])?;
+        if let Some(entry) = self.get_method_entry_by_id(COPY_METHOD_ID, params_num) {
+            self.inner_call_bound_func(params_num, &entry, true, "copy")?;
+            Ok(self.result_val())
+        } else {
+            self.stack_pop_amount(params_num)?;
+            Ok(v)
+        }
     }
 
     fn inner_try_call_method_wparams<I:AsRef<[Value]>>(&mut self,name:&str,params : I) -> Result<Option<Value>,MachineError> {
@@ -684,15 +742,25 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
     fn inner_try_call_method(&mut self,name:&str,params_num : usize) -> Result<Option<Value>,MachineError> {
 
-        // if let Some(x)=self.lib_scope.get_method(name,params.into_iter(),self.var_scope)
-        if let Some(x)=
-            self.get_method(name, params_num)
+        // // if let Some(x)=self.lib_scope.get_method(name,params.into_iter(),self.var_scope)
+        // if let Some(x)=
+        //     self.get_method(name, params_num)
 
 
-        {
-            let symbol = StringVal::new(name);
-            // self.debugger.add_func_name(&symbol.as_str());
-            self.inner_call_bound_func(params_num, x,true,symbol.as_str())?; //
+        // {
+        //     let symbol = StringVal::new(name);
+        //     // self.debugger.add_func_name(&symbol.as_str());
+        //     self.inner_call_bound_func(params_num, x,true,symbol.as_str())?; //
+        //     Ok(Some(self.result_val()))
+        // } else {
+        //     Ok(None)
+        // }
+
+
+
+        //google says so
+        if let Some(entry) = self.get_method_entry_by_name(name, params_num) {
+            self.inner_call_bound_func(params_num, &entry, true, name)?;
             Ok(Some(self.result_val()))
         } else {
             Ok(None)
@@ -1286,11 +1354,16 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Instruction::CallMethod { name:symbol, method_ind, params_num } //(symbol, params_num)
             => {
                 let params_num =*params_num;
+                let method_ind = *method_ind;
                 // self.pending_call_name = Some(symbol.clone());
 
-                if let Some(x)=self.get_method(symbol.as_str(), params_num) {
+                // if let Some(x)=self.get_method(symbol.as_str(), params_num)
+                if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+                {
                     // self.debugger.add_func_name(symbol.as_str());
-                    if self.inner_call_vm_method(params_num, x,true,symbol.clone())? {
+                    // if self.inner_call_vm_method(params_num, x,true,symbol.clone())?
+                    if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //google says so
+                    {
                         return Ok(());
                     }
                 } else {
@@ -1301,11 +1374,16 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
             Instruction::TryCallMethod{ name:symbol, params_num, method_ind } => {
                 let params_num =*params_num;
+                let method_ind = *method_ind;
                 // self.pending_call_name = Some(symbol.clone());
 
-                if let Some(x)=self.get_method(symbol.as_str(), params_num) {
+                // if let Some(x)=self.get_method(symbol.as_str(), params_num)
+                if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+                {
                     // self.debugger.add_func_name(symbol.as_str());
-                    if self.inner_call_vm_method(params_num, x,false, symbol.clone())? {
+                    // if self.inner_call_vm_method(params_num, x,false, symbol.clone())?
+                    if self.inner_call_vm_method_entry(params_num, &entry, false, symbol)? //google says so
+                    {
                         return Ok(());
                     }
                 } else {
@@ -1315,10 +1393,15 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Instruction::CallMethodOrResult{ name:symbol, method_ind, params_num } //(symbol, params_num)
             => {
                 let params_num =*params_num;
+                let method_ind = *method_ind;
 
-                if let Some(x)=self.get_method(symbol.as_str(), params_num) {
+                // if let Some(x)=self.get_method(symbol.as_str(), params_num)
+                if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+                {
                     // self.debugger.add_func_name(symbol.as_str());
-                    if self.inner_call_vm_method(params_num, x,true, symbol.clone())? {
+                    // if self.inner_call_vm_method(params_num, x,true, symbol.clone())?
+                    if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //google says so
+                    {
                         return Ok(());
                     }
                 } else {
@@ -1337,6 +1420,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Instruction::CallConstOrMethod{ name:symbol, method_ind, params_num } //(symbol, params_num)
             => {
                 let params_num =*params_num;
+                let method_ind = *method_ind;
                 // self.pending_call_name = Some(symbol.clone());
 
                 // if let Some(v)=self.var_scope.get(symbol.as_str()).or_else(|e: MachineError|Err(MachineError::from_machine(&self, e.error_type)))?
@@ -1351,9 +1435,13 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     if self.inner_call_value(params_num, v, false, Some(symbol.clone()))? {
                         return Ok(());
                     }
-                } else if let Some(x)=self.get_method(symbol.as_str(), params_num) {
+                // } else if let Some(x)=self.get_method(symbol.as_str(), params_num)
+                } else if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+                {
                     // self.debugger.add_func_name(symbol.as_str());
-                    if self.inner_call_vm_method(params_num, x,true,symbol.clone())? {
+                    // if self.inner_call_vm_method(params_num, x,true,symbol.clone())?
+                    if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //googe says so
+                    {
                         return Ok(());
                     }
                 } else {
@@ -1427,7 +1515,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
 
-    fn inner_call_bound_func(&mut self, params_num : usize, bound_func : Method<C>, pop_params:bool,
+    fn inner_call_bound_func(&mut self, params_num : usize,
+        // bound_func : Method<C>,
+        bound_func: &MethodEntry<C>, //google says so
+        pop_params:bool,
         name: &str, //google says so
     ) -> Result<(),MachineError> {
 
@@ -1452,7 +1543,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         }
 
         //
-        let v=match bound_func.method_type {
+        let v=match &bound_func.method_type {
             MethodType::NonMut(x)=>{
                 x(FuncContext::new(self,params_num))
             }
@@ -1503,23 +1594,24 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     //google says so
-    fn inner_call_vm_method(
+    fn inner_call_vm_method_entry(
         &mut self,
         params_num: usize,
-        method: Method<C>,
+        // method: Method<C>,
+        entry: &MethodEntry<C>,
         pop_params: bool,
-        call_name: StringVal,
+        call_name: &StringVal,
     ) -> Result<bool, MachineError> {
 
-        match method.method_type {
+        match &entry.method_type {
             MethodType::BuildFunc { build,
                 // func_ind
             } => {
-                self.inner_call_build_func(params_num, 0, build, 0, false,pop_params, Some(call_name))?;
+                self.inner_call_build_func(params_num, 0, build.clone(), 0, false,pop_params, Some(call_name.clone()))?;
                 Ok(true)
             }
             MethodType::NonMut(_) | MethodType::Mut(_) => {
-                self.inner_call_bound_func(params_num, method, pop_params, call_name.as_str())?;
+                self.inner_call_bound_func(params_num, entry, pop_params, call_name.as_str())?;
                 Ok(false)
             }
         }
@@ -1631,10 +1723,19 @@ impl<'a,C:CoreType> Machine<'a,C> {
             // self.debugger.set_stack_from_last();
 
             // println!("~=== {params_num} : {}",self.stack.len());
-            if let Some(x)=self.get_method("call", params_num+1) {
-                // self.debugger.add_func_name("call");
-                let call_sym = call_name.unwrap_or_else(|| StringVal::new("call")); //google says so
-                self.inner_call_vm_method(params_num+1, x,true,call_sym)
+            // if let Some(x)=self.get_method("call", params_num+1)
+            if let Some(entry) = self.get_method_entry_by_id(CALL_METHOD_ID, params_num + 1) //google says so
+            {
+                // // self.debugger.add_func_name("call");
+                // let call_sym = call_name.unwrap_or_else(|| StringVal::new("call")); //google says so
+                let call_sym = call_name.unwrap_or_else(|| { //google says so
+                    self.lib_scope
+                        .get_method_name(CALL_METHOD_ID)
+                        .cloned()
+                        .unwrap_or_else(|| StringVal::new("call"))
+                });
+                // self.inner_call_vm_method(params_num+1, x,true,call_sym)
+                self.inner_call_vm_method_entry(params_num + 1, &entry, true, &call_sym) //google says so
 
                 //
                 // self.instr_pos+=1; //gooogle says so (commented)
@@ -1669,13 +1770,14 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let params_num=self.stack_push_params(params)?;
 
         // println!("== call_method {name:?}", );
-        if let Some(func)=
-            self.get_method(name,params_num)
+        // if let Some(func)= self.get_method(name,params_num)
+        if let Some(entry) = self.get_method_entry_by_name(name, params_num) //google says so
             // self.lib_scope.get_method_slice(name, ParamSlice::Forward(params.as_ref())) //google says so
         {
             // // self.debugger.add_func_name("call");
             // self.debugger.add_func_name(name);
-            self.inner_call_bound_func(params_num, func,true,name)?;
+            // self.inner_call_bound_func(params_num, func,true,name)?;
+            self.inner_call_bound_func(params_num, &entry, true, name)?; //google says so
             Ok(self.result_val())
         } else {
             let param_types=self.get_stack_param_types(params_num);
@@ -1897,6 +1999,94 @@ impl<'a,C:CoreType> Machine<'a,C> {
         }
 
         Ok(())
+    }
+
+    //
+
+
+
+    //google says so
+
+    #[inline]
+    fn inline_cache_slot_ind(build_ptr: usize, instr_pos: usize) -> usize {
+        ((build_ptr >> 4) ^ instr_pos) & INLINE_CACHE_MASK
+    }
+
+    fn resolve_build_method_id(&mut self, build: &BuildT, method_ind: usize) -> Option<usize> {
+        let build_ptr = build.as_ptr_usize();
+        let lib_scope = self.lib_scope;
+        let ids = self.build_method_ids.entry(build_ptr).or_insert_with(|| {
+            build
+                .symbols
+                .iter()
+                .map(|sym| lib_scope.get_method_id(sym.as_str()))
+                .collect()
+        });
+        ids.get(method_ind).copied().flatten()
+    }
+
+fn get_cached_method_entry(
+    &mut self,
+    build: &BuildT,
+    instr_pos: usize,
+    method_ind: usize,
+    params_num: usize,
+) -> Option<Arc<MethodEntry<C>>> {
+    let params_start = self.stack.len() - params_num;
+    let build_ptr = build.as_ptr_usize();
+
+    if params_num <= INLINE_CACHE_MAX_PARAMS {
+        let stamps = LibScope::<C>::stamp_params::<INLINE_CACHE_MAX_PARAMS>(
+            ParamSlice::Reversed(&self.stack[params_start..]),
+        )?;
+        let slot_ind = Self::inline_cache_slot_ind(build_ptr, instr_pos);
+        let slot = &self.inline_cache[slot_ind];
+
+        if slot.build_ptr == build_ptr
+            && slot.instr_pos == instr_pos
+            && slot.params_len == params_num as u8
+            && slot.stamps[..params_num] == stamps[..params_num]
+        {
+            if let Some(entry) = &slot.entry {
+                return Some(Arc::clone(entry));
+            }
+        }
+
+        let method_id = self.resolve_build_method_id(build, method_ind)?;
+        let entry = self.lib_scope.get_method_entry_by_id(method_id, ParamSlice::Reversed(&self.stack[params_start..]))?;
+
+        self.inline_cache[slot_ind] = InlineCacheSlot {
+            build_ptr,
+            instr_pos,
+            params_len: params_num as u8,
+            stamps,
+            entry: Some(Arc::clone(&entry)),
+        };
+
+        Some(entry)
+    } else {
+        let method_id = self.resolve_build_method_id(build, method_ind)?;
+        self.lib_scope.get_method_entry_by_id(method_id, ParamSlice::Reversed(&self.stack[params_start..]))
+    }
+}
+
+
+    fn get_method_entry_by_name(
+        &self,
+        method_name: &str,
+        params_num: usize,
+    ) -> Option<Arc<MethodEntry<C>>> {
+        let method_id = self.lib_scope.get_method_id(method_name)?;
+        self.get_method_entry_by_id(method_id, params_num)
+    }
+    fn get_method_entry_by_id(
+        &self,
+        method_id: usize,
+        params_num: usize,
+    ) -> Option<Arc<MethodEntry<C>>> {
+        let params_start = self.stack.len() - params_num;
+        self.lib_scope
+            .get_method_entry_by_id(method_id, ParamSlice::Reversed(&self.stack[params_start..]))
     }
 }
 

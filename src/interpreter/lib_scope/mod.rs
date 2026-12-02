@@ -23,7 +23,7 @@ use crate::interpreter::lib_scope::method_key::MethodKeyRef;
 use crate::interpreter::lib_scope::method_key::MethodLookup;
 use crate::interpreter::lib_scope::method_meta::MethodMeta;
 pub use crate::interpreter::lib_scope::method_type::MethodType;
-use crate::interpreter::lib_scope::param_stamp::ParamStamp;
+pub use crate::interpreter::lib_scope::param_stamp::ParamStamp;
 use crate::BuildT;
 use crate::CoreType;
 use crate::ParamSlice;
