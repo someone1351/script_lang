@@ -62,13 +62,16 @@ impl JmpCond {
     }
 }
 
+pub type SymbolInd = u16;
+pub type InstrPos = u32;
+
 #[derive(Debug,)]
 pub enum Instruction {
     Include(Arc<PathBuf>),
 
-    Jmp{ cond:JmpCond, instr_pos:usize, debug:(usize,i64), },
+    Jmp{ cond:JmpCond, instr_pos:InstrPos , },
 
-    ResultSymbol(StringVal),
+    ResultSymbol(SymbolInd),
     ResultInt(IntVal),
     ResultFloat(FloatVal),
     ResultVararg,
@@ -76,27 +79,37 @@ pub enum Instruction {
     ResultNil,
     ResultVoid,
     ResultUndefined,
-    ResultFunc{lambda_ind:usize,captures_num:usize},
+    ResultFunc{lambda_ind:u16,captures_num:u16},
 
-    MakeStackVarRef{stack_offset:usize,},
-    SetStackVarDeref{stack_offset:usize,init:bool,allow_void:bool},
-    GetStackVarDeref{stack_offset:usize,allow_undefined:bool,},
+    MakeStackVarRef{stack_offset:u16,},
+    SetStackVarDeref{stack_offset:u16,init:bool,allow_void:bool},
+    GetStackVarDeref{stack_offset:u16,allow_undefined:bool,},
 
-    SetStackVar{stack_offset:usize,allow_void:bool},
-    GetStackVar{stack_offset:usize,allow_undefined:bool,},
+    SetStackVar{stack_offset:u16,allow_void:bool},
+    GetStackVar{stack_offset:u16,allow_undefined:bool,},
 
     StackPush,
-    StackLocals(usize), //amount
-    StackPop(usize), //amount
+    StackLocals(u16), //amount
+    StackPop(u16), //amount
     StackSwap,
     StackRotRight,
     StackRotLeft,
     StackDup,
 
-    GetConst{name:StringVal,},
+    GetConst{symbol_ind: SymbolInd },
 
-    CallMethod{name:StringVal,method_ind:usize,params_num:usize,const_fallback:bool,is_tail: bool,is_try: bool,},
-    CallResult{params_num:usize, call_name:Option<StringVal>, is_tail: bool,},
+    CallMethod {
+        symbol_ind: SymbolInd,
+        params_num: u16,
+        const_fallback: bool,
+        is_tail: bool,
+        is_try: bool,
+    },
+    CallResult {
+        params_num: u16,
+        call_name_ind: Option<SymbolInd>,
+        is_tail: bool,
+    },
 
 
 }

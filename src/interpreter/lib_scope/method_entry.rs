@@ -1,7 +1,7 @@
 
 //google says so (all below)
 
-use crate::{interpreter::lib_scope::{arg::Arg, MethodType}, CoreType, ParamSlice };
+use crate::{interpreter::lib_scope::{arg::Arg, MethodType}, CoreType, ParamSlice,  };
 
 // 4. Stored entry inside each hash bucket (and inside fallback Vecs)
 #[derive(Clone)]

@@ -107,7 +107,7 @@ impl MachineError{
     pub fn from_machine<C:CoreType>(machine:&Machine<C>, error_type : MachineErrorType) -> Self {
         Self{
             build : machine.cur_build(),
-            loc : machine.cur_build().and_then(|cur_build|cur_build.instr_locs.get(&machine.instr_pos()).cloned()),
+            loc : machine.cur_build().and_then(|cur_build|cur_build.instr_locs.get(&(machine.instr_pos() as InstrPos)).cloned()),
             error_type,
         }
     }

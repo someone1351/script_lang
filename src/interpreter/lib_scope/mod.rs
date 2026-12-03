@@ -1,13 +1,6 @@
-// use std::any::Any;
-// use std::cell::Cell;
-// use std::cell::RefCell;
+
 use std::collections::HashMap;
-use std::collections::HashSet;
-// use std::collections::HashSet;
-// use std::marker::PhantomData;
-// use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::Mutex;
 
 // use parking_lot::Mutex;
 
@@ -26,9 +19,9 @@ pub use crate::interpreter::lib_scope::method_type::MethodType;
 pub use crate::interpreter::lib_scope::param_stamp::ParamStamp;
 use crate::BuildT;
 use crate::CoreType;
-use crate::ParamSlice;
+
 use crate::StringVal;
-use crate::MAX_STACK_HASH_PARAMS;
+
 
 // use super::super::common::*;
 use super::libs;
@@ -49,7 +42,9 @@ mod method_key;
 mod method_type;
 mod method_meta;
 mod param_stamp;
+mod param_slice;
 
+pub use param_slice::*;
 pub use method::Method;
 /*
 * have option to use method as get_field or not ?

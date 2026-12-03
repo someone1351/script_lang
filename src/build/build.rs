@@ -2,6 +2,8 @@ use std::{collections::HashMap, path::{Path, PathBuf}, sync::Arc};
 
 // use crate::script_lang::common::build;
 
+use crate::{InstrPos, SymbolInd};
+
 use super::{Instruction, Loc, };
 
 use super::super::primitive_types::*;
@@ -13,11 +15,11 @@ pub struct BuildFunc {
     // pub variadic : bool,
     // pub captures_num : usize,
 
-    pub instruct_start_pos : usize,
-    pub instruct_len : usize,
-    pub params_num : usize,
+    pub instruct_start_pos : InstrPos,
+    pub instruct_len : InstrPos,
+    pub params_num : u16,
 
-    pub name: Option<StringVal>,
+    pub name_ind: Option<SymbolInd>, //Option<StringVal>,
 }
 
 
@@ -33,13 +35,14 @@ pub struct Build {
     pub symbols : Vec<StringVal>, //rc?
     pub instructions : Vec<Instruction>,
     pub functions : Vec<BuildFunc>,
-    pub main_instruct_len : usize,
+    pub main_instruct_len : InstrPos,
 
     pub path:Option<PathBuf>,
     pub version:usize,
     pub src:Option<StringVal>,
 
-    pub instr_locs : HashMap<usize,Loc>,
+    pub instr_locs : HashMap<InstrPos,Loc>,
+
     // // pub include_first_locs : HashMap<usize,Loc>,
 
     // pub instr_locs_alt : Vec<(usize,Option<Loc>)>, //[(start_instr_pos,)]
@@ -61,6 +64,51 @@ impl Build {
     }
 
     //google says so
+
+
+    pub fn symbol(&self, ind: SymbolInd) -> Option<&StringVal> {
+        self.symbols.get(ind as usize)
+    }
+
+    fn format_instr(&self, instr: &Instruction) -> String {
+        let sym = |ind: SymbolInd| -> String {
+            self.symbols
+                .get(ind as usize)
+                .map(|s| format!("{:?} (#{ind})", s.as_str()))
+                .unwrap_or_else(|| format!("<missing_sym #{ind}>"))
+        };
+
+        match instr {
+            Instruction::ResultSymbol(ind) => format!("ResultSymbol({})", sym(*ind)),
+            Instruction::GetConst { symbol_ind } => {
+                format!("GetConst {{ symbol: {} }}", sym(*symbol_ind))
+            }
+            Instruction::CallMethod {
+                symbol_ind,
+                params_num,
+                const_fallback,
+                is_tail,
+                is_try,
+            } => format!(
+                "CallMethod {{ symbol: {}, params_num: {params_num}, const_fallback: {const_fallback}, is_tail: {is_tail}, is_try: {is_try} }}",
+                sym(*symbol_ind)
+            ),
+            Instruction::CallResult {
+                params_num,
+                call_name_ind,
+                is_tail,
+            } => {
+                let name = call_name_ind
+                    .map(sym)
+                    .unwrap_or_else(|| "None".to_string());
+                format!(
+                    "CallResult {{ params_num: {params_num}, call_name: {name}, is_tail: {is_tail} }}"
+                )
+            }
+            other => format!("{other:?}"),
+        }
+    }
+
     pub fn print(&self) {
         println!(
             "Build ({:?})",
@@ -70,46 +118,48 @@ impl Build {
         let main_end = self
             .functions
             .first()
-            .map(|f| f.instruct_start_pos)
+            .map(|f| f.instruct_start_pos as usize)
             .unwrap_or(self.instructions.len());
 
         println!("    main instructions ({main_end}):");
         for (i, instruction) in self.instructions[0..main_end].iter().enumerate() {
             let loc_str = self
                 .instr_locs
-                .get(&i)
+                .get(&(i as InstrPos))
                 .map(|l| format!(" @ {l}"))
                 .unwrap_or_default();
-            println!("        {i}: {instruction:?}{loc_str}");
+            println!("        {i}: {}{loc_str}", self.format_instr(instruction));
         }
 
         println!("    functions ({}):", self.functions.len());
         for (i, func) in self.functions.iter().enumerate() {
             let name = func
-                .name
-                .as_ref()
+                .name_ind
+                .and_then(|ind| self.symbol(ind))
                 .map(|n| n.as_str())
                 .unwrap_or("<anonymous>");
-            let func_end = func.instruct_start_pos + func.instruct_len;
+            let start = func.instruct_start_pos as usize;
+            let end = start + func.instruct_len as usize;
             println!(
-                "        {i} ({name}): params={}, range={}..{}",
-                func.params_num, func.instruct_start_pos, func_end
+                "        {i} ({name}): params={}, range={start}..{end}",
+                func.params_num
             );
 
-            for (j, instruct) in self.instructions[func.instruct_start_pos..func_end]
-                .iter()
-                .enumerate()
-            {
-                let abs_pos = func.instruct_start_pos + j;
+            for (j, instruct) in self.instructions[start..end].iter().enumerate() {
+                let abs_pos = start + j;
                 let loc_str = self
                     .instr_locs
-                    .get(&abs_pos)
+                    .get(&(abs_pos as InstrPos))
                     .map(|l| format!(" @ {l}"))
                     .unwrap_or_default();
-                println!("            {j} ({abs_pos}): {instruct:?}{loc_str}");
+                println!(
+                    "            {j} ({abs_pos}): {}{loc_str}",
+                    self.format_instr(instruct)
+                );
             }
         }
     }
+
 
 }
 

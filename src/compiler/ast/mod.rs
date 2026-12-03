@@ -840,38 +840,38 @@ impl<'a> Ast<'a> {
         }
     }
 
-    fn clear_calc_vars(&mut self) { //clear changes done by calc_vars()
-        for node in self.nodes.iter_mut() {
-            match &mut node.node_type {
-                AstNodeType::GetVar{var,..}
-                | AstNodeType::SetVar{var, ..}
-                | AstNodeType::CallVarOrMethod{var, ..}
-                | AstNodeType::GetVarOrCallMethod { var, .. }
-                => {
-                    *var=AstAccessVar::None
-                }
-                _ => {}
-            }
+    // fn clear_calc_vars(&mut self) { //clear changes done by calc_vars()
+    //     for node in self.nodes.iter_mut() {
+    //         match &mut node.node_type {
+    //             AstNodeType::GetVar{var,..}
+    //             | AstNodeType::SetVar{var, ..}
+    //             | AstNodeType::CallVarOrMethod{var, ..}
+    //             | AstNodeType::GetVarOrCallMethod { var, .. }
+    //             => {
+    //                 *var=AstAccessVar::None
+    //             }
+    //             _ => {}
+    //         }
 
-            for local_decl in node.local_decls.iter_mut() {
-                local_decl.captured=false; //
-                local_decl.stack_ind=0;
-            }
+    //         for local_decl in node.local_decls.iter_mut() {
+    //             local_decl.captured=false; //
+    //             local_decl.stack_ind=0;
+    //         }
 
-            node.stack_size=0; //
-            node.last_stack_size=0; //
-        }
+    //         node.stack_size=0; //
+    //         node.last_stack_size=0; //
+    //     }
 
-        for func in self.funcs.iter_mut() {
-            for param in func.params.iter_mut() {
-                param.captured=false; //
-                param.modified=false; //
-                param.stack_ind=0;
-            }
+    //     for func in self.funcs.iter_mut() {
+    //         for param in func.params.iter_mut() {
+    //             param.captured=false; //
+    //             param.modified=false; //
+    //             param.stack_ind=0;
+    //         }
 
-            func.captures.clear(); //
-        }
-    }
+    //         func.captures.clear(); //
+    //     }
+    // }
 
     fn calc_labels_gotos(&mut self) -> Result<(),AstCompileError> {
         //should allow conficts? and only check for them on gotos?
@@ -993,7 +993,7 @@ impl<'a> Ast<'a> {
         ) -> Result<(),AstCompileError>{
         // let must_decl_globals=self.must_decl_globals;
 
-        self.clear_calc_vars();
+        // self.clear_calc_vars();
 
         let mut root_after_env: HashMap<VarName, AstAccessVar> = HashMap::new();
         let mut bodies_before_envs: Vec<HashMap<VarName, AstAccessVar>> = Vec::new(); //[body_depth][var_name]=stack_var
@@ -1427,13 +1427,13 @@ impl<'a> Ast<'a> {
         Ok(())
     }
 
-    fn clear(&mut self) {
-        self.nodes.clear();
-        self.funcs.clear();
-        self.body_node_ind = 0;
-        self.last_node_ind = 0;
-        self.cur_loc = None;
-    }
+    // fn clear(&mut self) {
+    //     self.nodes.clear();
+    //     self.funcs.clear();
+    //     self.body_node_ind = 0;
+    //     self.last_node_ind = 0;
+    //     self.cur_loc = None;
+    // }
 
     fn calc_var_stack_offset(&self, var : AstAccessVar, stack_size:usize) -> Option<(usize,bool)> {
         match var {
@@ -1464,6 +1464,16 @@ impl<'a> Ast<'a> {
         _store_instr_locs : bool,
         _store_stack_names : bool,
     ) -> Result<Build,AstCompileError> {
+
+        //google says so
+        let to_u16 = |v: usize, loc: Loc, what: &'static str| -> Result<u16, AstCompileError> {
+            u16::try_from(v).map_err(|_| AstCompileError { loc, error_type: AstCompileErrorType::LimitExceeded(what), })
+        };
+        let to_u32 = |v: usize, loc: Loc, what: &'static str| -> Result<u32, AstCompileError> {
+            u32::try_from(v).map_err(|_| AstCompileError { loc, error_type: AstCompileErrorType::LimitExceeded(what),  })
+        };
+
+        //
 
         self.calc_vars()?;
         self.calc_labels_gotos()?;
@@ -1521,7 +1531,9 @@ impl<'a> Ast<'a> {
                     let last_stack_pushed_num=cur_node.children.last().map(|&last_child_node_ind|self.get_node(last_child_node_ind).stack_pushed_num).unwrap_or(0);
 
                     if cur_node.local_decls.len()>0 || last_stack_pushed_num>0 {
-                        instructions.push(Instruction::StackPop(cur_node.local_decls.len()+last_stack_pushed_num));
+                        let amount=cur_node.local_decls.len()+last_stack_pushed_num;
+                        let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
+                        instructions.push(Instruction::StackPop(amount));
                     }
                 }
                 AstNodeType::Root => { //on enter
@@ -1530,12 +1542,15 @@ impl<'a> Ast<'a> {
 
                     //push locals
                     if cur_node.local_decls.len()>0 {
-                        instructions.push(Instruction::StackLocals(cur_node.local_decls.len()));
+                        let amount=cur_node.local_decls.len();
+                        let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
+                        instructions.push(Instruction::StackLocals(amount));
                     }
 
                     for local_decl in cur_node.local_decls.iter() {
                         if local_decl.captured {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
+                        let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
@@ -1550,7 +1565,9 @@ impl<'a> Ast<'a> {
                     let last_stack_pushed_num=cur_node.children.last().map(|&last_child_node_ind|self.get_node(last_child_node_ind).stack_pushed_num).unwrap_or(0);
 
                     if cur_node.local_decls.len()>0 || last_stack_pushed_num>0 {
-                        instructions.push(Instruction::StackPop(cur_node.local_decls.len()+last_stack_pushed_num));
+                        let amount=cur_node.local_decls.len()+last_stack_pushed_num;
+                        let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
+                        instructions.push(Instruction::StackPop(amount));
                     }
 
 
@@ -1566,15 +1583,16 @@ impl<'a> Ast<'a> {
 
                             let Instruction::Jmp {
                                 instr_pos ,
-                                debug,
+                                // debug,
                                 ..
                             } = instructions.get_mut(to_end_instr_ind).unwrap() else {
                                 panic!("scriptlang,builder,ast, expected Jmp instr");
                             };
 
+                            let cur_instr_ind=to_u32(cur_instr_ind, cur_node.loc.unwrap_or_default(), "instruction")?;
                             *instr_pos=cur_instr_ind; //ok2
 
-                            *debug=(4,_instr_offset_down as i64);
+                            // *debug=(4,_instr_offset_down as i64);
                         }
                     }
 
@@ -1589,13 +1607,16 @@ impl<'a> Ast<'a> {
 
                     //push locals
                     if cur_node.local_decls.len()>0 {
-                        instructions.push(Instruction::StackLocals(cur_node.local_decls.len()));
+                        let amount=cur_node.local_decls.len();
+                        let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
+                        instructions.push(Instruction::StackLocals(amount));
                     }
 
                     //setup refvars
                     for local_decl in cur_node.local_decls.iter() {
                         if local_decl.captured {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
+                            let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
@@ -1633,7 +1654,9 @@ impl<'a> Ast<'a> {
                     let last_stack_pushed_num=cur_node.children.last().map(|&last_child_node_ind|self.get_node(last_child_node_ind).stack_pushed_num).unwrap_or(0);
 
                     if cur_node.local_decls.len()>0 || last_stack_pushed_num>0 {
-                        instructions.push(Instruction::StackPop(cur_node.local_decls.len()+last_stack_pushed_num));
+                        let amount=cur_node.local_decls.len()+last_stack_pushed_num;
+                        let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
+                        instructions.push(Instruction::StackPop(amount));
                     }
 
                     //
@@ -1651,6 +1674,7 @@ impl<'a> Ast<'a> {
                         //     instructions.push(Instruction::GetGlobalAccessRef(symbol_inds.get(capture.name)));
                         // } else
                         if let Some((stack_offset,_))=self.calc_var_stack_offset(capture.var,stack_size) {
+                            let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                             instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined:false,});
                         // } else { //from a global decl in script, as wouldn't be in captures list otherwise
                         //     instructions.push(Instruction::GetGlobalVarRef(symbol_inds.get(capture.name)));
@@ -1658,6 +1682,10 @@ impl<'a> Ast<'a> {
 
                         instructions.push(Instruction::StackPush);
                     }
+
+                    //
+                    let func_ind=to_u16(func_ind, cur_node.loc.unwrap_or_default(), "func_ind")?;
+                    let captures_num=to_u16(captures_num, cur_node.loc.unwrap_or_default(), "captures_num")?;
 
                     //
                     instructions.push(Instruction::ResultFunc{lambda_ind:func_ind,captures_num}); //build_func_ind
@@ -1680,13 +1708,16 @@ impl<'a> Ast<'a> {
 
                     //push locals
                     if cur_node.local_decls.len()>0 {
-                        instructions.push(Instruction::StackLocals(cur_node.local_decls.len()));
+                        let amount=cur_node.local_decls.len();
+                        let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
+                        instructions.push(Instruction::StackLocals(amount));
                     }
 
                     //convert captured params to refvars
                     for param in func.params.iter() {
                         if param.captured {
                             let stack_offset = cur_node.stack_size-param.stack_ind-1;
+                            let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
@@ -1695,6 +1726,7 @@ impl<'a> Ast<'a> {
                     for local_decl in cur_node.local_decls.iter() {
                         if local_decl.captured {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
+                            let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
@@ -1718,25 +1750,30 @@ impl<'a> Ast<'a> {
                         { //(not_cond,2)
                             // let not_cond=cond.and_then(|b|Some(!b));
                             let not_cond=cond.not();
-                            let _instr_offset_down:usize = 3;
+                            // let _instr_offset_down:usize = 3;
+
+                            let instr_pos=instructions.len()+3;
+                            let instr_pos=to_u32(instr_pos, cur_node.loc.unwrap_or_default(), "instruction")?;
 
                             instructions.push(Instruction::Jmp { cond: not_cond,
-                                instr_pos: instructions.len()+3, //ok2
-                                debug:(0,_instr_offset_down as i64),
+                                instr_pos, //ok2
+                                // debug:(0,_instr_offset_down as i64),
                             });
                         }
 
+                        let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
                         instructions.push(Instruction::StackPop(dif_stack_size));
                     }
 
                     //
-                    let jmp_instr_ind = block_start_instr_inds.get(&block_node_ind).unwrap();
+                    let jmp_instr_ind = *block_start_instr_inds.get(&block_node_ind).unwrap();
 
-                    let _instr_offset_up: usize = instructions.len()- *jmp_instr_ind;
+                    // let _instr_offset_up: usize = instructions.len()- *jmp_instr_ind;
+                    let jmp_instr_ind=to_u32(jmp_instr_ind, cur_node.loc.unwrap_or_default(), "instruction")?;
 
                     instructions.push(Instruction::Jmp{cond,
-                        instr_pos:*jmp_instr_ind , //ok2
-                        debug:(1,-(_instr_offset_up as i64)),
+                        instr_pos:jmp_instr_ind , //ok2
+                        // debug:(1,-(_instr_offset_up as i64)),
                         }); //(cond,jmp_instr_offset)
                 }
                 AstNodeType::ToBlockEnd{cond,block_node_ind} => {
@@ -1761,14 +1798,17 @@ impl<'a> Ast<'a> {
                             // let not_cond=cond.and_then(|b|Some(!b));
                             let not_cond=cond.not();
 
-                            let _instr_offset_down:usize = 3;
+                            // let _instr_offset_down:usize = 3;
+                            let instr_pos=instructions.len()+3;
+                            let instr_pos=to_u32(instr_pos, cur_node.loc.unwrap_or_default(), "instruction")?;
 
                             instructions.push(Instruction::Jmp{cond:not_cond,
-                                instr_pos:instructions.len()+3, //ok2
-                                debug:(2,_instr_offset_down as i64),
+                                instr_pos, //ok2
+                                // debug:(2,_instr_offset_down as i64),
                                 }); //(not_cond,2)
                         }
 
+                        let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
                         instructions.push(Instruction::StackPop(dif_stack_size));
                     }
 
@@ -1778,7 +1818,7 @@ impl<'a> Ast<'a> {
                     instructions.push(Instruction::Jmp {
                         cond,
                         instr_pos: 0,
-                        debug:(3,0),
+                        // debug:(3,0),
                     }); //(cond,0)
                 }
                 AstNodeType::StackSwap => {
@@ -1806,10 +1846,13 @@ impl<'a> Ast<'a> {
                     instructions.push(Instruction::StackDup);
                 }
                 AstNodeType::StackPop(amount) => {
+                    let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
                     instructions.push(Instruction::StackPop(amount));
                 }
                 AstNodeType::ResultString(x) => {
-                    instructions.push(Instruction::ResultSymbol(symbol_inds.get(x)));
+                    let loc=cur_node.loc.unwrap_or_default();
+                    let x=symbol_inds.get(x).map_err(|error_type|AstCompileError { loc, error_type, })?;
+                    instructions.push(Instruction::ResultSymbol(x));
                 }
                 AstNodeType::ResultBool(x) => {
                     instructions.push(Instruction::ResultBool(x));
@@ -1836,19 +1879,34 @@ impl<'a> Ast<'a> {
                 //     instructions.push(Instruction::CallField { params_num,  });
                 // }
                 AstNodeType::CallMethod{name,params_num, is_tail } => {
-                    let (name,method_ind)=symbol_inds.get_method(name);
-                    instructions.push(Instruction::CallMethod{params_num, name, method_ind, const_fallback: false, is_tail, is_try: false, });
+                    let params_num=to_u16(params_num, cur_node.loc.unwrap_or_default(), "params_num")?;
+                    // let (name,method_ind)=symbol_inds.get_method(name);
+
+                    let loc=cur_node.loc.unwrap_or_default();
+                    let symbol_ind=symbol_inds.get(name).map_err(|error_type|AstCompileError { loc, error_type, })?;
+                    instructions.push(Instruction::CallMethod{params_num, const_fallback: false, is_tail, is_try: false, symbol_ind, });
                 }
                 AstNodeType::TryCallMethod{name,params_num, is_tail } => {
-                    let (name,method_ind)=symbol_inds.get_method(name);
-                    instructions.push(Instruction::CallMethod{name,method_ind,params_num, const_fallback: false, is_tail, is_try: true });
+                    let loc=cur_node.loc.unwrap_or_default();
+                    let symbol_ind=symbol_inds.get(name).map_err(|error_type|AstCompileError { loc, error_type, })?;
+                    let params_num=to_u16(params_num, loc, "params_num")?;
+                    instructions.push(Instruction::CallMethod{params_num, const_fallback: false, is_tail, is_try: true, symbol_ind, });
                 }
                 // AstNodeType::CallMethodOrResult{name,params_num} => {
                 //     instructions.push(Instruction::CallMethodOrResult(symbol_inds.get(name),params_num));
                 // }
                 AstNodeType::CallResult{params_num,call_name,is_tail} => {
-                    let call_name=call_name.map(|x|symbol_inds.get(x));
-                    instructions.push(Instruction::CallResult{params_num,call_name,is_tail});
+                    let loc=cur_node.loc.unwrap_or_default();
+
+                    let call_name_ind= if let Some(call_name)=call_name {
+                        Some(symbol_inds.get(call_name).map_err(|error_type|AstCompileError { loc, error_type, })?)
+                    } else {
+                        None
+                    };
+
+                    let params_num=to_u16(params_num, loc, "params_num")?;
+                    // let call_name=call_name.map(|x|symbol_inds.get(x));
+                    instructions.push(Instruction::CallResult{params_num,is_tail, call_name_ind, });
                 }
                 AstNodeType::Include(name) => {
                     instructions.push(Instruction::Include(include_inds.get(name,cur_node.loc.unwrap_or_default())));
@@ -1871,6 +1929,8 @@ impl<'a> Ast<'a> {
                     ..
                 } => { //copy result ?
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
+                        let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
+
                         if captured {
                             instructions.push(Instruction::GetStackVarDeref{stack_offset,allow_undefined});
                         } else {
@@ -1881,8 +1941,11 @@ impl<'a> Ast<'a> {
                     } else {
                         // let get_global=!self.must_decl_globals;
                         // instructions.push(Instruction::GetGlobalVarOrConst(symbol_inds.get(name),get_global));
-                        let name=symbol_inds.get(name);
-                        instructions.push(Instruction::GetConst{ name, }); //false
+                        // let name=symbol_inds.get(name);
+                        let loc=cur_node.loc.unwrap_or_default();
+                        let symbol_ind=symbol_inds.get(name).map_err(|error_type|AstCompileError { loc, error_type, })?;
+
+                        instructions.push(Instruction::GetConst{ symbol_ind, }); //false
                     }
                 }
                 AstNodeType::SetVar{
@@ -1893,6 +1956,7 @@ impl<'a> Ast<'a> {
                 } => { //copy result ?
 
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
+                        let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                         let allow_void=anon_id.is_some();
                         if captured {
                             let init = if let AstAccessVar::Local { .. } = var {true}else{false};
@@ -1913,6 +1977,8 @@ impl<'a> Ast<'a> {
                     ..
                 } => {
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.last_stack_size) { //why does this use last_stack_size and not stack_size?
+
+                        let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                         if captured {
                             // instructions.push(Instruction::GetStackVarDeref(stack_offset));
                             // instructions.push(Instruction::CallResult(params_num));
@@ -1925,20 +1991,28 @@ impl<'a> Ast<'a> {
                             instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined:false,});
                             // instructions.push(Instruction::CallResult(params_num,Some(symbol_inds.get(name))));
                         }
+                        let loc=cur_node.loc.unwrap_or_default();
+                        let call_name_ind= Some(symbol_inds.get(name).map_err(|error_type|AstCompileError { loc, error_type, })?);
 
-                        let call_name=Some(symbol_inds.get(name));
-                        instructions.push(Instruction::CallResult{params_num,call_name,is_tail});
+                        let params_num=to_u16(params_num, loc, "params_num")?;
+                        // let call_name=Some(symbol_inds.get(name));
+                        instructions.push(Instruction::CallResult{params_num,is_tail, call_name_ind  });
 
 
                     }
                     else {
-                        let (name,method_ind)=symbol_inds.get_method(name);
+
+                        let params_num=to_u16(params_num, cur_node.loc.unwrap_or_default(), "params_num")?;
+                        // let (name,method_ind)=symbol_inds.get_method(name);
+                        let loc=cur_node.loc.unwrap_or_default();
+                        let symbol_ind=symbol_inds.get(name).map_err(|error_type|AstCompileError { loc, error_type, })?;
                         // instructions.push(Instruction::CallMethodOrConst{name,method_ind,params_num});
-                        instructions.push(Instruction::CallMethod{name,method_ind,params_num, const_fallback: true, is_tail, is_try: false });
+                        instructions.push(Instruction::CallMethod{params_num, const_fallback: true, is_tail, is_try: false, symbol_ind, });
                     }
                 }
                 AstNodeType::GetVarOrCallMethod { name, var, is_tail } => { //special case eg a.len => a.len(), not really used
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
+                        let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
                         if captured {
                             instructions.push(Instruction::GetStackVarDeref{stack_offset,allow_undefined:false,});
                         } else {
@@ -1953,10 +2027,15 @@ impl<'a> Ast<'a> {
                         // // instructions.push(Instruction::CallMethod(symbol_inds.get(name),0));
                         // instructions.push(Instruction::GetGlobalOrConstOrCallMethod(symbol_inds.get(name),false));
 
-                        let (name,method_ind)=symbol_inds.get_method(name);
-                        instructions.push(Instruction::CallMethod{ name, method_ind, params_num: 0,
+                        // let (name,method_ind)=symbol_inds.get_method(name);
+
+                        let loc=cur_node.loc.unwrap_or_default();
+                        let symbol_ind=symbol_inds.get(name).map_err(|error_type|AstCompileError { loc, error_type, })?;
+
+                        instructions.push(Instruction::CallMethod{ params_num: 0,
                             const_fallback: true, //kinda want it to try get const first, but at the same time, when will there ever be const const+zeroparammethod with same name
-                            is_tail, is_try: false});
+                            is_tail, is_try: false,
+                            symbol_ind, });
                     }
 
                 }
@@ -1991,7 +2070,7 @@ impl<'a> Ast<'a> {
                             instr_pos: 0, // patched at the end of this arm
 
                             //
-                            debug:(15,0),
+                            // debug:(15,0),
                         });
 
                         Some(ind)
@@ -2002,11 +2081,13 @@ impl<'a> Ast<'a> {
                     //pop excess
                     if cur_node.stack_size>to_stack_size {
                         let dif_stack_size=cur_node.stack_size - to_stack_size;
+                        let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
 		                instructions.push(Instruction::StackPop(dif_stack_size));
                     } else { //not used due to way the code/instructions are currently organised
                         let dif_stack_size=to_stack_size-cur_node.stack_size;
 
                         if dif_stack_size!=0 {
+                            let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
                             instructions.push(Instruction::StackLocals(dif_stack_size));
                         }
                     }
@@ -2040,6 +2121,7 @@ impl<'a> Ast<'a> {
                                 // if node_ind == target_parent_ind {
                                 let local_decl = &target_parent.local_decls[local_ind];
                                 let stack_offset = to_stack_size - local_decl.stack_ind - 1;
+                                let stack_offset=to_u16(stack_offset, cur_node.loc.unwrap_or_default(), "stack_offset")?;
 
                                 instructions.push(Instruction::ResultUndefined);
 
@@ -2070,20 +2152,25 @@ impl<'a> Ast<'a> {
                     };
 
                     //
+                    let jmp_instr_ind=to_u32(jmp_instr_ind, cur_node.loc.unwrap_or_default(), "instruction")?;
+
                     instructions.push(Instruction::Jmp {
                         cond,
                         instr_pos: jmp_instr_ind,
-                        debug:(5,_instr_offset),
+                        // debug:(5,_instr_offset),
                     });
 
                     //google says so
                     // 5. Patch conditional skip-jump to land right after the Jmp
                     if let Some(skip_jmp_ind) = skip_jmp_ind {
                         let end_pos = instructions.len();
-                        let offset = (end_pos - skip_jmp_ind) as i64;
-                        if let Instruction::Jmp { instr_pos, debug, .. } = &mut instructions[skip_jmp_ind] {
+                        let end_pos=to_u32(end_pos, cur_node.loc.unwrap_or_default(), "instruction")?;
+                        // let offset = (end_pos - skip_jmp_ind) as i64;
+                        if let Instruction::Jmp { instr_pos,
+                            // debug,
+                        .. } = &mut instructions[skip_jmp_ind] {
                             *instr_pos = end_pos;
-                            debug.1 = offset;
+                            // debug.1 = offset;
                         }
                     }
                 }
@@ -2096,17 +2183,18 @@ impl<'a> Ast<'a> {
                     //
                     if let Some(to_end_instr_inds)=label_to_ends.get(&cur_node_ind) {
                         let cur_instr_ind = instructions.len();
+                        let cur_instr_ind=to_u32(cur_instr_ind, cur_node.loc.unwrap_or_default(), "instruction")?;
 
                         for &to_end_instr_ind in to_end_instr_inds.iter() {
-                            let _instr_offset_down: usize=cur_instr_ind-to_end_instr_ind;
+                            // let _instr_offset_down: usize=cur_instr_ind-to_end_instr_ind;
 
-                            let Instruction::Jmp {instr_pos ,debug,..} = instructions.get_mut(to_end_instr_ind).unwrap() else {
+                            let Instruction::Jmp {instr_pos ,..} = instructions.get_mut(to_end_instr_ind).unwrap() else {
                                 panic!("scriptlang,builder,ast, expected Jmp instr");
                             };
 
                             *instr_pos=cur_instr_ind; //ok2
 
-                            *debug=(14,_instr_offset_down as i64);
+                            // *debug=(14,_instr_offset_down as i64);
                         }
                     }
                 }
@@ -2135,6 +2223,7 @@ impl<'a> Ast<'a> {
                 for instr in instrs.iter_mut() {
                     let Instruction::Jmp { instr_pos, ..}=instr else {continue;};
                     // println!("=> {instr_pos}+{offset}={}",*instr_pos+offset);
+                    let offset=to_u32(offset, Loc::zero(), "instruction")?;
                     *instr_pos+=offset;
                 }
 
@@ -2149,11 +2238,26 @@ impl<'a> Ast<'a> {
 
         for (func_ind,func) in self.funcs.iter().enumerate() {
             let instruct_len=instrs_stk.get(func_ind+1).unwrap().len();
-            let params_num = func.params.len() + func.captures.len();
 
-            build_funcs.push(BuildFunc{instruct_start_pos,instruct_len,params_num,
-                name: func.name.map(|x|symbol_inds.get(x)),
-            });
+            {
+                let loc=self.get_node(func.node_ind).loc.unwrap_or_default();
+                let instruct_len=to_u32(instruct_len, loc, "instruction")?;
+                let instruct_start_pos=to_u32(instruct_start_pos, loc, "instruction")?;
+
+                let params_num = func.params.len() + func.captures.len();
+                let params_num=to_u16(params_num, loc, "params_num")?;
+
+                let name_ind=if let Some(x)=func.name {
+                    Some(symbol_inds.get(x).map_err(|error_type|AstCompileError { loc, error_type, })?)
+                } else {
+                    None
+                };
+
+                build_funcs.push(BuildFunc{instruct_start_pos,instruct_len,params_num,
+                    name_ind,
+
+                });
+            }
 
             instruct_start_pos+=instruct_len;
         }
@@ -2165,39 +2269,46 @@ impl<'a> Ast<'a> {
 
 
         //
-        let mut instr_locs_map = HashMap::<usize,Loc>::new();
-        let mut instr_locs_alt = Vec::<(usize,Option<Loc>)>::new();
+        let mut instr_locs_map = HashMap::<InstrPos,Loc>::new();
+        // let mut instr_locs_alt = Vec::<(usize,Option<Loc>)>::new();
 
         for (instr_ind,loc) in locs.iter().enumerate() {
             if let Some(loc)=loc {
+                let instr_ind=to_u32(instr_ind, *loc, "instruction")?;
                 instr_locs_map.insert(instr_ind,*loc);
             }
 
             //alternate idea
-            let prev_loc = instr_locs_alt.last().and_then(|(_prev_start_instr_ind,prev_loc)|prev_loc.clone());
+            // let prev_loc = instr_locs_alt.last().and_then(|(_prev_start_instr_ind,prev_loc)|prev_loc.clone());
 
-            if *loc!=prev_loc {
-                instr_locs_alt.push((instr_ind,*loc));
-            }
+            // if *loc!=prev_loc {
+            //     instr_locs_alt.push((instr_ind,*loc));
+            // }
         }
 
         //
-        Ok(Build {
-            includes : include_inds.to_map().into_iter().collect(),
-            symbols : symbol_inds.to_vec(),
-            instructions,
-            functions: build_funcs,
-            main_instruct_len,
-            path:path.and_then(|p|Some(p.to_path_buf())),
-            src,
-            version,
-            instr_locs : instr_locs_map,
-            // include_first_locs : include_inds.to_locs(),
-            // instr_stack_var_names,
-            // instr_locs_alt,
-            // func_names,
-            // func_locs,
-        })
+        {
+
+            let main_instruct_len=to_u32(main_instruct_len, Loc::zero(), "instruction")?;
+
+            Ok(Build {
+                includes : include_inds.to_map().into_iter().collect(),
+                symbols : symbol_inds.to_vec(),
+                instructions,
+                functions: build_funcs,
+                main_instruct_len,
+                path:path.and_then(|p|Some(p.to_path_buf())),
+                src,
+                version,
+                instr_locs : instr_locs_map,
+                // include_first_locs : include_inds.to_locs(),
+                // instr_stack_var_names,
+                // instr_locs_alt,
+                // func_names,
+                // func_locs,
+            })
+        }
+
     }
 
     //google says so (all below)

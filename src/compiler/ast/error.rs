@@ -38,6 +38,8 @@ pub enum AstCompileErrorType {
     VarNotDecl(String),
     LabelDupl(String),
     LabelNotFound(String),
+    SymbolLimitReached, //google says so
+    LimitExceeded(&'static str), //google says so
 }
 
 
