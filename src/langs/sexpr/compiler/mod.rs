@@ -46,7 +46,7 @@ use crate::compiler::*;
 pub enum CompileErrorType {
     SexprBuilder(BuilderErrorTypeWrapper<SexprBuilderErrorType>),
     SexprParser(parser::ParserErrorType),
-    AstVar(ast::error::AstVarErrorType),
+    AstVar(ast::error::AstCompileErrorType),
 }
 
 #[derive(Debug,Clone)]
@@ -313,26 +313,33 @@ impl Compiler {
                     self.run(builder, primitive,&mut next_anon_id)
                 }) {
                     Ok(_)=>{
-                        if let Err(e)=ast.calc_vars() { //false
-                            return Err(CompileError{
-                                path:pathbuf,
-                                src,
-                                loc:e.loc,
-                                error_type:CompileErrorType::AstVar(e.error_type),
-                            });
-                        }
+                        // if let Err(e)=ast.calc_vars() { //false
+                        //     return Err(CompileError{
+                        //         path:pathbuf,
+                        //         src,
+                        //         loc:e.loc,
+                        //         error_type:CompileErrorType::AstVar(e.error_type),
+                        //     });
+                        // }
 
-                        if let Err(e)=ast.calc_labels_gotos() {
-                            return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
-                        }
-                        if print_ast {
-                            ast.print();
-                        }
+                        // if let Err(e)=ast.calc_labels_gotos() {
+                        //     return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+                        // }
+                        // ast.mark_tail_calls();
+                        // if print_ast {
+                        //     ast.print();
+                        // }
 
                         // let kept_src=if keep_src {Some(common::StringType::new(src))} else {None};
                         let kept_src=if keep_src {Some(src.clone())} else {None};
 
-                        let build = ast.compile(version, path, kept_src,true,true);
+                        // let build = ast.compile(version, path, kept_src,true,true);
+                        let build = match ast.compile(version, path, kept_src,true,true) {
+                            Ok(x) => x,
+                            Err(e) => {
+                                return Err(CompileError{path:pathbuf,src ,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+                            }
+                        };
                         Ok(BuildT::new(build))
                     }
                     Err(builder_error)=> {

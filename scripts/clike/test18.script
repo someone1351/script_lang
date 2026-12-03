@@ -1,10 +1,9 @@
-var i = false
+fn count_down(n, acc) {
+    if n <= 0 {
+        return acc;
+    }
+    return count_down(n - 1, acc + 1);
+}
 
-label A:
-    if (i == true) { goto B }
-    var x = 4
-
-label B:
-    println("$ i={i} x={x}") // "false 4" and then "true nil"
-
-    if (i == false) { i = true; goto A }
+println(count_down(100000, 0));
+println("aa2")

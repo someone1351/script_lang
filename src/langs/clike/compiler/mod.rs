@@ -325,13 +325,15 @@ impl Compiler {
             return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::Builder(e.error_type)});
         }
 
-        if let Err(e)=ast.calc_vars() { //false
-            return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
-        }
+        // if let Err(e)=ast.calc_vars() { //false
+        //     return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+        // }
 
-        if let Err(e)=ast.calc_labels_gotos() {
-            return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
-        }
+        // if let Err(e)=ast.calc_labels_gotos() {
+        //     return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+        // }
+
+        // ast.mark_tail_calls();
 
         // //
         let time_elapsed=start_time.elapsed().as_secs_f64();
@@ -342,7 +344,14 @@ impl Compiler {
 
         // //
         let kept_src=if keep_src {Some(StringVal::new(src))} else {None};
-        let build = ast.compile(version, path, kept_src,true,true);
+        let build = match ast.compile(version, path, kept_src,true,true) {
+            Ok(x) => x,
+            Err(e) => {
+                return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+            }
+        };
+
+
         Ok(BuildT::new(build))
 
         // //

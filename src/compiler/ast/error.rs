@@ -34,7 +34,7 @@ impl std::error::Error for AstError {
 
 
 #[derive(Debug,Clone)]
-pub enum AstVarErrorType {
+pub enum AstCompileErrorType {
     VarNotDecl(String),
     LabelDupl(String),
     LabelNotFound(String),
@@ -43,21 +43,21 @@ pub enum AstVarErrorType {
 
 //compile errors, need better name
 #[derive(Debug,Clone)]
-pub struct AstVarError {
+pub struct AstCompileError {
     pub loc:Loc,
-    pub error_type:AstVarErrorType,
+    pub error_type:AstCompileErrorType,
 
 }
 
 
 
-impl std::fmt::Display for AstVarError {
+impl std::fmt::Display for AstCompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f,"{:?}",self)
     }
 }
 
-impl std::error::Error for AstVarError {
+impl std::error::Error for AstCompileError {
     fn description(&self) -> &str {
         "scriptlang ast var error"
     }

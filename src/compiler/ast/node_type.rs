@@ -63,12 +63,21 @@ pub enum AstNodeType<'a> {
     // GetGlobalVarRef{name:&'a str},
 
     //
-    CallMethod{name:&'a str,params_num:usize},
-    TryCallMethod{name:&'a str,params_num:usize},
+    CallMethod{
+        name:&'a str,params_num:usize,
+        is_tail: bool, //gooogle says so
+    },
+    TryCallMethod{
+        name:&'a str,params_num:usize,
+        is_tail: bool, //gooogle says so
+    },
     // CallMethodOrResult{name:&'a str,params_num:usize},
     // CallField{params_num:usize, },
     // HasMethod{name:&'a str,},
-    CallResult{params_num:usize, call_name: Option<&'a str>,},
+    CallResult{
+        params_num:usize, call_name: Option<&'a str>,
+        is_tail: bool, //gooogle says so
+    },
 
     //
     Include(&'a str),
@@ -101,9 +110,15 @@ pub enum AstNodeType<'a> {
     },
     GetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>,allow_undefined:bool}, //,no_deref:bool
     SetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>},
-    CallVarOrMethod{name:&'a str,params_num:usize,var:AstAccessVar,anon_id:Option<usize>},
+    CallVarOrMethod{
+        name:&'a str,params_num:usize,var:AstAccessVar,anon_id:Option<usize>,
+        is_tail: bool, //gooogle says so
+    },
 
-    GetVarOrCallMethod{name:&'a str,var:AstAccessVar},
+    GetVarOrCallMethod{
+        name:&'a str,var:AstAccessVar,
+        is_tail: bool, //gooogle says so
+    },
     //
     //for dynamic scoping ...
     // ScopePush,

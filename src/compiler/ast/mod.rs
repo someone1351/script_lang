@@ -654,7 +654,7 @@ impl<'a> Ast<'a> {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::CallVarOrMethod{name,params_num,var:AstAccessVar::None, anon_id});
+        self.add_next(AstNodeType::CallVarOrMethod{name,params_num,var:AstAccessVar::None, anon_id, is_tail: false,});
 
         self.last_node_mut().stack_pushed_num-=params_num;
 
@@ -676,7 +676,7 @@ impl<'a> Ast<'a> {
     // }
 
     pub fn get_var_or_call_method(&mut self,name:&'a str) -> Result<(),AstError> {
-        self.add_next(AstNodeType::GetVarOrCallMethod { name, var: AstAccessVar::None });
+        self.add_next(AstNodeType::GetVarOrCallMethod { name, var: AstAccessVar::None, is_tail: false });
 
         Ok(())
     }
@@ -722,7 +722,7 @@ impl<'a> Ast<'a> {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::CallMethod{name,params_num});
+        self.add_next(AstNodeType::CallMethod{name,params_num, is_tail: false});
         self.last_node_mut().stack_pushed_num-=params_num;
 
         Ok(())
@@ -734,7 +734,7 @@ impl<'a> Ast<'a> {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::TryCallMethod{name,params_num});
+        self.add_next(AstNodeType::TryCallMethod{name,params_num, is_tail: false});
 
         Ok(())
     }
@@ -768,7 +768,7 @@ impl<'a> Ast<'a> {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::CallResult{params_num,call_name});
+        self.add_next(AstNodeType::CallResult{params_num,call_name, is_tail: false,});
 
         self.last_node_mut().stack_pushed_num-=params_num;
 
@@ -801,7 +801,8 @@ impl<'a> Ast<'a> {
         }
     }
 
-    pub fn print(&self) {
+    #[allow(dead_code)]
+    fn print(&self) {
         let mut stk = vec![0];
 
         while let Some(cur_node_ind)=stk.pop() {
@@ -872,7 +873,7 @@ impl<'a> Ast<'a> {
         }
     }
 
-    pub fn calc_labels_gotos(&mut self) -> Result<(),AstVarError> {
+    fn calc_labels_gotos(&mut self) -> Result<(),AstCompileError> {
         //should allow conficts? and only check for them on gotos?
         //  only if they are in the same block? ones outside the block, the closer one is taken
         //  for goto_var, ie get_label, have it do the check then
@@ -921,9 +922,9 @@ impl<'a> Ast<'a> {
 
                         if let AstNodeType::Label { label, anon_id } = child_node.node_type {
                             if !seen_labels.insert((label, anon_id)) {
-                                return Err(AstVarError {
+                                return Err(AstCompileError {
                                     loc: child_node.loc.unwrap_or(Loc::zero()),
-                                    error_type: AstVarErrorType::LabelDupl(label.to_string()),
+                                    error_type: AstCompileErrorType::LabelDupl(label.to_string()),
                                 });
                             }
                         }
@@ -972,9 +973,9 @@ impl<'a> Ast<'a> {
             }
 
             let Some(found_ind) = found_label_node_ind else {
-                return Err(AstVarError {
+                return Err(AstCompileError {
                     loc: self.get_node(cur_node_ind).loc.unwrap_or(Loc::zero()),
-                    error_type: AstVarErrorType::LabelNotFound(label.to_string()),
+                    error_type: AstCompileErrorType::LabelNotFound(label.to_string()),
                 });
             };
 
@@ -986,10 +987,10 @@ impl<'a> Ast<'a> {
         Ok(())
     }
 
-    pub fn calc_vars(&mut self,
+    fn calc_vars(&mut self,
             // capture_undecl_globals:bool
             // , must_decl_globals:bool,
-        ) -> Result<(),AstVarError>{
+        ) -> Result<(),AstCompileError>{
         // let must_decl_globals=self.must_decl_globals;
 
         self.clear_calc_vars();
@@ -1263,7 +1264,7 @@ impl<'a> Ast<'a> {
 
                                     let loc = cur_loc.unwrap_or(Loc::zero());//should usually be set, but if a mistake was made in the builder,
 
-                                    return Err(AstVarError{error_type:AstVarErrorType::VarNotDecl(name.to_string()),loc});
+                                    return Err(AstCompileError{error_type:AstCompileErrorType::VarNotDecl(name.to_string()),loc});
                                 }
                             }
 
@@ -1426,7 +1427,7 @@ impl<'a> Ast<'a> {
         Ok(())
     }
 
-    pub fn clear(&mut self) {
+    fn clear(&mut self) {
         self.nodes.clear();
         self.funcs.clear();
         self.body_node_ind = 0;
@@ -1459,10 +1460,15 @@ impl<'a> Ast<'a> {
         }
     }
 
-    pub fn compile(&self, version:usize, path : Option<&Path>, src : Option<StringVal>,
+    pub fn compile(mut self, version:usize, path : Option<&Path>, src : Option<StringVal>,
         _store_instr_locs : bool,
         _store_stack_names : bool,
-    ) -> Build {
+    ) -> Result<Build,AstCompileError> {
+
+        self.calc_vars()?;
+        self.calc_labels_gotos()?;
+        self.mark_tail_calls();
+
         //
         let mut include_inds = IncludeManager::new();
         let mut symbol_inds = SymbolManager::new();
@@ -1829,20 +1835,20 @@ impl<'a> Ast<'a> {
                 // AstNodeType::CallField { params_num,  } => {
                 //     instructions.push(Instruction::CallField { params_num,  });
                 // }
-                AstNodeType::CallMethod{name,params_num} => {
+                AstNodeType::CallMethod{name,params_num, is_tail } => {
                     let (name,method_ind)=symbol_inds.get_method(name);
-                    instructions.push(Instruction::CallMethod{params_num, name, method_ind, });
+                    instructions.push(Instruction::CallMethod{params_num, name, method_ind, const_fallback: false, is_tail, is_try: false, });
                 }
-                AstNodeType::TryCallMethod{name,params_num} => {
+                AstNodeType::TryCallMethod{name,params_num, is_tail } => {
                     let (name,method_ind)=symbol_inds.get_method(name);
-                    instructions.push(Instruction::TryCallMethod{name,method_ind,params_num});
+                    instructions.push(Instruction::CallMethod{name,method_ind,params_num, const_fallback: false, is_tail, is_try: true });
                 }
                 // AstNodeType::CallMethodOrResult{name,params_num} => {
                 //     instructions.push(Instruction::CallMethodOrResult(symbol_inds.get(name),params_num));
                 // }
-                AstNodeType::CallResult{params_num,call_name} => {
+                AstNodeType::CallResult{params_num,call_name,is_tail} => {
                     let call_name=call_name.map(|x|symbol_inds.get(x));
-                    instructions.push(Instruction::CallResult{params_num,call_name});
+                    instructions.push(Instruction::CallResult{params_num,call_name,is_tail});
                 }
                 AstNodeType::Include(name) => {
                     instructions.push(Instruction::Include(include_inds.get(name,cur_node.loc.unwrap_or_default())));
@@ -1902,6 +1908,7 @@ impl<'a> Ast<'a> {
                 }
                 AstNodeType::CallVarOrMethod{name,params_num,var,
                     // anon_id
+                    is_tail,
 
                     ..
                 } => {
@@ -1920,16 +1927,17 @@ impl<'a> Ast<'a> {
                         }
 
                         let call_name=Some(symbol_inds.get(name));
-                        instructions.push(Instruction::CallResult{params_num,call_name});
+                        instructions.push(Instruction::CallResult{params_num,call_name,is_tail});
 
 
                     }
                     else {
                         let (name,method_ind)=symbol_inds.get_method(name);
-                        instructions.push(Instruction::CallConstOrMethod{name,method_ind,params_num});
+                        // instructions.push(Instruction::CallMethodOrConst{name,method_ind,params_num});
+                        instructions.push(Instruction::CallMethod{name,method_ind,params_num, const_fallback: true, is_tail, is_try: false });
                     }
                 }
-                AstNodeType::GetVarOrCallMethod { name, var } => {
+                AstNodeType::GetVarOrCallMethod { name, var, is_tail } => { //special case eg a.len => a.len(), not really used
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
                         if captured {
                             instructions.push(Instruction::GetStackVarDeref{stack_offset,allow_undefined:false,});
@@ -1946,7 +1954,9 @@ impl<'a> Ast<'a> {
                         // instructions.push(Instruction::GetGlobalOrConstOrCallMethod(symbol_inds.get(name),false));
 
                         let (name,method_ind)=symbol_inds.get_method(name);
-                        instructions.push(Instruction::CallMethod{ name, method_ind, params_num: 0 });
+                        instructions.push(Instruction::CallMethod{ name, method_ind, params_num: 0,
+                            const_fallback: true, //kinda want it to try get const first, but at the same time, when will there ever be const const+zeroparammethod with same name
+                            is_tail, is_try: false});
                     }
 
                 }
@@ -2172,7 +2182,7 @@ impl<'a> Ast<'a> {
         }
 
         //
-        Build {
+        Ok(Build {
             includes : include_inds.to_map().into_iter().collect(),
             symbols : symbol_inds.to_vec(),
             instructions,
@@ -2187,7 +2197,70 @@ impl<'a> Ast<'a> {
             // instr_locs_alt,
             // func_names,
             // func_locs,
+        })
+    }
+
+    //google says so (all below)
+    fn mark_tail_calls(&mut self) {
+        let mut tail_blocks = Vec::new();
+        for i in 0..self.funcs.len() {
+            let func_node_ind = self.funcs[i].node_ind;
+            tail_blocks.clear();
+            tail_blocks.push(func_node_ind);
+            self.mark_tail_in_node(func_node_ind, &mut tail_blocks);
         }
     }
+
+    fn mark_tail_in_node(&mut self, node_ind: usize, tail_blocks: &mut Vec<usize>) {
+        tail_blocks.push(node_ind);
+
+        let len = self.get_node(node_ind).children.len();
+        for i in 1..len {
+            let c = self.get_node(node_ind).children[i];
+            let is_tail_jump = match self.get_node(c).node_type {
+                AstNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind } => {
+                    tail_blocks.contains(&block_node_ind)
+                        || matches!(
+                            self.get_node(block_node_ind).node_type,
+                            AstNodeType::Block { label: Some("func") }
+                        )
+                }
+                AstNodeType::Goto { cond: JmpCond::None, label: "func", .. } => true,
+                _ => false,
+            };
+
+            if is_tail_jump {
+                let prev = self.get_node(node_ind).children[i - 1];
+                self.mark_tail_target(prev, tail_blocks);
+            }
+        }
+
+        let last_child = self.get_node(node_ind).children.iter().rev().copied().find(|&c| {
+            !matches!(
+                self.get_node(c).node_type,
+                AstNodeType::ResultVoid | AstNodeType::StackPop(_)
+            )
+        });
+
+        if let Some(last) = last_child {
+            self.mark_tail_target(last, tail_blocks);
+        }
+
+        tail_blocks.pop();
+    }
+
+    fn mark_tail_target(&mut self, target_ind: usize, tail_blocks: &mut Vec<usize>) {
+        match &mut self.get_node_mut(target_ind).node_type {
+            AstNodeType::CallMethod { is_tail, .. }
+            | AstNodeType::TryCallMethod { is_tail, .. }
+            | AstNodeType::CallResult { is_tail, .. }
+            | AstNodeType::CallVarOrMethod { is_tail, .. }
+            | AstNodeType::GetVarOrCallMethod { is_tail, .. } => *is_tail = true,
+            AstNodeType::Block { .. } => self.mark_tail_in_node(target_ind, tail_blocks),
+            _ => {}
+        }
+    }
+
+
 }
 

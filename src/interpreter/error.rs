@@ -60,6 +60,8 @@ pub enum MachineErrorType{
 
     CannotCallBuildFuncFromBoundFunc(String),
     FuncReturnedUndefined(Option<String>),
+    MethodReturnedUndefined(String),
+
 
 
 }

@@ -1351,111 +1351,164 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
             // }
 
-            Instruction::CallMethod { name:symbol, method_ind, params_num } //(symbol, params_num)
-            => {
-                let params_num =*params_num;
-                let method_ind = *method_ind;
-                // self.pending_call_name = Some(symbol.clone());
+            // Instruction::CallMethod { name:symbol, method_ind, params_num } //(symbol, params_num)
+            // => {
+            //     let params_num =*params_num;
+            //     let method_ind = *method_ind;
+            //     // self.pending_call_name = Some(symbol.clone());
 
-                // if let Some(x)=self.get_method(symbol.as_str(), params_num)
-                if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
-                {
-                    // self.debugger.add_func_name(symbol.as_str());
-                    // if self.inner_call_vm_method(params_num, x,true,symbol.clone())?
-                    if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //google says so
-                    {
+            //     // if let Some(x)=self.get_method(symbol.as_str(), params_num)
+            //     if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+            //     {
+            //         // self.debugger.add_func_name(symbol.as_str());
+            //         // if self.inner_call_vm_method(params_num, x,true,symbol.clone())?
+            //         if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //google says so
+            //         {
+            //             return Ok(());
+            //         }
+            //     } else {
+            //         let param_types=self.get_stack_param_types(params_num);
+            //         return Err(MachineError::from_machine(self, MachineErrorType::MethodNotFound(symbol.to_string(),param_types) ));
+            //     }
+            // }
+
+            // Instruction::TryCallMethod{ name:symbol, params_num, method_ind } => {
+            //     let params_num =*params_num;
+            //     let method_ind = *method_ind;
+            //     // self.pending_call_name = Some(symbol.clone());
+
+            //     // if let Some(x)=self.get_method(symbol.as_str(), params_num)
+            //     if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+            //     {
+            //         // self.debugger.add_func_name(symbol.as_str());
+            //         // if self.inner_call_vm_method(params_num, x,false, symbol.clone())?
+            //         if self.inner_call_vm_method_entry(params_num, &entry, false, symbol)? //google says so
+            //         {
+            //             return Ok(());
+            //         }
+            //     } else {
+            //         self.set_result_val(Value::Undefined);
+            //     }
+            // }
+
+            //google says so
+            Instruction::CallMethod {
+                name: symbol,
+                method_ind,
+                params_num,
+                const_fallback,
+                is_tail,
+                is_try,
+            } => {
+                let params_num = *params_num;
+                let method_ind = *method_ind;
+                let const_fallback = *const_fallback;
+                let is_tail = *is_tail;
+                let is_try = *is_try;
+
+                // 1. Fast path: inline-cached method lookup
+                if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) {
+                    if self.inner_call_vm_method_entry(params_num, &entry, !is_try, symbol, is_tail)? {
                         return Ok(());
                     }
-                } else {
-                    let param_types=self.get_stack_param_types(params_num);
-                    return Err(MachineError::from_machine(self, MachineErrorType::MethodNotFound(symbol.to_string(),param_types) ));
-                }
-            }
-
-            Instruction::TryCallMethod{ name:symbol, params_num, method_ind } => {
-                let params_num =*params_num;
-                let method_ind = *method_ind;
-                // self.pending_call_name = Some(symbol.clone());
-
-                // if let Some(x)=self.get_method(symbol.as_str(), params_num)
-                if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
-                {
-                    // self.debugger.add_func_name(symbol.as_str());
-                    // if self.inner_call_vm_method(params_num, x,false, symbol.clone())?
-                    if self.inner_call_vm_method_entry(params_num, &entry, false, symbol)? //google says so
-                    {
-                        return Ok(());
+                // 2. Fallback: global/lib constant lookup (for unqualified calls)
+                } else if const_fallback {
+                    if let Some(v) = self.constant_get(symbol.as_str()) {
+                        if self.inner_call_value(params_num, v, false, Some(symbol.clone()), is_tail)? {
+                            return Ok(());
+                        }
+                    } else if is_try {
+                        self.set_result_val(Value::Undefined);
+                    } else {
+                        let param_types = self.get_stack_param_types(params_num);
+                        return Err(MachineError::from_machine(
+                            self,
+                            MachineErrorType::GlobalFuncOrMethodNotFound(symbol.to_string(), param_types),
+                        ));
                     }
-                } else {
+                // 3. Try-call miss: leave params on stack and set result_val = Undefined
+                } else if is_try {
                     self.set_result_val(Value::Undefined);
-                }
-            }
-            Instruction::CallMethodOrResult{ name:symbol, method_ind, params_num } //(symbol, params_num)
-            => {
-                let params_num =*params_num;
-                let method_ind = *method_ind;
-
-                // if let Some(x)=self.get_method(symbol.as_str(), params_num)
-                if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
-                {
-                    // self.debugger.add_func_name(symbol.as_str());
-                    // if self.inner_call_vm_method(params_num, x,true, symbol.clone())?
-                    if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //google says so
-                    {
-                        return Ok(());
-                    }
+                // 4. Required method miss
                 } else {
-                    // self.stack_pop_amount(params_num)?;
-
-                    //
-                    let v = self.result_val();
-
-                    if self.inner_call_value(params_num,v,false,Some(symbol.clone()))? {
-                        return Ok(()); //continue;
-                    }
-                }
-
-            }
-
-            Instruction::CallConstOrMethod{ name:symbol, method_ind, params_num } //(symbol, params_num)
-            => {
-                let params_num =*params_num;
-                let method_ind = *method_ind;
-                // self.pending_call_name = Some(symbol.clone());
-
-                // if let Some(v)=self.var_scope.get(symbol.as_str()).or_else(|e: MachineError|Err(MachineError::from_machine(&self, e.error_type)))?
-                // {
-                //     // self.debugger.add_func_name(symbol.as_str());
-
-                //     if self.inner_call_value(params_num,v,false,Some(symbol.clone()))? {
-                //         return Ok(()); //continue;
-                //     }
-                //
-                if let Some(v) = self.constant_get(symbol.as_str()) {
-                    if self.inner_call_value(params_num, v, false, Some(symbol.clone()))? {
-                        return Ok(());
-                    }
-                // } else if let Some(x)=self.get_method(symbol.as_str(), params_num)
-                } else if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
-                {
-                    // self.debugger.add_func_name(symbol.as_str());
-                    // if self.inner_call_vm_method(params_num, x,true,symbol.clone())?
-                    if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //googe says so
-                    {
-                        return Ok(());
-                    }
-                } else {
-
-                    let param_types=self.get_stack_param_types(params_num);
-                    return Err(MachineError::from_machine(self, MachineErrorType::GlobalFuncOrMethodNotFound(symbol.to_string(),param_types) ));
+                    let param_types = self.get_stack_param_types(params_num);
+                    return Err(MachineError::from_machine(
+                        self,
+                        MachineErrorType::MethodNotFound(symbol.to_string(), param_types),
+                    ));
                 }
             }
+            // Instruction::CallMethodOrResult{ name:symbol, method_ind, params_num } //(symbol, params_num)
+            // => {
+            //     let params_num =*params_num;
+            //     let method_ind = *method_ind;
 
-            Instruction::CallResult{ params_num, call_name } //(params_num,call_name)
+            //     // if let Some(x)=self.get_method(symbol.as_str(), params_num)
+            //     if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+            //     {
+            //         // self.debugger.add_func_name(symbol.as_str());
+            //         // if self.inner_call_vm_method(params_num, x,true, symbol.clone())?
+            //         if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //google says so
+            //         {
+            //             return Ok(());
+            //         }
+            //     } else {
+            //         // self.stack_pop_amount(params_num)?;
+
+            //         //
+            //         let v = self.result_val();
+
+            //         if self.inner_call_value(params_num,v,false,Some(symbol.clone()),false)? {
+            //             return Ok(()); //continue;
+            //         }
+            //     }
+
+            // }
+
+            // Instruction::CallMethodOrConst{ name:symbol, method_ind, params_num } //(symbol, params_num)
+            // => {
+            //     let params_num =*params_num;
+            //     let method_ind = *method_ind;
+            //     // self.pending_call_name = Some(symbol.clone());
+
+            //     // if let Some(v)=self.var_scope.get(symbol.as_str()).or_else(|e: MachineError|Err(MachineError::from_machine(&self, e.error_type)))?
+            //     // {
+            //     //     // self.debugger.add_func_name(symbol.as_str());
+
+            //     //     if self.inner_call_value(params_num,v,false,Some(symbol.clone()))? {
+            //     //         return Ok(()); //continue;
+            //     //     }
+            //     //
+            //     if let Some(v) = self.constant_get(symbol.as_str()) {
+            //         if self.inner_call_value(params_num, v, false, Some(symbol.clone()),false)? {
+            //             return Ok(());
+            //         }
+            //     // } else if let Some(x)=self.get_method(symbol.as_str(), params_num)
+            //     } else if let Some(entry) = self.get_cached_method_entry(&cur_build, self.instr_pos, method_ind, params_num) //google says so
+            //     {
+            //         // self.debugger.add_func_name(symbol.as_str());
+            //         // if self.inner_call_vm_method(params_num, x,true,symbol.clone())?
+            //         if self.inner_call_vm_method_entry(params_num, &entry, true, symbol)? //googe says so
+            //         {
+            //             return Ok(());
+            //         }
+            //     } else {
+
+            //         let param_types=self.get_stack_param_types(params_num);
+            //         return Err(MachineError::from_machine(self, MachineErrorType::GlobalFuncOrMethodNotFound(symbol.to_string(),param_types) ));
+            //     }
+            // }
+
+            Instruction::CallResult{ params_num, call_name, is_tail } //(params_num,call_name)
             => {
                 let params_num=*params_num;
+                let is_tail=*is_tail;
+
                 let v = self.result_val();
-                if self.inner_call_value(params_num,v,false, call_name.clone())? {
+
+                // if self.inner_call_value(params_num,v,false, call_name.clone())?
+                if self.inner_call_value(params_num,v,false, call_name.clone(), is_tail)? //google says so
+                {
                     return Ok(()); //continue;
                 }
             }
@@ -1567,8 +1620,12 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
         match v {
             Ok(v)=>{
+                if v.is_undefined() {
+                    return Err(MachineError::from_machine(self, MachineErrorType::MethodReturnedUndefined(name.to_string()),));
+                }
 
                 self.set_result_val(v);
+
                 if pop_params {
                     // self.set_result_val(v);
 
@@ -1601,13 +1658,14 @@ impl<'a,C:CoreType> Machine<'a,C> {
         entry: &MethodEntry<C>,
         pop_params: bool,
         call_name: &StringVal,
+        is_tail: bool,
     ) -> Result<bool, MachineError> {
 
         match &entry.method_type {
             MethodType::BuildFunc { build,
                 // func_ind
             } => {
-                self.inner_call_build_func(params_num, 0, build.clone(), 0, false,pop_params, Some(call_name.clone()))?;
+                self.inner_call_build_func(params_num, 0, build.clone(), 0, false,pop_params, Some(call_name.clone()),is_tail)?;
                 Ok(true)
             }
             MethodType::NonMut(_) | MethodType::Mut(_) => {
@@ -1621,6 +1679,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
     fn inner_call_build_func(&mut self, params_num:usize, captures_num :usize, build:BuildT, func_ind:usize,finish:bool,
         pop_params: bool, //google says so
         call_name: Option<StringVal>, //google says so
+        is_tail: bool, //google says so
     ) -> Result<(),MachineError> {
 
         let stack_params_num=params_num+captures_num;
@@ -1667,27 +1726,78 @@ impl<'a,C:CoreType> Machine<'a,C> {
         };
 
         //
-        self.stack_frames.push(StackFrame {
-            ret_build:self.cur_build.clone(),
-            ret_instr_ind: self.instr_pos+ (if finish {0}else{1}),
-            ret_instr_end:self.instr_end_pos,
-            stack_params_num:if stack_params_num<func.params_num{func.params_num}else{stack_params_num},
-            finish,
-            stack_params_start,
-            func_params_num :func.params_num,
-            // info: FrameInfo::BoundFunc { name, param_types },
-            info: FrameInfo::BuildFunc {
+        // self.stack_frames.push(StackFrame {
+        //     ret_build:self.cur_build.clone(),
+        //     ret_instr_ind: self.instr_pos+ (if finish {0}else{1}),
+        //     ret_instr_end:self.instr_end_pos,
+        //     stack_params_num:if stack_params_num<func.params_num{func.params_num}else{stack_params_num},
+        //     finish,
+        //     stack_params_start,
+        //     func_params_num :func.params_num,
+        //     // info: FrameInfo::BoundFunc { name, param_types },
+        //     info: FrameInfo::BuildFunc {
+        //         def_name,
+        //         call_name,
+        //         build: build.clone(),
+        //         func_ind,
+        //         // param_types,
+        //         captures_num,
+        //     },
+        //     // pop_params, //google says so
+        //     pop_params_num, //google says so
+        // });
+
+        //google says so
+        let new_stack_params_num = if stack_params_num < func.params_num {
+            func.params_num
+        } else {
+            stack_params_num
+        };
+
+        let can_tail_reuse = is_tail
+            && matches!(
+                self.stack_frames.last().map(|f| &f.info),
+                Some(FrameInfo::BuildFunc { .. })
+            );
+
+        if can_tail_reuse {
+            let old_start = self.stack_frames.last().unwrap().stack_params_start;
+            self.stack.drain(old_start..stack_params_start);
+            self.gc_scope.remove_norefs();
+
+            let frame = self.stack_frames.last_mut().unwrap();
+            frame.stack_params_num = new_stack_params_num;
+            frame.func_params_num = func.params_num;
+            frame.pop_params_num = pop_params_num;
+            frame.info = FrameInfo::BuildFunc {
                 def_name,
                 call_name,
                 build: build.clone(),
                 func_ind,
-                // param_types,
                 captures_num,
-            },
-            // pop_params, //google says so
-            pop_params_num, //google says so
-        });
+            };
+        } else {
+            self.stack_frames.push(StackFrame {
+                ret_build: self.cur_build.clone(),
+                ret_instr_ind: self.instr_pos + (if finish { 0 } else { 1 }),
+                ret_instr_end: self.instr_end_pos,
+                stack_params_num: new_stack_params_num,
+                finish,
+                stack_params_start,
+                func_params_num: func.params_num,
+                info: FrameInfo::BuildFunc {
+                    def_name,
+                    call_name,
+                    build: build.clone(),
+                    func_ind,
+                    captures_num,
+                },
+                pop_params_num,
+            });
+        }
 
+
+        //
         self.cur_build=Some(build.clone());
         self.instr_pos=func.instruct_start_pos;
         self.instr_end_pos= func.instruct_start_pos+func.instruct_len;//self.get_instr_end_ind();
@@ -1697,6 +1807,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
     fn inner_call_value(&mut self, params_num:usize, v:Value, finish:bool,
         call_name: Option<StringVal>, //google says so
+        is_tail: bool, //google says so
     ) -> Result<bool,MachineError> {
         // println!("~== {params_num} : {}",self.stack.len());
         if v.is_custom::<Closure>() {
@@ -1714,7 +1825,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 // self.debugger.set_stack_from_last();
             }
 
-            self.inner_call_build_func(params_num, captures_num, func_build, func_ind, finish,true,call_name)?;
+            // self.inner_call_build_func(params_num, captures_num, func_build, func_ind, finish,true,call_name)?;
+            self.inner_call_build_func(params_num, captures_num, func_build, func_ind, finish,true,call_name, is_tail)?; //google says so
 
             Ok(true)
         } else {
@@ -1735,7 +1847,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                         .unwrap_or_else(|| StringVal::new("call"))
                 });
                 // self.inner_call_vm_method(params_num+1, x,true,call_sym)
-                self.inner_call_vm_method_entry(params_num + 1, &entry, true, &call_sym) //google says so
+                self.inner_call_vm_method_entry(params_num + 1, &entry, true, &call_sym,is_tail) //google says so
 
                 //
                 // self.instr_pos+=1; //gooogle says so (commented)
@@ -1804,7 +1916,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         // self.debugger.push_frame_main(build.clone());
         //
         let params_num=self.stack_push_params(params)?;
-        if self.inner_call_value(params_num, v, true, None)? {
+        if self.inner_call_value(params_num, v, true, None,false)? {
             self.run()?;
         }
 

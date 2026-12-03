@@ -256,7 +256,7 @@ impl Compiler {
                                             builder.call_method(symbol,0);
                                         }
                                     } else {
-                                        //what is this for anyway?
+                                        //what is this for anyway? so 0 arg methods could be called eg set x {array}
                                         builder.get_var_or_call_method(symbol);
                                     }
                                 } else if self.get_var_prefix.is_some() && symbol.starts_with(self.get_var_prefix.unwrap()) { //has args, no fields, using var prefix, has prefix
@@ -588,13 +588,14 @@ impl Compiler {
 
         }
 
-        if let Err(e)=ast.calc_vars() { //false
-            return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
-        }
+        // if let Err(e)=ast.calc_vars() { //false
+        //     return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+        // }
 
-        if let Err(e)=ast.calc_labels_gotos() {
-            return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
-        }
+        // if let Err(e)=ast.calc_labels_gotos() {
+        //     return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+        // }
+        // ast.mark_tail_calls();
         // ast.calc_vars(false,true);
 
         // if print_ast {
@@ -604,7 +605,13 @@ impl Compiler {
         // let kept_src=if keep_src {Some(common::StringType::new(src))} else {None};
         let kept_src=if keep_src {Some(src.clone())} else {None};
 
-        let build = ast.compile(version, path, kept_src,true,true);
+        // let build = ast.compile(version, path, kept_src,true,true);
+        let build = match ast.compile(version, path, kept_src,true,true) {
+                Ok(x) => x,
+                Err(e) => {
+                    return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+                }
+            };
         Ok(BuildT::new(build))
     }
 }

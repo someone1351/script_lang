@@ -62,14 +62,13 @@ impl JmpCond {
     }
 }
 
-// pub struct ResultCustom()
 #[derive(Debug,)]
 pub enum Instruction {
-    Include(Arc<PathBuf>), //path_ind
+    Include(Arc<PathBuf>),
 
     Jmp{ cond:JmpCond, instr_pos:usize, debug:(usize,i64), },
 
-    ResultSymbol(StringVal), //symbol_ind //
+    ResultSymbol(StringVal),
     ResultInt(IntVal),
     ResultFloat(FloatVal),
     ResultVararg,
@@ -77,31 +76,82 @@ pub enum Instruction {
     ResultNil,
     ResultVoid,
     ResultUndefined,
-    ResultFunc{lambda_ind:usize,captures_num:usize}, //(usize,usize),//lambda_ind,captures_num
+    ResultFunc{lambda_ind:usize,captures_num:usize},
 
-    MakeStackVarRef{stack_offset:usize,}, //(usize), //stack_offset,
-    SetStackVarDeref{stack_offset:usize,init:bool,allow_void:bool}, //(usize,bool,bool), //stack_offset, init,allow_void
+    MakeStackVarRef{stack_offset:usize,},
+    SetStackVarDeref{stack_offset:usize,init:bool,allow_void:bool},
     GetStackVarDeref{stack_offset:usize,allow_undefined:bool,},
 
-    SetStackVar{stack_offset:usize,allow_void:bool}, //(usize,bool), //stack_offset,allow_void
+    SetStackVar{stack_offset:usize,allow_void:bool},
     GetStackVar{stack_offset:usize,allow_undefined:bool,},
 
     StackPush,
     StackLocals(usize), //amount
     StackPop(usize), //amount
     StackSwap,
-    StackRotRight, //currently rot right, but rot left would be more useful, only need single rot for set_field instead of 2
+    StackRotRight,
     StackRotLeft,
     StackDup,
 
-    GetConst{name:StringVal,}, //(StringVal,), //symbol_ind, get_global //GetGlobalVarOrConst
+    GetConst{name:StringVal,},
 
-    CallMethod{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
-    TryCallMethod{name:StringVal,method_ind:usize,params_num:usize,}, //symbol_ind, params_num
+    CallMethod{name:StringVal,method_ind:usize,params_num:usize,const_fallback:bool,is_tail: bool,is_try: bool,},
+    CallResult{params_num:usize, call_name:Option<StringVal>, is_tail: bool,},
 
-    CallMethodOrResult{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
-    CallConstOrMethod{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
-
-    CallResult{params_num:usize, call_name:Option<StringVal>}, //(usize, Option<StringVal>), //params_num,call_name
 
 }
+
+//(usize,usize),//lambda_ind,captures_num
+ //(usize), //stack_offset,
+ //(usize,bool,bool), //stack_offset, init,allow_void
+//(usize,bool), //stack_offset,allow_void
+//currently rot right, but rot left would be more useful, only need single rot for set_field instead of 2
+
+ //(StringVal,), //symbol_ind, get_global //GetGlobalVarOrConst
+
+
+ //(usize, Option<StringVal>), //params_num,call_name
+
+    // // CallMethod{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
+    // TryCallMethod{name:StringVal,method_ind:usize,params_num:usize,is_tail: bool}, //symbol_ind, params_num
+
+    // // CallMethodOrResult{name:StringVal,method_ind:usize,params_num:usize}, //(StringVal,usize), //symbol_ind, params_num
+    // // CallResultOrMethod {name:StringVal,method_ind:usize,params_num:usize, is_tail: bool, reversed:bool,},
+
+    // CallMethodOrField{name:StringVal,method_ind:usize,params_num:usize, is_tail: bool},
+    // // CallMethodOrConst{name:StringVal,method_ind:usize,params_num:usize, is_tail: bool}, //(StringVal,usize), //symbol_ind, params_num
+
+
+
+
+
+    // CallStackVarDeref(usize,usize, Option<StringVal>), //stack_offset, params_num, call_name
+
+    // ResultSymbol(&'static str),
+    // ResultCustomUnmanaged(Box<dyn Any>),
+    // ResultVararg,
+    // ResultCopy,
+    // StackMakeRef,
+    // Deref,
+    // SetStackDeref,
+
+
+    // GetStackParam(usize), //param_ind,
+    // StackDup(usize), //stack_offset,
+
+    // GetGlobalVarRef(StringVal), //symbol_ind, read,write,call //readonly
+    // GetGlobalAccessRef(StringVal), //symbol_ind
+    // DeclGlobalVar(StringVal), //symbol_ind ////, store
+    // SetGlobalVar(StringVal), //symbol_ind
+    // GetGlobalVarOrConst(StringVal,), //symbol_ind, get_global
+    // CallGlobalOrMethod(StringVal,usize), //symbol_ind, params_num //
+    // GetGlobalOrConstOrCallMethod(StringVal,bool), //symbol_ind, get_global
+
+
+    // HasMethod(usize), //symbol_ind,
+    // GetFields(usize), //params_num
+    // SetFields(usize), //params_num
+
+    // GetField{is_field_symbol:bool}, //is_field_static //what is is_field_static for? if is true, then can use to call methods eg int.abc = abc(int), but if false, then int.abc is only int["abc"]
+    // SetField{is_field_symbol:bool,is_last:bool,}, //is_field_static
+    // CallField{params_num:usize,},

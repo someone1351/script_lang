@@ -54,7 +54,7 @@ pub enum BuilderErrorType {
 pub enum CompileErrorType {
     TexprBuilder(BuilderErrorTypeWrapper<BuilderErrorType>),
     TexprParser(parser::ParserErrorType),
-    AstVar(ast::error::AstVarErrorType),
+    AstVar(ast::error::AstCompileErrorType),
 }
 
 #[derive(Debug,Clone)]

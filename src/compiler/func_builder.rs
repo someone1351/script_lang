@@ -1,13 +1,13 @@
 use std::{fmt::Debug, path::Path};
 
-use crate::{ast::{error::AstVarError, Ast}, builder::{Builder, BuilderError}, BuildT, StringVal};
+use crate::{ast::{error::AstCompileError, Ast}, builder::{Builder, BuilderError}, BuildT, StringVal};
 
 //google says so
 
 #[derive(Debug, Clone)]
 pub enum FuncCompileError<E: Clone + Debug> {
     Builder(BuilderError<E>),
-    AstVar(AstVarError),
+    AstVar(AstCompileError),
 }
 
 //google says so
@@ -37,11 +37,12 @@ where
     builder
         .generate_ast(&mut ast, move|b, p| eval_cb(b, p))
         .map_err(FuncCompileError::Builder)?;
-    ast.calc_vars() //false
-        .map_err(FuncCompileError::AstVar)?;
-    ast.calc_labels_gotos().map_err(FuncCompileError::AstVar)?;
+    // ast.calc_vars() //false
+    //     .map_err(FuncCompileError::AstVar)?;
+    // ast.calc_labels_gotos().map_err(FuncCompileError::AstVar)?;
+    // ast.mark_tail_calls();
 
-    let build = ast.compile(version, path, src, keep_locs, keep_locs);
+    let build = ast.compile(version, path, src, keep_locs, keep_locs).map_err(FuncCompileError::AstVar)?;
     Ok(BuildT::new(build))
 }
 

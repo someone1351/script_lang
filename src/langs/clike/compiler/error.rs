@@ -47,7 +47,7 @@ pub enum CompileErrorType {
     ParserExpected(String),
     ParserUnexpected,
     Builder(BuilderErrorTypeWrapper<BuilderErrorType>),
-    AstVar(ast::error::AstVarErrorType),
+    AstVar(ast::error::AstCompileErrorType),
 }
 
 
