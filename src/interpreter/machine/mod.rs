@@ -894,6 +894,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     //google says so
+    // in step's CallMethod
+    // in inner_value_call()
     fn inner_call_vm_method_entry(
         &mut self,
         params_num: usize,
@@ -916,6 +918,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         }
     }
 
+    //in inner_call_vm_method_entry(), inner_call_value()
     fn inner_call_build_func(&mut self, params_num:usize, captures_num :usize, build:BuildT, func_ind:usize,finish:bool,
         pop_params: bool, //google says so
         call_name: Option<StringVal>, //google says so
@@ -950,58 +953,33 @@ impl<'a,C:CoreType> Machine<'a,C> {
         //     // self.debugger.stack_insert_none(stack_params_start, dif);
         // }
 
-        //google says so
+        //
+        let func_params_num=func.params_num as usize;
+
         // fill missing params with nil
-        let dif = (func.params_num as usize).saturating_sub(stack_params_num);
+        let dif = func_params_num.saturating_sub(stack_params_num);
+
         if dif > 0 {
-            self.stack.splice(
-                stack_params_start..stack_params_start,
-                std::iter::repeat(Value::Nil).take(dif),
-            );
+            let range=stack_params_start..stack_params_start;
+            let nils=std::iter::repeat(Value::Nil).take(dif);
+            self.stack.splice(range,nils);
         }
 
         //google says so
-        let pop_params_num = if pop_params {
-            stack_params_num + dif
-        } else {
-            captures_num + dif
-        };
+        let pop_params_num = if pop_params {stack_params_num + dif} else {captures_num + dif};
 
         //
-        // self.stack_frames.push(StackFrame {
-        //     ret_build:self.cur_build.clone(),
-        //     ret_instr_ind: self.instr_pos+ (if finish {0}else{1}),
-        //     ret_instr_end:self.instr_end_pos,
-        //     stack_params_num:if stack_params_num<func.params_num{func.params_num}else{stack_params_num},
-        //     finish,
-        //     stack_params_start,
-        //     func_params_num :func.params_num,
-        //     // info: FrameInfo::BoundFunc { name, param_types },
-        //     info: FrameInfo::BuildFunc {
-        //         def_name,
-        //         call_name,
-        //         build: build.clone(),
-        //         func_ind,
-        //         // param_types,
-        //         captures_num,
-        //     },
-        //     // pop_params, //google says so
-        //     pop_params_num, //google says so
-        // });
+
+        //
+        let new_stack_params_num = if stack_params_num < func_params_num {func_params_num} else {stack_params_num};
 
         //google says so
-        let new_stack_params_num = if stack_params_num < func.params_num as usize {
-            func.params_num as usize
-        } else {
-            stack_params_num
-        };
+        let can_tail_reuse = is_tail && self.stack_frames.last().is_some_and(|f| if let FrameInfo::BuildFunc{..}=&f.info{true}else{false});
 
-        let can_tail_reuse = is_tail
-            && matches!(
-                self.stack_frames.last().map(|f| &f.info),
-                Some(FrameInfo::BuildFunc { .. })
-            );
+        //
+        let frame_info=FrameInfo::BuildFunc {def_name,call_name,build: build.clone(),func_ind,captures_num,};
 
+        //
         if can_tail_reuse {
             let old_start = self.stack_frames.last().unwrap().stack_params_start;
             self.stack.drain(old_start..stack_params_start);
@@ -1009,15 +987,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
             let frame = self.stack_frames.last_mut().unwrap();
             frame.stack_params_num = new_stack_params_num;
-            frame.func_params_num = func.params_num as usize;
+            frame.func_params_num = func_params_num;
             frame.pop_params_num = pop_params_num;
-            frame.info = FrameInfo::BuildFunc {
-                def_name,
-                call_name,
-                build: build.clone(),
-                func_ind,
-                captures_num,
-            };
+            frame.info = frame_info;
         } else {
             self.stack_frames.push(StackFrame {
                 ret_build: self.cur_build.clone(),
@@ -1026,27 +998,23 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 stack_params_num: new_stack_params_num,
                 finish,
                 stack_params_start,
-                func_params_num: func.params_num as usize,
-                info: FrameInfo::BuildFunc {
-                    def_name,
-                    call_name,
-                    build: build.clone(),
-                    func_ind,
-                    captures_num,
-                },
+                func_params_num,
+                info: frame_info,
                 pop_params_num,
             });
         }
-
 
         //
         self.cur_build=Some(build.clone());
         self.instr_pos=func.instruct_start_pos as usize;
         self.instr_end_pos= (func.instruct_start_pos+func.instruct_len) as usize;//self.get_instr_end_ind();
 
+        //
         Ok(())
     }
 
+    // in step's CallMethod, CallResult
+    // in call_value(), run_build()
     fn inner_call_value(&mut self, params_num:usize, v:Value, finish:bool,
         call_name: Option<StringVal>, //google says so
         is_tail: bool, //google says so
