@@ -835,6 +835,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     //
+    //used by copy_val(), call_method(), try_call_method(), inner_call_vm_method_entry()
     fn inner_call_bound_func(&mut self, params_num : usize,
         bound_func: &MethodEntry<C>, //google says so
         pop_params:bool,
