@@ -161,7 +161,7 @@ impl<'q,'a,'c,C: CoreType> FuncContext<'q,'a,C> { //,'b //,'b
     //     self.machine.value_get(value, &fields.as_ref().to_vec())
     // }
     pub fn constant_get(&self,name:&str) -> Option<Value> {
-        self.machine.constant_get(name)
+        self.machine.get_constant(name)
     }
 
 }
