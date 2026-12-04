@@ -11,7 +11,7 @@ pub enum FrameInfo {
         build: BuildT,
     },
     BuildFunc {
-        def_name: Option<StringVal>,
+        // def_name: Option<StringVal>,
         call_name: Option<StringVal>,
         build: BuildT,
         func_ind: usize,

@@ -193,9 +193,11 @@ impl<'a,C:CoreType> Machine<'a,C> {
             }
 
             //google says so
-            if let FrameInfo::BuildFunc {def_name,call_name,..} = &stack_frame.info {
+            if let FrameInfo::BuildFunc {call_name, build, func_ind, ..} = &stack_frame.info {
                 if self.result_val.is_undefined() {
-                    let name = call_name.as_ref().or(def_name.as_ref()).map(|s| s.to_string());
+                    let def_name = build.functions.get(*func_ind)
+                        .and_then(|f| f.name_ind).and_then(|i| build.symbol(i));
+                    let name = call_name.as_ref().or(def_name).map(|s| s.to_string());
                     return Err(MachineError::from_machine(self, MachineErrorType::FuncReturnedUndefined(name),));
                 }
             }
@@ -647,10 +649,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
                 // 2. Fallback: global/lib constant lookup (for unqualified calls)
                 else if const_fallback {
-                    let symbol=self.cur_build.as_ref().unwrap().symbols[symbol_ind].clone();
+                    let symbol=&self.cur_build.as_ref().unwrap().symbols[symbol_ind];
 
                     if let Some(v) = self.get_constant(symbol.as_str()) {
-                        if self.inner_call_value(params_num, v, false, Some(symbol), is_tail)? {
+                        if self.inner_call_value(params_num, v, false, Some(symbol.clone()), is_tail)? {
                             return Ok(());
                         }
                     } else if is_try {
@@ -852,23 +854,18 @@ impl<'a,C:CoreType> Machine<'a,C> {
     ) -> Result<bool,MachineError> {
 
         if !v.is_custom::<Closure>() {
-            // self.stack_pop_amount(1)?;
             return Err(MachineError::from_machine(self,  MachineErrorType::ValueNotAFunc(v.type_string()) ));
         }
 
         let data=v.as_custom().data_clone::<Closure>()?;
         let func_build=data.build.clone();
         let func_ind=data.func_ind;
-
         let captures_num = data.captures.len();
-        // let params_num = params_num+captures_num;
 
         for x in data.captures.iter() {
             self.push_stack_val(x.clone_root())?;
-            // self.debugger.set_stack_from_last();
         }
 
-        // self.inner_call_build_func(params_num, captures_num, func_build, func_ind, finish,true,call_name)?;
         self.inner_call_build_func(params_num, captures_num, func_build, func_ind, finish,true,call_name, is_tail)?; //google says so
 
         Ok(true)
@@ -953,7 +950,6 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let stack_params_num=params_num+captures_num;
         let stack_params_start=self.stack.len()-stack_params_num; //todo error check?
         let func = build.functions.get(func_ind).unwrap();
-        let def_name=func.name_ind.map(|name_ind|build.symbols[name_ind as usize].clone());
 
         //copy params
         for stack_ind in stack_params_start..stack_params_start+stack_params_num {
@@ -985,7 +981,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let can_tail_reuse = is_tail && self.stack_frames.last().is_some_and(|f| if let FrameInfo::BuildFunc{..}=&f.info{true}else{false});
 
         //
-        let frame_info=FrameInfo::BuildFunc {def_name,call_name,build: build.clone(),func_ind,captures_num,};
+        let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,captures_num,};
 
         //
         if can_tail_reuse {
@@ -1153,13 +1149,14 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
             match &frame.info {
                 FrameInfo::BuildFunc {
-                    def_name,
                     call_name,
                     build,
                     func_ind,
                     captures_num,
                 } => {
-                    let func_display = Self::format_func_name(def_name.as_ref(), call_name.as_ref());
+                    let def_name = build.functions.get(*func_ind)
+                        .and_then(|f| f.name_ind).and_then(|i| build.symbol(i));
+                    let func_display = Self::format_func_name(def_name, call_name.as_ref());
 
                     let end = frame.stack_params_start + frame.stack_params_num;
                     let split = end.saturating_sub(*captures_num);
