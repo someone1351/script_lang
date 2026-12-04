@@ -749,7 +749,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         //
         let res = (|| {
             self.run()?;
-            let result_val= self.copy_val(self.result_val())?;
+            let result_val = self.result_val();
             self.stack_frame_pop()?;
             Ok(result_val)
         })();
@@ -791,6 +791,13 @@ impl<'a,C:CoreType> Machine<'a,C> {
         //
         res
     }
+
+
+    pub fn call_method<I:AsRef<[Value]>>(&mut self,name:&str,params : I) -> Result<Value,MachineError> {
+        self.inner_call_method(name,params,true)
+    }
+
+    //
     pub(super) fn inner_call_method<I:AsRef<[Value]>>(
         &mut self,name:&str,params : I,
         allow_build_func :bool,
@@ -833,10 +840,6 @@ impl<'a,C:CoreType> Machine<'a,C> {
             self.stack_pop_amount(params_num)?;
             Err(MachineError::from_machine(self, MachineErrorType::MethodNotFound(name.to_string(),param_types)))
         }
-    }
-
-    pub fn call_method<I:AsRef<[Value]>>(&mut self,name:&str,params : I) -> Result<Value,MachineError> {
-        self.inner_call_method(name,params,true)
     }
 
     //
