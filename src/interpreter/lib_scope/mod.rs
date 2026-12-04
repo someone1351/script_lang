@@ -373,7 +373,8 @@ impl<C: CoreType> LibScope<C> {
         func: MethodType<C>,
     ) {
         let method_id = self.get_or_insert_method_id(name);
-        let entry = MethodEntry::from_args_slice(slice, func, variadic);
+        let interned_name = self.id_to_name[method_id].clone();
+        let entry = MethodEntry::from_args_slice(slice, func, variadic,interned_name);
 
         if let Some(shape) = classify_fast_any_shape(slice) {
             let meta = &mut self.method_meta[method_id];

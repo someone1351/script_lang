@@ -1,11 +1,12 @@
 
 //google says so (all below)
 
-use crate::{interpreter::lib_scope::{arg::Arg, MethodType}, CoreType, ParamSlice,  };
+use crate::{interpreter::lib_scope::{arg::Arg, MethodType}, CoreType, ParamSlice, StringVal,  };
 
 // 4. Stored entry inside each hash bucket (and inside fallback Vecs)
 #[derive(Clone)]
 pub struct MethodEntry<C: CoreType> {
+    pub name:StringVal,
     pub method_type: MethodType<C>,
     pub args_path: Vec<Arg>,
     pub custom_mut_ref_inds: Vec<usize>,
@@ -21,6 +22,7 @@ impl<C: CoreType> MethodEntry<C> {
         slice: &[Arg],
         method_type: MethodType<C>,
         variadic: bool,
+        name:StringVal,
     ) -> Self {
         let mut custom_mut_ref_inds = Vec::new();
         let mut custom_ref_inds = Vec::new();
@@ -43,6 +45,7 @@ impl<C: CoreType> MethodEntry<C> {
             custom_ref_inds,
             variadic_is_mut_ref,
             variadic,
+            name,
         }
     }
 

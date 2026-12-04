@@ -62,6 +62,7 @@ pub enum MachineErrorType{
     FuncReturnedUndefined(Option<String>),
     MethodReturnedUndefined(String),
 
+    // CannotCallMutBoundFuncFromBoundFunc(String),
 
 
 }
@@ -112,6 +113,14 @@ impl MachineError{
         }
     }
 
+    //google says so
+    pub fn with_machine<C: CoreType>(self, machine: &Machine<C>) -> Self {
+        if self.build.is_none() {
+            Self::from_machine(machine, self.error_type)
+        } else {
+            self
+        }
+    }
     // pub fn param_new<S: Into<String>>(machine:&Machine, param_ind:usize,msg : S) -> Self {
     //     let msg=msg.into();
     //     let error_type=MachineErrorType::MethodRunError(msg);
