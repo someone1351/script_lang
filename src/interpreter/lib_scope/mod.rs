@@ -141,8 +141,8 @@ TODO
 * allow mut methods, but not callable from other methods?
 */
 
-pub const CALL_METHOD_ID: usize = 0;
-pub const COPY_METHOD_ID: usize = 1;
+// pub const CALL_METHOD_ID: usize = 0;
+pub const COPY_METHOD_ID: usize = 0;
 
 #[derive(Clone)]
 pub struct LibScope<C: CoreType> {
@@ -181,9 +181,9 @@ impl<C: CoreType> LibScope<C> {
             fallback_methods: Default::default(),
         };
 
-        let call_id = scope.get_or_insert_method_id("call");
+        // let call_id = scope.get_or_insert_method_id("call");
         let copy_id = scope.get_or_insert_method_id("copy");
-        debug_assert_eq!(call_id, CALL_METHOD_ID);
+        // debug_assert_eq!(call_id, CALL_METHOD_ID);
         debug_assert_eq!(copy_id, COPY_METHOD_ID);
 
         scope

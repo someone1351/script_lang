@@ -113,7 +113,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         self.instr_end_pos=0;
         self.error_state=false;
 
-        self.set_result_val(Value::Nil);
+        self.set_result_val(&Value::Nil);
 
         self.stack.clear();
         self.stack_frames.clear();
@@ -173,7 +173,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
         self.result_val.clone_root()
     }
 
-    fn set_result_val(&mut self, v:Value) {
+    pub fn result_val_ref(&self) -> &Value {
+        &self.result_val
+    }
+    fn set_result_val(&mut self, v:&Value) {
         self.result_val=v.clone_root();
         // self.gc_scope.remove_norefs();
     }
@@ -385,31 +388,31 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
             }
             Instruction::ResultUndefined => {
-                self.set_result_val(Value::Undefined);
+                self.set_result_val(&Value::Undefined);
             }
             Instruction::ResultBool(v)  => {
-                self.set_result_val(Value::Bool(*v));
+                self.set_result_val(&Value::Bool(*v));
             }
             Instruction::ResultInt(v)  => {
-                self.set_result_val(Value::Int(*v));
+                self.set_result_val(&Value::Int(*v));
             }
             Instruction::ResultFloat(v)  => {
-                self.set_result_val(Value::Float(*v));
+                self.set_result_val(&Value::Float(*v));
             }
             Instruction::ResultVoid => {
-                self.set_result_val(Value::Void);
+                self.set_result_val(&Value::Void);
             }
             Instruction::ResultNil => {
-                self.set_result_val(Value::Nil);
+                self.set_result_val(&Value::Nil);
             }
             Instruction::ResultSymbol(symbol_ind)  => {
                 let symbol_ind=*symbol_ind;
                 let symbol = self.cur_build.as_ref().unwrap().symbols[symbol_ind as usize].clone();
 
-                self.set_result_val(Value::String(symbol));
+                self.set_result_val(&Value::String(symbol));
             }
             Instruction::ResultVararg => {
-                self.set_result_val(Value::custom_unmanaged(Vararg));
+                self.set_result_val(&Value::custom_unmanaged(Vararg));
             }
 
             &Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } => {
@@ -420,10 +423,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 let closure=Closure{ captures, build: self.cur_build.clone().unwrap(), func_ind, };
 
                 if captures_num==0 {
-                    self.set_result_val(Value::custom_unmanaged(closure));
+                    self.set_result_val(&Value::custom_unmanaged(closure));
                 } else {
                     let v=Value::custom_managed(closure, self.gc_scope);
-                    self.set_result_val(v);
+                    self.set_result_val(&v);
                 }
             }
             Instruction::StackPush => {
@@ -484,7 +487,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar));
                 }
 
-                self.set_result_val(v.clone_root());
+                self.set_result_val(&v);
             }
             Instruction::MakeStackVarRef{ stack_offset} //()
             => {
@@ -532,7 +535,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                     // let v=self.copy_val(data.clone_leaf())?; //leaf, to skip incr root count //why copy?
                     let v=data.clone_leaf();
-                    self.set_result_val(v);
+                    self.set_result_val(&v);
                     Ok(())
                 })?;
             }
@@ -542,7 +545,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 let symbol=&cur_build.symbols[*symbol_ind as usize];
 
                 if let Some(v)=self.get_constant(symbol.as_str()) {
-                    self.set_result_val(v);
+                    self.set_result_val(&v);
                 } else {
                     return Err(MachineError::from_machine(self, MachineErrorType::GlobalOrConstNotFound(symbol.to_string()) ));
                 }
@@ -611,7 +614,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.instr_pos=0;
                 self.instr_end_pos=include_build.main_instruct_len as usize;//self.get_instr_end_ind();
 
-                self.set_result_val(Value::Void);
+                self.set_result_val(&Value::Void);
 
                 return Ok(());//continue;
             }
@@ -636,7 +639,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 {
                     // let symbol=self.cur_build.as_ref().unwrap().symbols[symbol_ind].clone();
 
-                    if self.inner_call_vm_method_entry(params_num, &entry, !is_try, is_tail)? {
+                    // if self.inner_call_vm_method_entry(params_num, &entry, !is_try, is_tail)?
+                    if self.inner_call_bound_func(params_num, &entry, !is_try, is_tail, true, false)?
+                    {
                         return Ok(());
                     }
                 }
@@ -649,7 +654,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                             return Ok(());
                         }
                     } else if is_try {
-                        self.set_result_val(Value::Undefined);
+                        self.set_result_val(&Value::Undefined);
                     } else {
                         let param_types = self.get_stack_param_types(params_num);
                         return Err(MachineError::from_machine(self,MachineErrorType::GlobalFuncOrMethodNotFound(symbol.to_string(), param_types),));
@@ -657,7 +662,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
                 // 3. Try-call miss: leave params on stack and set result_val = Undefined
                 else if is_try {
-                    self.set_result_val(Value::Undefined);
+                    self.set_result_val(&Value::Undefined);
                 }
                 // 4. Required method miss
                 else {
@@ -706,7 +711,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let params_num = self.stack_push_params([v.clone_root()])?;
 
         if let Some(entry) = self.get_method_entry_by_id(COPY_METHOD_ID, params_num) {
-            self.inner_call_bound_func(params_num, &entry, true, )?; //
+            self.inner_call_bound_func(params_num, &entry, true, false, true, false)?; //
             Ok(self.result_val())
         } else {
             self.stack_pop_amount(params_num)?;
@@ -739,7 +744,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         self.instr_pos=0;
         self.instr_end_pos = build.main_instruct_len as usize;
 
-        self.set_result_val(Value::Nil);
+        self.set_result_val(&Value::Nil);
 
         //
         let res = (|| {
@@ -784,28 +789,45 @@ impl<'a,C:CoreType> Machine<'a,C> {
         }
 
         //
-        Ok(self.result_val())
+        res
     }
+    pub(super) fn inner_call_method<I:AsRef<[Value]>>(
+        &mut self,name:&str,params : I,
+        allow_build_func :bool,
+    ) -> Result<Value,MachineError> {
 
-    pub fn call_method<I:AsRef<[Value]>>(&mut self,name:&str,params : I) -> Result<Value,MachineError> {
         if self.error_state {
             debug_assert!(self.stack_frames.is_empty(), "error_state cannot be true while script frames are active");
             self.clear();
+        }
+
+        if allow_build_func {
+            debug_assert!(self.stack_frames.is_empty());
         }
 
         //
         let params_num=self.stack_push_params(params)?;
 
         //
-        if let Some(entry) = self.get_method_entry_by_name(name, params_num) {//google says so
-            if let Err(e) = self.inner_call_bound_func(params_num, &entry, true, ) //google says so //
-            {
-                //google says so
-                self.stack_pop_amount(params_num)?;
-                return Err(e);
+        if let Some(entry) = self.get_method_entry_by_name(name, params_num) {
+            match self.inner_call_bound_func(params_num, &entry, true, false, allow_build_func, true) {
+                Ok(true) => {
+                    debug_assert!(allow_build_func);
+                    if let Err(e)=self.run() {
+                        self.error_state = true;
+                        Err(e)
+                    } else {
+                        Ok(self.result_val())
+                    }
+                }
+                Ok(false) => {
+                    Ok(self.result_val())
+                }
+                Err(e) => {
+                    self.stack_pop_amount(params_num)?;
+                    Err(e)
+                }
             }
-
-            Ok(self.result_val())
         } else {
             let param_types=self.get_stack_param_types(params_num);
             self.stack_pop_amount(params_num)?;
@@ -813,57 +835,11 @@ impl<'a,C:CoreType> Machine<'a,C> {
         }
     }
 
-    pub fn try_call_method<I:AsRef<[Value]>>(&mut self,name:&str,params : I) -> Result<Option<Value>,MachineError> {
-        if self.error_state {
-            debug_assert!(self.stack_frames.is_empty(), "error_state cannot be true while script frames are active");
-            self.clear();
-        }
-
-        let params_num=self.stack_push_params(params)?;
-
-        if let Some(entry) = self.get_method_entry_by_name(name, params_num) {
-            if let Err(e) = self.inner_call_bound_func(params_num, &entry, true, ) { //
-                self.stack_pop_amount(params_num)?;
-                Err(e)
-            } else {
-                Ok(Some(self.result_val().clone_leaf()))
-            }
-
-        } else {
-            self.stack_pop_amount(params_num)?;
-            Ok(None)
-        }
+    pub fn call_method<I:AsRef<[Value]>>(&mut self,name:&str,params : I) -> Result<Value,MachineError> {
+        self.inner_call_method(name,params,true)
     }
 
     //
-
-    //google says so
-    // in step's CallMethod
-    // in inner_call_value()
-    fn inner_call_vm_method_entry(
-        &mut self,
-        params_num: usize,
-        entry: &MethodEntry<C>,
-        pop_params: bool,
-        // symbol_ind: usize, //call_name
-        // // call_name:StringVal,
-        // call_name_ind:usize,
-        is_tail: bool,
-    ) -> Result<bool, MachineError> {
-        match &entry.method_type {
-            MethodType::BuildFunc { build, } => {
-                let name=Some(entry.name.clone());
-                self.inner_call_build_func(params_num, 0, build.clone(), 0, false,pop_params,name,is_tail,)?;
-                Ok(true)
-            }
-            MethodType::NonMut(_) | MethodType::Mut(_) => {
-                self.inner_call_bound_func(params_num, entry, pop_params,  )?; //call_name.as_str()
-                Ok(false)
-            }
-        }
-    }
-
-
     // in step's CallMethod, CallResult
     // in call_value(), run_build()
     fn inner_call_value(&mut self, params_num:usize, v:Value, finish:bool,
@@ -873,7 +849,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
     ) -> Result<bool,MachineError> {
 
         if !v.is_custom::<Closure>() {
-            self.stack_pop_amount(1)?;
+            // self.stack_pop_amount(1)?;
             return Err(MachineError::from_machine(self,  MachineErrorType::ValueNotAFunc(v.type_string()) ));
         }
 
@@ -898,15 +874,19 @@ impl<'a,C:CoreType> Machine<'a,C> {
     //
 
     //used by copy_val(), call_method(), try_call_method(), inner_call_vm_method_entry()
-    fn inner_call_bound_func(&mut self, params_num : usize,
-        bound_func: &MethodEntry<C>, //google says so
+    fn inner_call_bound_func(&mut self,
+        params_num : usize,
+        entry: &MethodEntry<C>,
         pop_params:bool,
+        is_tail:bool,
+        allow_build_func :bool,
+        finish:bool,
         // name: &str, //google says so
-    ) -> Result<(),MachineError> {
+    ) -> Result<bool,MachineError> {
         // let name="";
 
         //handle params copy
-        for (param_ind,arg) in bound_func.args_path.iter().enumerate() {
+        for (param_ind,arg) in entry.args_path.iter().enumerate() {
             if arg.is_custom_not_ref() {
                 let v=self.copy_val(self.stack_param_get(params_num, param_ind))?;
                 self.stack_param_set(params_num, param_ind, v);
@@ -914,29 +894,37 @@ impl<'a,C:CoreType> Machine<'a,C> {
         }
 
         //
-        let v=match &bound_func.method_type {
-            MethodType::NonMut(x)=>{
-                x(FuncContext::new(self,params_num))
+        let v=match &entry.method_type {
+            MethodType::NonMut(bound_func)=>{
+                bound_func(FuncContext::new(self,params_num))
+                .map(|x|Some(x))
             }
-            MethodType::Mut(x) => {
-                if let Ok(mut x)=x.try_lock() {
-                    x(FuncContext::new(self,params_num))
-                } else {
-                    Err(MachineError::from_machine(self, MachineErrorType::FuncBorrowMutError))
-                }
+            MethodType::Mut(bound_func) => {
+                bound_func.try_lock()
+                    .map_err(|_|MachineError::from_machine(self, MachineErrorType::FuncBorrowMutError))
+                    .and_then(|mut bound_func|bound_func(FuncContext::new(self,params_num)))
+                    .map(|x|Some(x))
+
+            }
+            MethodType::BuildFunc { build } if allow_build_func => {
+                let name=Some(entry.name.clone());
+                self.inner_call_build_func(params_num, 0, build.clone(), 0, finish,pop_params,name,is_tail,)?;
+                Ok(None)
             }
             MethodType::BuildFunc { .. } => {
-                return Err(MachineError::from_machine(self,MachineErrorType::CannotCallBuildFuncFromBoundFunc(bound_func.name.to_string()),));
+                return Err(MachineError::from_machine(self,MachineErrorType::CannotCallBuildFuncFromBoundFunc(entry.name.to_string()),));
             }
-        }.map_err(|e|MachineError::from_machine(self, e.error_type))?;
+        }.map_err(|e|e.with_machine(self))?;
 
         //
-        if v.is_undefined() {
-            return Err(MachineError::from_machine(self, MachineErrorType::MethodReturnedUndefined(bound_func.name.to_string()),));
+        if let Some(v)=&v {
+            self.set_result_val(v);
         }
 
         //
-        self.set_result_val(v);
+        if self.result_val_ref().is_undefined() {
+            return Err(MachineError::from_machine(self, MachineErrorType::MethodReturnedUndefined(entry.name.to_string()),));
+        }
 
         //
         if pop_params {
@@ -947,7 +935,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         // self.gc_scope.remove_norefs(); //hmm called already with set_result? and possibly on stack_pop_amount(params_num>0)
 
         //
-        Ok(())
+        Ok(v.is_none())
     }
 
     //in inner_call_vm_method_entry(), inner_call_value()
@@ -1149,7 +1137,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let mut active_build = self.cur_build.as_ref();
         let mut active_instr_pos = self.instr_pos;
 
-        for (i, frame) in self.stack_frames.iter().rev().enumerate() {
+        for (_i, frame) in self.stack_frames.iter().rev().enumerate() {
             let frame_build = active_build;
             let frame_instr_pos = active_instr_pos;
 

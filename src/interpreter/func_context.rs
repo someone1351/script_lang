@@ -129,20 +129,25 @@ impl<'q,'a,'c,C: CoreType> FuncContext<'q,'a,C> { //,'b //,'b
     }
 
     pub fn value_to_string(&mut self,value: &Value) -> Result<StringVal,MachineError> {
-        let a=self.machine.try_call_method("string", &vec![value.clone_root()])?
-            .and_then(|x|Some(x.as_string()))
-            .unwrap_or_else(||value.as_string());
-        Ok(a)
+        let r=self.try_call_method("string", [value.clone_root()])?
+            .map(|x|x.as_string()).unwrap_or_else(||value.as_string());
+        Ok(r)
     }
 
     // pub fn call_value<I:AsRef<[Value]>>(&mut self,value:&Value,params : I) -> Result<Value,MachineError> {
     //     self.machine.call_value(value, &params.as_ref().to_vec())
     // }
     pub fn call_method<I:AsRef<[Value]>>(&mut self,name:&str,params : I)->Result<Value,MachineError> {
-        self.machine.call_method(name, &params.as_ref().to_vec())
+        self.machine.inner_call_method(name, params,false)
     }
     pub fn try_call_method<I:AsRef<[Value]>>(&mut self,name:&str,params : I)->Result<Option<Value>,MachineError> {
-        self.machine.try_call_method(name, &params.as_ref().to_vec())
+        // self.machine.try_call_method(name, &params.as_ref().to_vec())
+
+        match self.machine.inner_call_method(name, params,false) {
+            Ok(x) => Ok(Some(x)),
+            Err(MachineError { error_type:MachineErrorType::MethodNotFound(..), .. }) => Ok(None),
+            Err(e) => {return Err(e);}
+        }
     }
 
     // pub fn global_decl(&mut self,name:&str,to_value:Option<Value>) -> Result<(),MachineError> {
