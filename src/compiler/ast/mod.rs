@@ -1533,7 +1533,7 @@ impl<'a> Ast<'a> {
                     if cur_node.local_decls.len()>0 || last_stack_pushed_num>0 {
                         let amount=cur_node.local_decls.len()+last_stack_pushed_num;
                         let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackPop(amount));
+                        instructions.push(Instruction::StackPop{amount});
                     }
                 }
                 AstNodeType::Root => { //on enter
@@ -1544,7 +1544,7 @@ impl<'a> Ast<'a> {
                     if cur_node.local_decls.len()>0 {
                         let amount=cur_node.local_decls.len();
                         let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackLocals(amount));
+                        instructions.push(Instruction::StackLocals{amount});
                     }
 
                     for local_decl in cur_node.local_decls.iter() {
@@ -1567,7 +1567,7 @@ impl<'a> Ast<'a> {
                     if cur_node.local_decls.len()>0 || last_stack_pushed_num>0 {
                         let amount=cur_node.local_decls.len()+last_stack_pushed_num;
                         let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackPop(amount));
+                        instructions.push(Instruction::StackPop{amount});
                     }
 
 
@@ -1609,7 +1609,7 @@ impl<'a> Ast<'a> {
                     if cur_node.local_decls.len()>0 {
                         let amount=cur_node.local_decls.len();
                         let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackLocals(amount));
+                        instructions.push(Instruction::StackLocals{amount});
                     }
 
                     //setup refvars
@@ -1656,7 +1656,7 @@ impl<'a> Ast<'a> {
                     if cur_node.local_decls.len()>0 || last_stack_pushed_num>0 {
                         let amount=cur_node.local_decls.len()+last_stack_pushed_num;
                         let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackPop(amount));
+                        instructions.push(Instruction::StackPop{amount});
                     }
 
                     //
@@ -1710,7 +1710,7 @@ impl<'a> Ast<'a> {
                     if cur_node.local_decls.len()>0 {
                         let amount=cur_node.local_decls.len();
                         let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackLocals(amount));
+                        instructions.push(Instruction::StackLocals{amount});
                     }
 
                     //convert captured params to refvars
@@ -1762,7 +1762,7 @@ impl<'a> Ast<'a> {
                         }
 
                         let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackPop(dif_stack_size));
+                        instructions.push(Instruction::StackPop{amount:dif_stack_size});
                     }
 
                     //
@@ -1809,7 +1809,7 @@ impl<'a> Ast<'a> {
                         }
 
                         let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                        instructions.push(Instruction::StackPop(dif_stack_size));
+                        instructions.push(Instruction::StackPop{amount:dif_stack_size});
                     }
 
                     //
@@ -1847,7 +1847,7 @@ impl<'a> Ast<'a> {
                 }
                 AstNodeType::StackPop(amount) => {
                     let amount=to_u16(amount, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                    instructions.push(Instruction::StackPop(amount));
+                    instructions.push(Instruction::StackPop{amount});
                 }
                 AstNodeType::ResultString(x) => {
                     let loc=cur_node.loc.unwrap_or_default();
@@ -1909,7 +1909,9 @@ impl<'a> Ast<'a> {
                     instructions.push(Instruction::CallResult{params_num,is_tail, call_name_ind, });
                 }
                 AstNodeType::Include(name) => {
-                    instructions.push(Instruction::Include(include_inds.get(name,cur_node.loc.unwrap_or_default())));
+                    let loc = cur_node.loc.unwrap_or_default();
+                    let path_ind = include_inds.get(name, loc).map_err(|error_type| AstCompileError { loc, error_type })?;
+                    instructions.push(Instruction::Include{ include_ind: path_ind });
                 }
                 AstNodeType::DeclVarStart { .. } => { //name, decl, anon_id
                     // if anon_id.is_none() { //anon_id vars are local
@@ -2082,13 +2084,13 @@ impl<'a> Ast<'a> {
                     if cur_node.stack_size>to_stack_size {
                         let dif_stack_size=cur_node.stack_size - to_stack_size;
                         let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-		                instructions.push(Instruction::StackPop(dif_stack_size));
+		                instructions.push(Instruction::StackPop{amount:dif_stack_size});
                     } else { //not used due to way the code/instructions are currently organised
                         let dif_stack_size=to_stack_size-cur_node.stack_size;
 
                         if dif_stack_size!=0 {
                             let dif_stack_size=to_u16(dif_stack_size, cur_node.loc.unwrap_or_default(), "stack_amount")?;
-                            instructions.push(Instruction::StackLocals(dif_stack_size));
+                            instructions.push(Instruction::StackLocals{amount:dif_stack_size});
                         }
                     }
 
@@ -2292,7 +2294,7 @@ impl<'a> Ast<'a> {
             let main_instruct_len=to_u32(main_instruct_len, Loc::zero(), "instruction")?;
 
             Ok(Build {
-                includes : include_inds.to_map().into_iter().collect(),
+                includes: include_inds.to_vec(),
                 symbols : symbol_inds.to_vec(),
                 instructions,
                 functions: build_funcs,

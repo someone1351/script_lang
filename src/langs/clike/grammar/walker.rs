@@ -74,14 +74,8 @@ TODO
 use super::error::*;
 use super::temp_data::*;
 use core::panic;
-use std::collections::BTreeMap;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use std::rc::Rc;
-// use std::ops::Range;
 
-use crate::build::Loc;
-use crate::clike::grammar;
+
 use crate::clike::grammar::PrimitiveTrait;
 use crate::clike::grammar::TokensPrimitiveTrait;
 // use crate::clike::grammar::TokensGetTrait;
@@ -738,7 +732,9 @@ where
 
             // self.groups_truncate2(&cur);
             // self.groups_on_success(cur.group_ind,cur.group_len,cur.tokens.clone());
-            self.groups_on_success2(cur.group_len2,cur.group_new_len2, cur.tokens.clone(),);
+            self.groups_on_success2(
+                // cur.group_len2,
+                cur.group_new_len2, cur.tokens.clone(),);
             self.was_on_success(false); //before hist
 
             self.hist_on_success(cur.grammar,cur.tokens.clone(),false,);
@@ -1317,7 +1313,7 @@ where
         if gs.is_empty() {return;}
 
         // let Some(head)=gs.first().cloned() else { return ; };
-        let head=gs.get(cur.grammar_ind).unwrap().clone();
+        let head=gs.get(cur.grammar_ind).unwrap();
 
         //
         // let stow_new_len=self.hist_news_add(&cur);
@@ -1519,7 +1515,7 @@ where
         //
         // let Some(head)=gs.first().cloned() else { return; };
         // let Some(head)=gs.get(*grammar_ind).cloned() else { return; };
-        let head=gs.get(cur.grammar_ind).unwrap().clone();
+        let head=gs.get(cur.grammar_ind).unwrap();
         //
         // if cur.grammar_ind==gs.len() {return;}
         // let head=gs.get(cur.grammar_ind).unwrap().clone();
@@ -1774,7 +1770,9 @@ where
 
         // self.groups_truncate2(&cur);
         // self.groups_on_success(cur.group_ind,cur.group_len,cur.tokens.clone()); //here
-        self.groups_on_success2(cur.group_len2,cur.group_new_len2, cur.tokens.clone(),);
+        self.groups_on_success2(
+            // cur.group_len2,
+            cur.group_new_len2, cur.tokens.clone(),);
         self.was_on_success(false); //before hist
         self.hist_on_success(cur.grammar,cur.tokens.clone(),false);
 
@@ -1958,7 +1956,9 @@ where
         self.work_stk_truncate(cur.work_success_len);
         self.update_tokens(tokens_after.clone(),true);
         // self.groups_on_success(cur.group_ind,new_group_len1,tokens_after.clone());
-        self.groups_on_success2(stow_success.group_len2,cur.group_new_len2, tokens_after.clone(),);
+        self.groups_on_success2(
+            // stow_success.group_len2,
+            cur.group_new_len2, tokens_after.clone(),);
         self.was_on_success(was_prim); //before hist
         self.hist_on_success(cur.grammar,tokens_after.clone(),true,); //not needed? no.. if And(Z,Or(And(X,Y),X)), then will add that
         self.expect_on_success2();
@@ -2058,7 +2058,9 @@ where
 
             // self.groups_truncate2(&cur);
             // self.groups_on_success(cur.group_ind,cur.group_len,after_tokens.clone());
-            self.groups_on_success2(cur.group_len2,cur.group_new_len2, after_tokens.clone(),);
+            self.groups_on_success2(
+                // cur.group_len2,
+                cur.group_new_len2, after_tokens.clone(),);
             self.was_on_success(true); //before hist
 
             self.hist_on_success(cur.grammar,after_tokens.clone(),false); //after group2
@@ -2677,36 +2679,36 @@ where
         self.stows.truncate(stow_len);
 
         //
-        if let Some(hist_stow)=self.stows.last() {
-            // let (groups_len,prevs_len)=if let Some(hist_stow_val)= &hist_stow.val {
-            //     (hist_stow_val.stow_groups_end,hist_stow_val.stow_prevs_end)
-            // } else {
-            //     (hist_stow.stow_groups_start,hist_stow.stow_prevs_start)
-            // };
-            // let groups_len=if let Some(stow_success)=&hist_stow.success {
-            //     stow_success.stow_groups_end
-            // } else {
-            //     hist_stow.stow_groups_start
-            // };
-            // let groups_len=if let Some(hist_stow_val)= &hist_stow.success_val {
-            //     hist_stow_val.stow_groups_end
-            // } else {
-            //     hist_stow.stow_groups_start
-            // };
+        // if let Some(hist_stow)=self.stows.last() {
+        //     // let (groups_len,prevs_len)=if let Some(hist_stow_val)= &hist_stow.val {
+        //     //     (hist_stow_val.stow_groups_end,hist_stow_val.stow_prevs_end)
+        //     // } else {
+        //     //     (hist_stow.stow_groups_start,hist_stow.stow_prevs_start)
+        //     // };
+        //     // let groups_len=if let Some(stow_success)=&hist_stow.success {
+        //     //     stow_success.stow_groups_end
+        //     // } else {
+        //     //     hist_stow.stow_groups_start
+        //     // };
+        //     // let groups_len=if let Some(hist_stow_val)= &hist_stow.success_val {
+        //     //     hist_stow_val.stow_groups_end
+        //     // } else {
+        //     //     hist_stow.stow_groups_start
+        //     // };
 
-            // self.stow_groups1.truncate(groups_len);
-            // self.hist_stows_prevs.truncate(prevs_len);
+        //     // self.stow_groups1.truncate(groups_len);
+        //     // self.hist_stows_prevs.truncate(prevs_len);
 
-            // //not really necessary, but makes things more clear for debugging
-            // let groups_len2=if let Some(stow_success)=&hist_stow.success {
-            //     stow_success.group_len2
-            // } else {
-            //     hist_stow.stow_groups_start
-            //     a
-            // };
+        //     // //not really necessary, but makes things more clear for debugging
+        //     // let groups_len2=if let Some(stow_success)=&hist_stow.success {
+        //     //     stow_success.group_len2
+        //     // } else {
+        //     //     hist_stow.stow_groups_start
+        //     //     a
+        //     // };
 
-            // self.groups2.truncate(groups_len2);
-        }
+        //     // self.groups2.truncate(groups_len2);
+        // }
     }
 
     // fn step_truncates(&mut self,cur :&Work<'g,NT,P,GR,TS>) {
@@ -2775,10 +2777,10 @@ where
     }
 
     fn groups_on_success2(&mut self,
-        // cur_group_ind:usize,
-        // cur_group_len:usize,
-        // cur :&Work<'g,NT,P,GR,TS>,
-        cur_group_len2:usize,
+        // // cur_group_ind:usize,
+        // // cur_group_len:usize,
+        // // cur :&Work<'g,NT,P,GR,TS>,
+        // cur_group_len2:usize,
         cur_group_new_len2:usize,
         cur_tokens:TS,
         // before_tokens : Option<TS>,

@@ -1,6 +1,6 @@
-use std::{num::ParseIntError, path::Path};
+use std::num::ParseIntError;
 
-use crate::{builder::BuilderError, clike::{char_input::Input2, compiler::{BuilderErrorType, CompileError, CompileErrorType}}, Loc};
+use crate::{builder::BuilderError, clike::{char_input::Input2, compiler::BuilderErrorType}, Loc};
 
 
 #[derive(Debug,Clone)]
@@ -243,7 +243,7 @@ pub fn parse<'p,'t>(
     raw_src:&'t str,
     raw_loc:Loc,
 
-    path:Option<&'p Path>,
+    // path:Option<&'p Path>,
 ) ->  Result<Vec<FormatItem<'t>>, BuilderError<BuilderErrorType>>
 
 {

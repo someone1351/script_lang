@@ -31,13 +31,12 @@ pub mod tokeniser2;
 
 
 use crate::builder::{Builder, BuilderError};
-use crate::clike::char_input::Input2;
 // use crate::clike::compiler::builder_error::BuilderErrorType;
-use crate::clike::compiler::rules::{MyGroup, MyPrimitive};
+use crate::clike::compiler::rules::MyGroup;
 // use crate::clike::compiler::tokeniser::tokenise;
 use crate::clike::compiler::tokeniser2::{tokenise2, MyKeyword, TokenType};
 use crate::clike::compiler::tokens::Tokens;
-use crate::clike::grammar::container::{WalkGroupContainer, WalkGroupIterContainer};
+use crate::clike::grammar::container::WalkGroupContainer;
 use crate::clike::grammar::utils::groups_debug_print;
 use crate::clike::grammar::walker::GrammarWalker;
 use crate::clike::grammar::GrammarWalkError;
@@ -48,12 +47,10 @@ use crate::clike::grammar::GrammarWalkError;
 // use crate::clike::tokenizer::{tokenize, TokenIterContainer, TokenTypeContainer, TokenizerErrorType};
 use crate::primitive_types::StringVal;
 
-use crate::texpr::compiler::cmds::continue_cmd;
 use crate::{build::*, compiler::builder};
 // use super::ccexpr_tokenizer::*;
 
 use core::panic;
-use std::collections::HashSet;
 use std::path::Path;
 
 use crate::compiler::ast;
@@ -81,7 +78,7 @@ pub use error::*;
     // ) -> Result<(),BuilderError<BuilderErrorType>> {
 
 // type ClikeBuilder<'a,'t,'g> = Builder<'a,WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,BuilderErrorType>;
-type ClikeBuilderResult=Result<(), BuilderError<BuilderErrorType>>;
+// type ClikeBuilderResult=Result<(), BuilderError<BuilderErrorType>>;
 
 pub struct Compiler {
     // cmds : HashMap<&'static str,Vec<Cmd>>,
@@ -320,7 +317,7 @@ impl Compiler {
 //             e
 //             })
         if let Err(e)=builder.generate_ast(&mut ast,|builder,group|{
-            self.run(path,builder, group,&mut next_anon_id)
+            self.run(builder, group,&mut next_anon_id)
         }) {
             return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::Builder(e.error_type)});
         }
@@ -361,7 +358,7 @@ impl Compiler {
 
     pub fn run<'a,'p,'t,'g>(&self,
         // builder:&mut CExprBuilder<'a>,
-        path : Option<&'p Path>,
+        // path : Option<&'p Path>,
         builder:&mut Builder<'a,WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,BuilderErrorType>,
         top_group:WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,
         next_anon_id:&mut usize,
@@ -1170,7 +1167,7 @@ impl Compiler {
                     j+=1;
                     let mut raw_loc = first_param.tokens().start_loc();
                     raw_loc.calc("\"");
-                    let items=format::parse(decoded,raw,raw_loc,path)?;
+                    let items=format::parse(decoded,raw,raw_loc,)?;
 
                     for item in items {
                         match item {
@@ -1188,9 +1185,9 @@ impl Compiler {
                                     format::Placeholder::Positional(loc) => {
                                         if let Some(x)=top_group.child(j) {
                                             builder
-                                                .param_push();
-                                            builder.eval(x);
-                                            builder
+                                                .param_push()
+                                                .eval(x)
+                                                .loc(loc)
                                                 .param_push()
                                                 .call_method("string", 1)
                                                 .param_push()

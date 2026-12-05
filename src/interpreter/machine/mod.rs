@@ -29,10 +29,11 @@ TODO
 * remove method calls on get_field ?
 */
 
-mod inline_cache_slot;
 mod stack_frame;
+mod method_cache;
 
-pub use inline_cache_slot::*;
+use method_cache::*;
+
 pub use stack_frame::*;
 
 use std::collections::HashMap;
@@ -68,8 +69,7 @@ pub struct Machine<'a,C:CoreType> { //,'b
     const_scope:HashMap<&'a str,Value>,
     core_val:  C::Core<'a>, //google says so
     stack_limit:usize,
-    build_method_ids: HashMap<usize, Vec<Option<usize>>>, // Per-Build symbol map (build.symbols[method_ind] -> lib_scope method_id)
-    inline_cache: Vec<InlineCacheSlot<C>>, // Monomorphic inline method cache keyed by (build_ptr, instr_pos)
+    method_cache: MethodCache<C>,
 }
 
 //google says so
@@ -102,8 +102,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             const_scope:HashMap::new(),
             core_val,
             stack_limit:1024,
-            build_method_ids: HashMap::new(),
-            inline_cache: vec![InlineCacheSlot::default(); INLINE_CACHE_SIZE],
+            method_cache: MethodCache::new(),
+
         }
     }
 
@@ -196,7 +196,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
             if let FrameInfo::BuildFunc {call_name, build, func_ind, ..} = &stack_frame.info {
                 if self.result_val.is_undefined() {
                     let def_name = build.functions.get(*func_ind)
-                        .and_then(|f| f.name_ind).and_then(|i| build.symbol(i));
+                        .and_then(|f| f.name_ind).and_then(|i| build.symbol(i as usize));
                     let name = call_name.as_ref().or(def_name).map(|s| s.to_string());
                     return Err(MachineError::from_machine(self, MachineErrorType::FuncReturnedUndefined(name),));
                 }
@@ -272,18 +272,21 @@ impl<'a,C:CoreType> Machine<'a,C> {
         Ok(())
     }
 
-    fn get_stack_offset_value(&self,stack_offset_ind:usize) -> Result<Value,MachineError> {
+    fn get_stack_offset_val(&self,stack_offset_ind:usize) -> Result<Value,MachineError> {
+        self.get_stack_offset_val_ref(stack_offset_ind).map(|x|x.clone_root())
+    }
+
+    fn get_stack_offset_val_ref(&self,stack_offset_ind:usize) -> Result<&Value,MachineError> {
         let stack_len = self.stack.len();
 
         if stack_offset_ind < stack_len {
             let stack_ind=stack_len - stack_offset_ind - 1;
 
-            Ok(self.stack.get(stack_ind).unwrap().clone_root())
+            Ok(self.stack.get(stack_ind).unwrap())
         } else {
             Err(MachineError::from_machine(self, MachineErrorType::InvalidStackAccess(stack_offset_ind) ))
         }
     }
-
     fn stack_params_iter(&self, params_num : usize) -> impl DoubleEndedIterator<Item=&Value> {
         let params_start = self.stack.len()-params_num;
         self.stack[params_start..].iter().rev()
@@ -365,9 +368,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     fn step(&mut self) -> Result<(),MachineError> {
-        match &self.cur_build.as_ref().unwrap().instructions[self.instr_pos] {
+        match self.cur_build.as_ref().unwrap().instructions[self.instr_pos] {
             Instruction::Jmp{cond,instr_pos,  } => {
-                let instr_pos=*instr_pos as usize;
+                let instr_pos=instr_pos as usize;
                 let instr_len=self.cur_build.as_ref().unwrap().instructions.len();
 
                 if instr_pos > instr_len {
@@ -376,12 +379,12 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                 let b= match cond {
                     JmpCond::None => true,
-                    JmpCond::True => self.result_val().as_bool(),
-                    JmpCond::False => !self.result_val().as_bool(),
-                    JmpCond::Undefined => self.result_val().is_undefined(),
-                    JmpCond::NotUndefined => !self.result_val().is_undefined(),
-                    JmpCond::Nil => self.result_val().is_nil(),
-                    JmpCond::NotNil => !self.result_val().is_nil(),
+                    JmpCond::True => self.result_val_ref().as_bool(),
+                    JmpCond::False => !self.result_val_ref().as_bool(),
+                    JmpCond::Undefined => self.result_val_ref().is_undefined(),
+                    JmpCond::NotUndefined => !self.result_val_ref().is_undefined(),
+                    JmpCond::Nil => self.result_val_ref().is_nil(),
+                    JmpCond::NotNil => !self.result_val_ref().is_nil(),
                 };
 
                 if b {
@@ -393,13 +396,13 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.set_result_val(&Value::Undefined);
             }
             Instruction::ResultBool(v)  => {
-                self.set_result_val(&Value::Bool(*v));
+                self.set_result_val(&Value::Bool(v));
             }
             Instruction::ResultInt(v)  => {
-                self.set_result_val(&Value::Int(*v));
+                self.set_result_val(&Value::Int(v));
             }
             Instruction::ResultFloat(v)  => {
-                self.set_result_val(&Value::Float(*v));
+                self.set_result_val(&Value::Float(v));
             }
             Instruction::ResultVoid => {
                 self.set_result_val(&Value::Void);
@@ -408,8 +411,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.set_result_val(&Value::Nil);
             }
             Instruction::ResultSymbol(symbol_ind)  => {
-                let symbol_ind=*symbol_ind;
-                let symbol = self.cur_build.as_ref().unwrap().symbols[symbol_ind as usize].clone();
+                let symbol_ind=symbol_ind as usize;
+                let symbol = self.cur_build.as_ref().unwrap().symbols[symbol_ind].clone();
 
                 self.set_result_val(&Value::String(symbol));
             }
@@ -417,7 +420,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.set_result_val(&Value::custom_unmanaged(Vararg));
             }
 
-            &Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } => {
+            Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } => {
                 let func_ind=func_ind as usize;
                 let captures_num=captures_num as usize;
                 let captures=self.stack_params_iter(captures_num).rev().map(|capture|capture.clone_leaf()).collect::<Vec<_>>();
@@ -436,17 +439,17 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.push_stack_val(v)?;
             }
             Instruction::StackDup => {
-                let v = self.get_stack_offset_value(0)?;
-                self.push_stack_val(v.clone_root())?;
+                let v = self.get_stack_offset_val(0)?;
+                self.push_stack_val(v)?;
                 // self.debugger.set_stack_from_last(); //what does this do?
             }
-            Instruction::StackLocals(amount) => {
-                for _ in 0..(*amount) {
+            Instruction::StackLocals{amount} => {
+                for _ in 0..amount {
                     self.push_stack_val(Value::Undefined)?; //have Value::Undefined ?
                 }
             }
-            Instruction::StackPop(amount) => {
-                let amount=*amount as usize;
+            Instruction::StackPop{amount} => {
+                let amount=amount as usize;
                 self.stack_pop_amount(amount)?;
                 self.gc_scope.remove_norefs();
             }
@@ -460,30 +463,31 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.stack_rot_left()?;
             }
             Instruction::SetStackVar{ stack_offset, allow_void } => {
-                let stack_offset=*stack_offset as usize;
-                let result_val=self.result_val();
+                let stack_offset=stack_offset as usize;
+                // let result_val=self.result_val();
 
-                if !*allow_void && result_val.is_void() {
+                if !allow_void && self.result_val_ref().is_void() {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
 
                 //should be cloning result_val as root?
-                let v=if result_val.is_void() {
-                    result_val.clone_root() //don't copy
+                let v=if self.result_val_ref().is_void() {
+                    // result_val.clone_root() //don't copy
+                    self.result_val()
                 } else {
-                    self.copy_val(result_val.clone_root())?.clone_root() //should be root, since on stack
+                    self.copy_val(self.result_val())? //.clone_root() //should be root, since on stack //should already be root?
                 };
 
                 //so if copy returns void, then error, but if result val was void, and allow void, then ok
-                if v.is_void() && !result_val.is_void()  {
+                if v.is_void() && !self.result_val_ref().is_void()  {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
 
                 self.set_stack_offset_val(stack_offset, v)?;
             }
             Instruction::GetStackVar{ stack_offset, allow_undefined } => {
-                let stack_offset=*stack_offset as usize;
-                let v = self.get_stack_offset_value(stack_offset)?;
+                let stack_offset=stack_offset as usize;
+                let v = self.get_stack_offset_val(stack_offset)?;
 
                 if !allow_undefined && v.is_undefined() {
                     return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar));
@@ -491,31 +495,30 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                 self.set_result_val(&v);
             }
-            Instruction::MakeStackVarRef{ stack_offset} //()
-            => {
-                let stack_offset=*stack_offset as usize;
-                let v = self.copy_val(self.get_stack_offset_value(stack_offset)?)?.clone_leaf(); //why copy?
+            Instruction::MakeStackVarRef{ stack_offset} => {
+                let stack_offset=stack_offset as usize;
+                let v = self.copy_val(self.get_stack_offset_val(stack_offset)?)?.clone_leaf(); //why copy?
                 let v2=Value::custom_managed_mut(v, self.gc_scope);
                 self.set_stack_offset_val(stack_offset, v2)?;
             }
-            &Instruction::SetStackVarDeref{ stack_offset, init, allow_void } => {
+            Instruction::SetStackVarDeref{ stack_offset, init, allow_void } => {
                 let stack_offset=stack_offset as usize;
-                let result_val=self.result_val();
+                // let result_val=self.result_val();
 
                 //
-                if !allow_void && result_val.is_void() {
+                if !allow_void && self.result_val_ref().is_void() {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
 
                 //
-                let to_val=self.copy_val(result_val.clone_leaf())?; //why copy ? because sets always copy?
+                let to_val=self.copy_val(self.result_val())?; //.clone_leaf() //why copy ? because sets always copy?
 
-                if to_val.is_void() && !result_val.is_void()  {
+                if to_val.is_void() && !self.result_val_ref().is_void()  {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
 
                 //
-                let custom=self.get_stack_offset_value(stack_offset)?.as_custom();
+                let custom=self.get_stack_offset_val(stack_offset)?.as_custom();
 
                 custom.with_data_mut_ext(|data:&mut Value|{
                     if !init && data.is_undefined() {
@@ -526,9 +529,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     }
                 })?;
             }
-            &Instruction::GetStackVarDeref{ stack_offset, allow_undefined } => {
+            Instruction::GetStackVarDeref{ stack_offset, allow_undefined } => {
                 let stack_offset=stack_offset as usize;
-                let custom=self.get_stack_offset_value(stack_offset)?.as_custom();
+                let custom=self.get_stack_offset_val(stack_offset)?.as_custom();
 
                 custom.with_data_ref_ext(|data:& Value|{
                     if !allow_undefined && data.is_undefined() {
@@ -543,8 +546,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
             }
 
             Instruction::GetConst{symbol_ind,} => {
+                let symbol_ind=symbol_ind as usize;
                 let cur_build = self.cur_build.as_ref().unwrap();
-                let symbol=&cur_build.symbols[*symbol_ind as usize];
+                let symbol=&cur_build.symbols[symbol_ind];
 
                 if let Some(v)=self.get_constant(symbol.as_str()) {
                     self.set_result_val(&v);
@@ -553,12 +557,15 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
             }
 
-            Instruction::Include(include_ind) => {
+            Instruction::Include{include_ind} => {
+                let include_ind=include_ind as usize;
                 //todo have limit option for updir eg ../../
                 //todo don't allow absolute paths? or limit it
 
                 // let include_path = self.cur_build.as_ref().unwrap().includes.get(*include_ind).unwrap();
-                let include_path=include_ind.clone();
+                // let include_path=include_ind.clone();
+                let include_path = self.cur_build.as_ref().unwrap().include_path(include_ind).unwrap();
+
 
                 let mut path=self.cur_build.as_ref().unwrap().path.clone().unwrap_or(PathBuf::new());
                 path.pop();
@@ -622,7 +629,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
             }
 
             //google says so
-            &Instruction::CallMethod {
+            Instruction::CallMethod {
                 // name: symbol,
                 // method_ind,
                 params_num,
@@ -637,7 +644,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 let params_num = params_num as usize;
 
                 // 1. Fast path: inline-cached method lookup
-                if let Some(entry) = self.get_cached_method_entry(self.instr_pos, symbol_ind, params_num)
+
+                if let Some(entry) = self.get_cached_method(symbol_ind, params_num)
                 {
                     // let symbol=self.cur_build.as_ref().unwrap().symbols[symbol_ind].clone();
 
@@ -674,7 +682,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
             }
 
-            &Instruction::CallResult{
+            Instruction::CallResult{
                 params_num,
                 // call_name,
                 is_tail,
@@ -711,8 +719,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
         //google says so
         let params_num = self.stack_push_params([v.clone_root()])?;
+        let params_start = self.stack.len() - params_num;
 
-        if let Some(entry) = self.get_method_entry_by_id(COPY_METHOD_ID, params_num) {
+        if let Some(entry) = self.lib_scope.get_method_entry_by_id(COPY_METHOD_ID, ParamSlice::Reversed(&self.stack[params_start..])) {
             self.inner_call_bound_func(params_num, &entry, true, false, true, false)?; //
             Ok(self.result_val())
         } else {
@@ -816,9 +825,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
         //
         let params_num=self.stack_push_params(params)?;
+        let params_start = self.stack.len() - params_num;
 
         //
-        if let Some(entry) = self.get_method_entry_by_name(name, params_num) {
+        if let Some(entry) = self.lib_scope.get_method_entry_by_name(name, ParamSlice::Reversed(&self.stack[params_start..])) {
             match self.inner_call_bound_func(params_num, &entry, true, false, allow_build_func, true) {
                 Ok(true) => {
                     debug_assert!(allow_build_func);
@@ -1017,96 +1027,6 @@ impl<'a,C:CoreType> Machine<'a,C> {
         Ok(())
     }
 
-    //google says so (all below)
-
-    #[inline]
-    fn inline_cache_slot_ind(build_ptr: usize, instr_pos: usize) -> usize {
-        ((build_ptr >> 4) ^ instr_pos) & INLINE_CACHE_MASK
-    }
-
-    fn resolve_build_method_id(&mut self, symbol_ind: usize) -> Option<usize> {
-        let build = self.cur_build.as_ref().unwrap();
-        let build_ptr = build.as_ptr_usize();
-        let lib_scope = self.lib_scope;
-        let ids = self.build_method_ids.entry(build_ptr).or_insert_with(|| {
-            build
-                .symbols
-                .iter()
-                .map(|sym| lib_scope.get_method_id(sym.as_str()))
-                .collect()
-        });
-        ids.get(symbol_ind).copied().flatten()
-    }
-
-    fn get_cached_method_entry(
-        &mut self,
-        instr_pos: usize,
-        symbol_ind: usize,
-        params_num: usize,
-    ) -> Option<Arc<MethodEntry<C>>> {
-        let params_start = self.stack.len() - params_num;
-        let build_ptr = self.cur_build.as_ref().unwrap().as_ptr_usize();
-
-        if params_num <= INLINE_CACHE_MAX_PARAMS {
-            let stamps = LibScope::<C>::stamp_params::<INLINE_CACHE_MAX_PARAMS>(
-                ParamSlice::Reversed(&self.stack[params_start..]),
-            )?;
-            let slot_ind = Self::inline_cache_slot_ind(build_ptr, instr_pos);
-            let slot = &self.inline_cache[slot_ind];
-
-            if slot.build_ptr == build_ptr
-                && slot.instr_pos == instr_pos
-                && slot.params_len == params_num as u8
-                && slot.stamps[..params_num] == stamps[..params_num]
-            {
-                if let Some(entry) = &slot.entry {
-                    return Some(Arc::clone(entry));
-                }
-            }
-
-            let method_id = self.resolve_build_method_id(symbol_ind)?;
-            let entry = self.lib_scope.get_method_entry_by_id(
-                method_id,
-                ParamSlice::Reversed(&self.stack[params_start..]),
-            )?;
-
-            self.inline_cache[slot_ind] = InlineCacheSlot {
-                build_ptr,
-                instr_pos,
-                params_len: params_num as u8,
-                stamps,
-                entry: Some(Arc::clone(&entry)),
-            };
-
-            Some(entry)
-        } else {
-            let method_id = self.resolve_build_method_id(symbol_ind)?;
-            self.lib_scope.get_method_entry_by_id(
-                method_id,
-                ParamSlice::Reversed(&self.stack[params_start..]),
-            )
-        }
-    }
-
-    fn get_method_entry_by_name(
-        &self,
-        method_name: &str,
-        params_num: usize,
-    ) -> Option<Arc<MethodEntry<C>>> {
-        let method_id = self.lib_scope.get_method_id(method_name)?;
-        self.get_method_entry_by_id(method_id, params_num)
-    }
-
-    fn get_method_entry_by_id(
-        &self,
-        method_id: usize,
-        params_num: usize,
-    ) -> Option<Arc<MethodEntry<C>>> {
-        let params_start = self.stack.len() - params_num;
-        self.lib_scope
-            .get_method_entry_by_id(method_id, ParamSlice::Reversed(&self.stack[params_start..]))
-    }
-
     //
 
 
@@ -1155,7 +1075,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     captures_num,
                 } => {
                     let def_name = build.functions.get(*func_ind)
-                        .and_then(|f| f.name_ind).and_then(|i| build.symbol(i));
+                        .and_then(|f| f.name_ind).and_then(|i| build.symbol(i as usize));
                     let func_display = Self::format_func_name(def_name, call_name.as_ref());
 
                     let end = frame.stack_params_start + frame.stack_params_num;
@@ -1257,7 +1177,21 @@ impl<'a,C:CoreType> Machine<'a,C> {
             }
         }
     }
-
+    #[inline]
+    fn get_cached_method(
+        &mut self,
+        symbol_ind: usize,
+        params_num: usize,
+    ) -> Option<&'a MethodEntry<C>> {
+        let params_start = self.stack.len() - params_num;
+        self.method_cache.get(
+            self.lib_scope,
+            self.cur_build.as_ref().unwrap(),
+            self.instr_pos,
+            symbol_ind,
+            &self.stack[params_start..],
+        )
+    }
 }
 
 

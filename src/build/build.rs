@@ -31,7 +31,7 @@ pub struct BuildFunc {
 
 #[derive(Default)]
 pub struct Build {
-    pub includes : HashMap<Arc<PathBuf>,Loc>,
+    pub includes: Vec<(Arc<PathBuf>, Loc)>,
     pub symbols : Vec<StringVal>, //rc?
     pub instructions : Vec<Instruction>,
     pub functions : Vec<BuildFunc>,
@@ -63,11 +63,12 @@ impl Build {
         self.path.as_ref().map(|p|p.as_path())
     }
 
-    //google says so
+    pub fn include_path(&self, ind: usize) -> Option<&Arc<PathBuf>> {
+        self.includes.get(ind).map(|(p, _)| p)
+    }
 
-
-    pub fn symbol(&self, ind: SymbolInd) -> Option<&StringVal> {
-        self.symbols.get(ind as usize)
+    pub fn symbol(&self, ind: usize) -> Option<&StringVal> {
+        self.symbols.get(ind)
     }
 
     fn format_instr(&self, instr: &Instruction) -> String {
@@ -79,6 +80,15 @@ impl Build {
         };
 
         match instr {
+            Instruction::Include{ include_ind: ind } => {
+                let p = self
+                    .includes
+                    .get(*ind as usize)
+                    .map(|(p, _)| format!("{p:?} (#{ind})"))
+                    .unwrap_or_else(|| format!("<missing_include #{ind}>"));
+                format!("Include({p})")
+            }
+
             Instruction::ResultSymbol(ind) => format!("ResultSymbol({})", sym(*ind)),
             Instruction::GetConst { symbol_ind } => {
                 format!("GetConst {{ symbol: {} }}", sym(*symbol_ind))
@@ -105,6 +115,7 @@ impl Build {
                     "CallResult {{ params_num: {params_num}, call_name: {name}, is_tail: {is_tail} }}"
                 )
             }
+
             other => format!("{other:?}"),
         }
     }
@@ -135,7 +146,7 @@ impl Build {
         for (i, func) in self.functions.iter().enumerate() {
             let name = func
                 .name_ind
-                .and_then(|ind| self.symbol(ind))
+                .and_then(|ind| self.symbol(ind as usize))
                 .map(|n| n.as_str())
                 .unwrap_or("<anonymous>");
             let start = func.instruct_start_pos as usize;

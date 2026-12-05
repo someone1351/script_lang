@@ -292,7 +292,7 @@ impl Compiler {
     }
 
 
-    pub fn compile(&self,src : &str, version:usize, path : Option<&Path>, keep_src : bool, print_ast:bool) -> Result<BuildT,CompileError> {
+    pub fn compile(&self,src : &str, version:usize, path : Option<&Path>, keep_src : bool, _print_ast:bool) -> Result<BuildT,CompileError> {
         let mut next_anon_id=1;
         let src= StringVal::new(src);
         let pathbuf=path.map(|x|x.to_path_buf());

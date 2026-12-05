@@ -1,7 +1,7 @@
 use core::panic;
-use std::{fmt::Debug, num::{IntErrorKind, ParseFloatError, ParseIntError}, ops::{Range, RangeInclusive}, path::Path, str::{CharIndices, Chars}};
+use std::{fmt::Debug, num::{ParseFloatError, ParseIntError}, path::Path};
 
-use crate::{clike::{char_input::Input2, compiler::{error::CompileError, CompileErrorType, TokeniserErrorType}, grammar::{node::GrammarNode, utils::groups_debug_print, walker::GrammarWalker, GrammarWalkError, PrimitiveTrait, TokensPrimitiveTrait, TokensTrait }}, Loc};
+use crate::{clike::{char_input::Input2, compiler::{error::CompileError, CompileErrorType}}, Loc};
 
 #[derive(Debug,Clone)]
 pub enum  TokenizerErrorType2 {
@@ -279,31 +279,31 @@ pub enum MyKeyword {
 }
 
 impl MyKeyword {
-    fn as_str(&self) -> &'static str {
-        match self {
-            Self::Break => "break",
-            Self::Continue => "continue",
-            Self::Elif => "elif",
-            Self::Else => "else",
-            Self::False => "false",
-            Self::Fn => "fn",
-            Self::For => "for",
-            Self::Format => "format",
-            Self::Goto => "goto",
-            Self::If => "if",
-            Self::In => "in",
-            Self::Include => "include",
-            Self::Label => "label",
-            Self::Nil => "nil",
-            Self::Print => "print",
-            Self::Println => "println",
-            Self::Return => "return",
-            Self::True => "true",
-            Self::Var => "var",
-            Self::Void => "void",
-            Self::While => "while",
-        }
-    }
+    // fn as_str(&self) -> &'static str {
+    //     match self {
+    //         Self::Break => "break",
+    //         Self::Continue => "continue",
+    //         Self::Elif => "elif",
+    //         Self::Else => "else",
+    //         Self::False => "false",
+    //         Self::Fn => "fn",
+    //         Self::For => "for",
+    //         Self::Format => "format",
+    //         Self::Goto => "goto",
+    //         Self::If => "if",
+    //         Self::In => "in",
+    //         Self::Include => "include",
+    //         Self::Label => "label",
+    //         Self::Nil => "nil",
+    //         Self::Print => "print",
+    //         Self::Println => "println",
+    //         Self::Return => "return",
+    //         Self::True => "true",
+    //         Self::Var => "var",
+    //         Self::Void => "void",
+    //         Self::While => "while",
+    //     }
+    // }
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
             "break" => Some(Self::Break),

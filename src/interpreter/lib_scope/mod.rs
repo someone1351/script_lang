@@ -307,6 +307,13 @@ impl<C: CoreType> LibScope<C> {
         id
     }
 
+    pub fn get_method_entry_by_name(&self,
+        method_name: &str,
+        params: ParamSlice<'_>,
+    ) -> Option<&MethodEntry<C>> {
+        let method_id = self.get_method_id(method_name)?;
+        self.get_method_entry_by_id(method_id, params)
+    }
     #[inline]
     pub fn get_method_id(&self, name: &str) -> Option<usize> {
         self.name_to_id.get(name).copied()
@@ -445,10 +452,9 @@ impl<C: CoreType> LibScope<C> {
     }
 
     // === Method lookup ===
-
     pub fn get_method_slice(&self, n: &str, params: ParamSlice<'_>) -> Option<Method<C>> {
         let method_id = self.get_method_id(n)?;
-        let entry = self.get_method_entry_by_id(method_id, params)?;
+        let entry = self.get_method_entry_ref_by_id(method_id, params)?;
         Some(Method {
             method_type: entry.method_type.clone(),
             args_path: entry.args_path.clone(),
@@ -459,7 +465,17 @@ impl<C: CoreType> LibScope<C> {
         &self,
         method_id: usize,
         params: ParamSlice<'_>,
-    ) -> Option<Arc<MethodEntry<C>>> {
+    ) -> Option<&MethodEntry<C>> {
+        let entry = self.get_method_entry_ref_by_id(method_id, params)?;
+        // SAFETY/NOTE: If you still want an Arc for external callers, keep `lookup_arc_*` or use `get_method_entry_ref_by_id` internally.
+        Some(entry)
+    }
+
+    pub fn get_method_entry_ref_by_id(
+        &self,
+        method_id: usize,
+        params: ParamSlice<'_>,
+    ) -> Option<&MethodEntry<C>> {
         if method_id >= self.method_meta.len() {
             return None;
         }
@@ -494,6 +510,7 @@ impl<C: CoreType> LibScope<C> {
             self.inner_get_method_with_bufs(method_id, params, &typed_vec, &mut probe_vec)
         }
     }
+
     #[inline]
     fn lookup_bucket(
         &self,
@@ -501,45 +518,45 @@ impl<C: CoreType> LibScope<C> {
         args: &[HashArg],
         variadic: bool,
         params: ParamSlice<'_>,
-    ) -> Option<Arc<MethodEntry<C>>> {
+    ) -> Option<&MethodEntry<C>> {
         let lookup = MethodKeyRef::new(method_id, args, variadic);
         let bucket = self.methods2.get(&lookup as &dyn MethodLookup)?;
         for entry in bucket {
             if entry.matches_mutability(params) {
-                return Some(Arc::clone(entry));
+                return Some(entry.as_ref());
             }
         }
         None
     }
+
     #[inline]
     fn lookup_fallback(
         &self,
         method_id: usize,
         params: ParamSlice<'_>,
-    ) -> Option<Arc<MethodEntry<C>>> {
+    ) -> Option<&MethodEntry<C>> {
         let bucket = self.fallback_methods.get(method_id)?;
         for entry in bucket {
             if entry.matches_fallback(params) {
-                return Some(Arc::clone(entry));
+                return Some(entry.as_ref());
             }
         }
         None
     }
+
     fn inner_get_method_with_bufs(
         &self,
         method_id: usize,
         params: ParamSlice<'_>,
         typed_args: &[HashArg],
         probe_buf: &mut [HashArg],
-    ) -> Option<Arc<MethodEntry<C>>> {
+    ) -> Option<&MethodEntry<C>> {
         let param_count = typed_args.len();
         let meta = self.method_meta[method_id];
         // 1. Non-variadic fast path
-        // 1a. Exact all-typed match (0 Anys)
         if let Some(m) = self.lookup_bucket(method_id, typed_args, false, params) {
             return Some(m);
         }
-        // 1b. Trailing Anys: [typed+, Any+]
         let max_post = meta.max_postfix_any.min(param_count.saturating_sub(1));
         if max_post > 0 {
             probe_buf.copy_from_slice(typed_args);
@@ -550,7 +567,6 @@ impl<C: CoreType> LibScope<C> {
                 }
             }
         }
-        // 1c. Single leading Any: [Any, typed+]
         if meta.max_prefix_any == 1 && param_count >= 2 {
             probe_buf.copy_from_slice(typed_args);
             probe_buf[0] = HashArg::Any;
@@ -558,16 +574,14 @@ impl<C: CoreType> LibScope<C> {
                 return Some(m);
             }
         }
-        // 1d. All Anys: [Any+]
         if meta.has_all_any {
             probe_buf.fill(HashArg::Any);
             if let Some(m) = self.lookup_bucket(method_id, probe_buf, false, params) {
                 return Some(m);
             }
         }
-        // 2. Variadic fast path (collapsing 2+ trailing args into ...)
+        // 2. Variadic fast path
         if param_count >= 2 {
-            // 2a. Typed variadic: trailing args must all share the last argument's HashArg
             if meta.has_typed_variadic {
                 let tail_type = typed_args[param_count - 1];
                 let mut split = param_count - 1;
@@ -589,7 +603,6 @@ impl<C: CoreType> LibScope<C> {
                     }
                 }
             }
-            // 2b. Any variadic: trailing args can have mixed types
             if meta.has_any_variadic {
                 for s in (0..=(param_count - 2)).rev() {
                     let sub = &mut probe_buf[..=s];
@@ -607,9 +620,10 @@ impl<C: CoreType> LibScope<C> {
                 }
             }
         }
-        // 3. Fallback Vec for non-edge any signatures (e.g. [any, typed, any])
+        // 3. Fallback Vec
         self.lookup_fallback(method_id, params)
     }
+
 }
 /*
 Method parameter hashing rules (fast path vs. fallback):

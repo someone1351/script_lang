@@ -1,6 +1,4 @@
 
-use std::{collections::{HashMap, HashSet}, fmt::Debug, ops::Range};
-use std::rc::Rc;
 
 // use crate::clike::tokenizer::ValueContainer;
 
@@ -55,13 +53,13 @@ where
     pub tokens_start:TS,
 }
 
-#[derive(Clone,  )]
-pub struct TempExpect1<'g, TS> {
-    pub expect_type:&'g str,
-    pub parent:Option<usize>,
-    pub tokens_start:TS,
-    // pub last:bool,
-}
+// #[derive(Clone,  )]
+// pub struct TempExpect1<'g, TS> {
+//     pub expect_type:&'g str,
+//     pub parent:Option<usize>,
+//     pub tokens_start:TS,
+//     // pub last:bool,
+// }
 
 #[derive(Clone, )]
 pub struct TempStowNew<NT,TS>

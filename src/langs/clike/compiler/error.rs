@@ -6,7 +6,6 @@ use crate::{ast, clike::compiler::tokeniser2::TokenizerErrorType2, error_msg, Lo
 // use super::super::tokenizer::TokenizerErrorType;
 
 
-use crate::{compiler::builder::BuilderError, };
 
 
 #[derive(Debug,Clone,)]
