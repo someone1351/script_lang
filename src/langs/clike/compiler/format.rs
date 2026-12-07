@@ -1,3 +1,5 @@
+//google says so (all)
+
 use std::num::ParseIntError;
 
 use crate::{builder::BuilderError, clike::{char_input::Input2, compiler::BuilderErrorType}, Loc};

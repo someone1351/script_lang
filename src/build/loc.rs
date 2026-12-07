@@ -5,9 +5,9 @@ pub struct Loc {
     pub pos : usize,
     pub row : usize,
     pub col : usize,
-    // pub line_pos : usize,
     pub byte_pos:usize,
 }
+    // pub line_pos : usize,
 
 impl Loc {
     pub fn one() -> Self {

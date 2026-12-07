@@ -1,0 +1,16 @@
+var helper_loaded = true;
+
+fn helper_add(a, b) {
+    return a + b;
+}
+
+fn helper_make_counter(start) {
+    var count = start;
+    return fn(step) {
+        if step == nil {
+            step = 1;
+        }
+        count += step;
+        return count;
+    };
+}

@@ -1,0 +1,61 @@
+// 1. Declarations & assignment (initialized, uninitialized, comma-separated, optional ';')
+var a = 10, b, c = 20;
+b = add(a, c)
+println(b)
+
+// 2. Functions & recursion
+fn fib(n) {
+    if le(n, 1) {
+        return n
+    }
+    return add(fib(sub(n, 1)), fib(sub(n, 2)))
+}
+println(fib(7))
+
+// 3. Variadic functions & indexing
+fn sum_all(first, rest...) {
+    var total = first, i = 0, len = len(rest)
+    while lt(i, len) {
+        total = add(total, _index(rest, i))
+        i = add(i, 1)
+    }
+    return total
+}
+
+println(add("sum is ", sum_all(1, 2, 3, 4)))
+println("sum is ", sum_all(1, 2, 3, 4))
+
+// 4. Lambdas & higher-order calls
+println(fn(x) { mul(x, 2) }(21))
+
+// 5. If / elif / else (with newline before '{') & short-circuit and / or
+var flag = false
+if and(flag, div(1, 0))
+{
+    println("unreachable")
+}
+elif or(flag, eq(b, 30)) {
+    println("elif matched")
+}
+else {
+    println("else matched")
+}
+
+// 6. While loop with continue & break
+var i = 0
+while lt(i, 10) {
+    i = add(i, 1)
+    if eq(mod(i, 2), 0) {
+        continue
+    }
+    if gt(i, 5) {
+        break
+    }
+    print(i)
+    print(" ")
+}
+println()
+
+// 7. Include (uncomment if you have an included file)
+// var inc_res = include("other.script")
+// println(inc_res)

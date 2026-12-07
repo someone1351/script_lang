@@ -29,7 +29,6 @@ pub mod format;
 // pub mod tokeniser;
 pub mod tokeniser2;
 
-
 use crate::builder::{Builder, BuilderError};
 // use crate::clike::compiler::builder_error::BuilderErrorType;
 use crate::clike::compiler::rules::MyGroup;
@@ -109,12 +108,12 @@ impl Compiler {
 
         // let tokens= tokenise(src,path)?;
 
-        let start_time = std::time::Instant::now();
+        // let start_time = std::time::Instant::now();
         let tokens= tokenise2(src,path)?;
         let tokens=Tokens::new(&tokens);
 
-        let time_elapsed=start_time.elapsed().as_secs_f64();
-        println!("tokeniser2 Time elapsed: {time_elapsed:?} " ,);
+        // let time_elapsed=start_time.elapsed().as_secs_f64();
+        // println!("tokeniser2 Time elapsed: {time_elapsed:?} " ,);
         // println!("tokens1={tokens:?}");
         //
 
@@ -147,15 +146,15 @@ impl Compiler {
         let mut walker=GrammarWalker::new(tokens, rules::get_non_term,);
         // // walker.set_debug(true);
 
-        let start_time = std::time::Instant::now();
+        // let start_time = std::time::Instant::now();
         let result=walker.run(rules::MyNonTerm::Start);
-        let time_elapsed=start_time.elapsed().as_secs_f64();
+        // let time_elapsed=start_time.elapsed().as_secs_f64();
 
         //
         if let Err(e)=result {
 
 
-            println!("Time elapsed: {time_elapsed:?} {}" ,walker.step_count());
+            // println!("Time elapsed: {time_elapsed:?} {}" ,walker.step_count());
 
             match e {
                 GrammarWalkError::FailedParse => {
@@ -223,14 +222,14 @@ impl Compiler {
 
         let walk=walker.get_walk2();
 
-        // //     println!("2_____");
-        // //     for (i,g) in walk.groups.iter().enumerate() {
-        // //         println!("{i}: {:?} : {:?} : {:?}",g.name,g.children,g.tokens);
-        // //     }
-        // // println!("===---===2a");
-        // // println!("{}",walk.root());
-        // println!("===---===2b");
-        groups_debug_print(walk.root(),true);
+        // // //     println!("2_____");
+        // // //     for (i,g) in walk.groups.iter().enumerate() {
+        // // //         println!("{i}: {:?} : {:?} : {:?}",g.name,g.children,g.tokens);
+        // // //     }
+        // // // println!("===---===2a");
+        // // // println!("{}",walk.root());
+        // // println!("===---===2b");
+        // groups_debug_print(walk.root(),true);
 
 
         // println!("===---===1");
@@ -277,7 +276,7 @@ impl Compiler {
 
         // return Ok(BuildT::new(Build::default()));
 
-        let start_time = std::time::Instant::now();
+        // let start_time = std::time::Instant::now();
         // //
         let mut builder = builder::Builder::new();
         // // // // // builder.eval(parsed.root_block_primitive().get_block().unwrap().primitives());
@@ -332,9 +331,9 @@ impl Compiler {
 
         // ast.mark_tail_calls();
 
-        // //
-        let time_elapsed=start_time.elapsed().as_secs_f64();
-        println!("Time elapsed2: {time_elapsed:?}" ,);
+        // // //
+        // let time_elapsed=start_time.elapsed().as_secs_f64();
+        // println!("Time elapsed2: {time_elapsed:?}" ,);
         // //
         // // if print_ast { ast.print(); }
         // // ast.print();

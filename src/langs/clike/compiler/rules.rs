@@ -188,8 +188,8 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         MyNonTerm::Stmt => &Or(&[
             &NonTerm(MyNonTerm::Var),
 
-            &NonTerm(MyNonTerm::For),
-            &NonTerm(MyNonTerm::While),
+            // &NonTerm(MyNonTerm::For),
+            // &NonTerm(MyNonTerm::While),
             &NonTerm(MyNonTerm::Func),
 
             &NonTerm(MyNonTerm::Break),
@@ -198,7 +198,6 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
 
             // &NonTerm(MyNonTerm::Include),
 
-            &NonTerm(MyNonTerm::Format),
             &NonTerm(MyNonTerm::Print),
             &NonTerm(MyNonTerm::Println),
 
@@ -434,7 +433,11 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
             &NonTerm(MyNonTerm::If),
             &NonTerm(MyNonTerm::Lambda),
             &NonTerm(MyNonTerm::Block),
+            &NonTerm(MyNonTerm::For),
+            &NonTerm(MyNonTerm::While),
             &NonTerm(MyNonTerm::Include),
+            &NonTerm(MyNonTerm::Format),
+
             &And(&[ &NonTerm(MyNonTerm::LParen), &NonTerm(MyNonTerm::Expr), &NonTerm(MyNonTerm::RParen), ]),
         ]),
 

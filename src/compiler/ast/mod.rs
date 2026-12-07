@@ -1480,7 +1480,7 @@ impl<'a> Ast<'a> {
         self.mark_tail_calls();
 
         //
-        let mut include_inds = IncludeManager::new();
+        let mut include_inds = IncludeManager::new(path);
         let mut symbol_inds = SymbolManager::new();
 
         let mut block_start_instr_inds = HashMap::<usize,usize>::new();
@@ -2288,6 +2288,9 @@ impl<'a> Ast<'a> {
             // }
         }
 
+        //google says so
+        let build_path = path.map(|p| normalize_rel_path(p).unwrap_or_else(|| p.to_path_buf()));
+
         //
         {
 
@@ -2299,7 +2302,8 @@ impl<'a> Ast<'a> {
                 instructions,
                 functions: build_funcs,
                 main_instruct_len,
-                path:path.and_then(|p|Some(p.to_path_buf())),
+                // path:path.and_then(|p|Some(p.to_path_buf())),
+                path:build_path,
                 src,
                 version,
                 instr_locs : instr_locs_map,

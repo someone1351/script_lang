@@ -1,0 +1,42 @@
+
+			{
+				"name": "texpr_test (Debug)",
+				"type": "lldb",
+				"request": "launch",
+				"program": "cargo",
+				"args": ["run", "--example", "texpr_test"],
+				"cwd": "${workspaceRoot}",
+				"env" : { "RUST_BACKTRACE" : "full",}
+			},
+
+			{
+				"name": "sexpr_test (Debug)",
+				"type": "lldb",
+				"request": "launch",
+				"program": "cargo",
+				"args": ["run", "--example", "sexpr_test"],
+				"cwd": "${workspaceRoot}",
+				"env" : { "RUST_BACKTRACE" : "full",}
+			},
+
+			{
+				"name": "mini_lang_test (Debug)",
+				"type": "lldb",
+				"request": "launch",
+				"program": "cargo",
+				"args": ["run", "--example", "mini_lang_test"],
+				"cwd": "${workspaceRoot}",
+				"env" : { "RUST_BACKTRACE" : "full",}
+			},
+
+[[example]]
+name = "sexpr_test"
+path = "examples/sexpr_test.rs"
+
+[[example]]
+name = "texpr_test"
+path = "examples/texpr_test.rs"
+
+[[example]]
+name = "mini_lang_test"
+path = "examples/mini_lang_test.rs"

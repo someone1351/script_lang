@@ -1,0 +1,13 @@
+/.cargo/
+/.vscode/
+#/.git*/
+/target/
+/src?*/
+#/del/
+#*.txt
+concat*.txt
+#.gitignore
+Cargo.lock
+git_run.bat
+git.sh
+rust-toolchain.toml

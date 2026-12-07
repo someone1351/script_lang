@@ -556,77 +556,62 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     return Err(MachineError::from_machine(self, MachineErrorType::GlobalOrConstNotFound(symbol.to_string()) ));
                 }
             }
-
-            Instruction::Include{include_ind} => {
-                let include_ind=include_ind as usize;
-                //todo have limit option for updir eg ../../
-                //todo don't allow absolute paths? or limit it
-
-                // let include_path = self.cur_build.as_ref().unwrap().includes.get(*include_ind).unwrap();
-                // let include_path=include_ind.clone();
+            Instruction::Include { include_ind } => { //google says so
+                let include_ind = include_ind as usize;
                 let include_path = self.cur_build.as_ref().unwrap().include_path(include_ind).unwrap();
 
+                let is_current = self
+                    .cur_build
+                    .as_ref()
+                    .and_then(|b| b.path.as_deref())
+                    .is_some_and(|p| p == include_path.as_path());
 
-                let mut path=self.cur_build.as_ref().unwrap().path.clone().unwrap_or(PathBuf::new());
-                path.pop();
-                path.push(include_path.as_path());
+                let is_in_frames = self.stack_frames.iter().any(|frame| {
+                    let frame_build = match &frame.info {
+                        FrameInfo::Include { build } | FrameInfo::Main { build } => Some(build),
+                        FrameInfo::BuildFunc { .. } => None,
+                    };
 
-                //google says so
-                {
-                    let norm_target = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-
-                    let is_current = self
-                        .cur_build
-                        .as_ref()
-                        .and_then(|b| b.path.as_ref())
-                        .is_some_and(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()) == norm_target);
-
-                    let is_in_frames = self.stack_frames.iter().any(|frame| {
-                        let frame_build = match &frame.info {
-                            FrameInfo::Include { build } | FrameInfo::Main { build } => Some(build),
-                            FrameInfo::BuildFunc { .. } => None,
-                        };
-
-                        frame_build
-                            .and_then(|b| b.path.as_ref())
-                            .is_some_and(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()) == norm_target)
-                    });
-
-                    if is_current || is_in_frames {
-                        return Err(MachineError::from_machine(
-                            self,
-                            MachineErrorType::CircularInclude(Arc::new(path)),
-                        ));
-                    }
-                }
-
-                //
-                let Some(include_build) = self.includer.as_mut().and_then(|x|x(path.as_path())) else {
-                    return Err(MachineError::from_machine(self, MachineErrorType::IncludeResolveError(include_path.clone()) ));
-                };
-
-                //
-                self.stack_frames.push(StackFrame {
-                    ret_build : self.cur_build.clone(),
-                    ret_instr_ind: self.instr_pos+1,
-                    ret_instr_end : self.instr_end_pos,
-                    stack_params_num : 0,
-                    finish : false,
-                    stack_params_start:self.stack.len(),
-                    func_params_num :0,
-                    info: FrameInfo::Include {build: include_build.clone(),},
-                    pop_params_num:0, //google says so
-
+                    frame_build
+                        .and_then(|b| b.path.as_deref())
+                        .is_some_and(|p| p == include_path.as_path())
                 });
 
-                self.cur_build=Some(include_build.clone());
-                self.instr_pos=0;
-                self.instr_end_pos=include_build.main_instruct_len as usize;//self.get_instr_end_ind();
+                if is_current || is_in_frames {
+                    return Err(MachineError::from_machine(
+                        self,
+                        MachineErrorType::CircularInclude(include_path.clone()),
+                    ));
+                }
+
+                let Some(include_build) = self.includer.as_mut().and_then(|x| x(include_path.as_path())) else {
+                    return Err(MachineError::from_machine(
+                        self,
+                        MachineErrorType::IncludeResolveError(include_path.clone()),
+                    ));
+                };
+
+                self.stack_frames.push(StackFrame {
+                    ret_build: self.cur_build.clone(),
+                    ret_instr_ind: self.instr_pos + 1,
+                    ret_instr_end: self.instr_end_pos,
+                    stack_params_num: 0,
+                    finish: false,
+                    stack_params_start: self.stack.len(),
+                    func_params_num: 0,
+                    info: FrameInfo::Include { build: include_build.clone() },
+                    pop_params_num: 0,
+                });
+
+                self.cur_build = Some(include_build);
+                self.instr_pos = 0;
+                self.instr_end_pos = self.cur_build.as_ref().unwrap().main_instruct_len as usize;
 
                 self.set_result_val(&Value::Void);
 
-                return Ok(());//continue;
+                return Ok(());
             }
+
 
             //google says so
             Instruction::CallMethod {

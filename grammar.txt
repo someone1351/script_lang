@@ -1,0 +1,248 @@
+clike grammar:
+
+(* ==================== Program & Statements ==================== *)
+
+Start       = Stmts ;
+
+Stmts       = ( End? Stmt ( End Stmt )* End? )? ;
+
+Stmt        = Var
+            | Func
+            | Break
+            | Continue
+            | Return
+            | Print
+            | Println
+            | Label
+            | Goto
+            | Set
+            | Expr
+            ;
+
+End         = ( ";" | Eol )+ !expect("semicolon") ;
+
+(* ==================== Declarations & Assignments ==================== *)
+
+Var         = "var" VarEntry ( "," VarEntry )* ;
+
+VarEntry    = ( Identifier @name ( "=" Expr )? ) @var ;
+
+Set         = SetVar
+            | SetField
+            | SetIndex
+            ;
+
+SetVar      = ( Identifier @name SetOp Expr ) @set_var ;
+
+SetField    = ( Val FieldIndexCall* @field_index_calls Field SetOp Expr ) @set_field ;
+
+SetIndex    = ( Val FieldIndexCall* @field_index_calls Index SetOp Expr ) @set_index ;
+
+SetOp       = "="   @eq
+            | "+="  @add
+            | "-="  @sub
+            | "*="  @mul
+            | "/="  @div
+            | "%="  @mod
+            | "&="  @bit_and
+
+            | "|="  @bit_or
+            | "^="  @bit_xor
+            | "&&=" @and
+
+            | "||=" @or
+            ;
+
+(* ==================== Functions & Lambdas ==================== *)
+
+Func        = ( "fn" Identifier @name FuncParams Block ) @func ;
+
+Lambda      = ( "fn" FuncParams Block ) @lambda ;
+
+FuncParams  = "(" (
+                  ( FuncParams2 "..." @variadic
+                  | FuncParams2 ( ","? ) @not_variadic
+                  | ε @params ε @not_variadic
+                  )
+                  ")"
+              ) !expect("closing bracket") ;
+
+FuncParams2     = ( Identifier @param !expect("param")
+                    ( "," Identifier @param !expect("param") )*
+                  ) @params ;
+
+(* ==================== Built-in IO / Formatting ==================== *)
+
+Format      = "format" FormatParams ;
+
+Print       = ( "print" FormatParams ) @print ;
+
+Println     = ( "println" FormatParams ) @println ;
+
+FormatParams = ( "(" (
+                     ( ( String @string | Expr )
+                       ( "," Expr )*
+                       ","?
+                     )?
+                     ")"
+                 ) !expect("closing bracket")
+               ) @format ;
+
+(* ==================== Control Flow & Jumps ==================== *)
+
+If          = ( ( "if" Expr Block ) @cond
+                ( ( "elif" Expr Block ) @cond )*
+                ( ( "else" Block ) @else )?
+              ) @if ;
+
+While       = ( "while" Expr Block ) @while ;
+
+For         = ( "for" Identifier @name "in" Expr ForOp Expr Block ) @for ;
+
+ForOp       = "..=" @to_eq
+            | ".."  @to
+            ;
+
+Continue    = "continue" @continue ;
+
+Break       = "break" @break ;
+
+Return      = ( "return" Expr? ) @return ;
+
+Label       = ( "label" Identifier @name !expect("label name") ":" !expect("colon") ) @label ;
+
+Goto        = ( "goto" Identifier @name !expect("label name") ) @goto ;
+
+Include     = "include" String @include ;
+
+Block       = ( "{" !expect("block")
+                ( Stmts "}" ) !expect("closing brace")
+              ) @block ;
+
+(* ==================== Expressions (Lowest -> Highest Precedence) ==================== *)
+
+Expr        = ( Or @expr ) !expect("expr") ;
+
+Or         = ( And ( "||" And )+ ) @or
+            | And
+            ;
+
+And        = ( Compare ( "&&" Compare )+ ) @and
+            | Compare
+            ;
+
+Compare     = ( BitOr "<"  BitOr ) @lt
+            | ( BitOr ">"  BitOr ) @gt
+            | ( BitOr "<=" BitOr ) @le
+            | ( BitOr ">=" BitOr ) @ge
+            | ( BitOr "==" BitOr ) @eq
+            | ( BitOr "!=" BitOr ) @ne
+            | BitOr
+            ;
+
+BitOr       = ( BitXor ( "|" BitXor )+ ) @bit_or
+            | BitXor
+            ;
+
+BitXor      = ( BitAnd ( "^" BitAnd )+ ) @bit_xor
+            | BitAnd
+            ;
+
+BitAnd      = ( Term ( "&" Term )+ ) @bit_and
+            | Term
+            ;
+
+Term        = ( Factor ( TermOp Factor )+ ) @term
+            | Factor
+            ;
+
+TermOp      = "+" @add
+            | "-" @sub
+            ;
+
+Factor      = ( Prefixes ( FactorOp Prefixes )+ ) @factor
+            | Prefixes
+            ;
+
+FactorOp    = "*" @mul
+            | "/" @div
+            | "%" @mod
+            ;
+
+Prefixes    = ( ( "+"
+                | "-" @neg
+                | "!" @not
+                | "~" @bit_not
+                )+ @prefixes
+                Postfixes
+              ) @prefixes
+            | Postfixes
+            ;
+
+Postfixes   = ( Val ( FieldIndexCall+ ) @field_index_calls ) @postfixes
+            | Val
+            ;
+
+FieldIndexCall = ( Field Call ) @call_field
+               | ( &has(Field) ) @field
+               | ( &has(Index) ) @index
+               | Call @call_val
+               ;
+
+Field       = "." ( Int @field_index | Identifier @field_name ) !expect("field") ;
+
+Index       = "[" Expr "]" !expect("closing square bracket") ;
+
+Call        = ( "(" (
+                    ( Expr ( "," Expr )* ","? )?
+                    ")"
+                ) !expect("closing bracket")
+              ) @params ;
+
+(* ==================== Atoms & Literals ==================== *)
+
+Val         = ( Identifier @idn Call ) @call_func
+            | Primitive
+            | Array
+            | Dict
+            | If
+            | Lambda
+            | Block
+            | For
+            | While
+            | Include
+            | Format
+            | "(" Expr ")"
+            ;
+
+Primitive  = ( Int | Float | String | Identifier | "nil" | "void" | "true" | "false" ) @primitive ;
+
+Array       = ( "[" (
+                    ( Expr ( "," Expr )* ","? )?
+                    "]"
+                ) !expect("closing square bracket")
+              ) @array ;
+
+Dict        = ( "{" (
+                    ( DictVal ( "," DictVal )* ","? )?
+                    "}"
+                ) !expect("closing brace")
+              ) @dict ;
+
+DictVal     = ( ( Identifier @name
+
+                | ( Int | String | "nil" | "true" | "false" ) @primitive
+                ) !expect("key")
+                ":" !expect("colon")
+                Expr
+              ) @dict_val ;
+
+
+
+Quick Notes for Future Parser Generation
+
+1. Compare is non-associative (BitOr op BitOr), whereas Or, And, BitOr, BitXor, BitAnd, Term, and Factor are left-associative chains.
+2. Statement vs. Expression disambiguation:
+	• Identifier at statement start can be SetVar (id = ...), SetField / SetIndex (id.x[0] = ...), call_func (id(...)), or a bare expression (id, id + 1, id.x()).
+	• { at statement start is always a Block (Stmt checks Expr, and inside Val, Dict comes before Block—Wait: in Val, Dict is tried before Block! So {} or { a: 1 } parses as Dict, while { stmt... } falls back to Block).
+3. Unary +: In Prefixes, + is matched without a group tag (a no-op), while - (@neg), ! (@not), and ~ (@bit_not) emit unary calls in right-to-left order.

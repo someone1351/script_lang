@@ -27,22 +27,13 @@
 				"env" : {"RUST_BACKTRACE" : "1",}
 			},
 
-			{
-				"name": "texpr_test (Debug)",
-				"type": "lldb",
-				"request": "launch",
-				"program": "cargo",
-				"args": ["run", "--example", "texpr_test"],
-				"cwd": "${workspaceRoot}",
-				"env" : { "RUST_BACKTRACE" : "full",}
-			},
 
 			{
-				"name": "sexpr_test (Debug)",
+				"name": "tiny_lang_test (Debug)",
 				"type": "lldb",
 				"request": "launch",
 				"program": "cargo",
-				"args": ["run", "--example", "sexpr_test"],
+				"args": ["run", "--example", "tiny_lang_test"],
 				"cwd": "${workspaceRoot}",
 				"env" : { "RUST_BACKTRACE" : "full",}
 			}

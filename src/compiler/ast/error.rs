@@ -40,6 +40,7 @@ pub enum AstCompileErrorType {
     LabelNotFound(String),
     SymbolLimitReached, //google says so
     LimitExceeded(&'static str), //google says so
+    InvalidIncludePath(String), //google says so
 }
 
 

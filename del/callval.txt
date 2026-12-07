@@ -1,0 +1,38 @@
+        else {
+            // self.stack_push_params([v.clone_root()])?;
+            self.push_stack_val(v.clone_root())?;
+
+            // println!("~=== {params_num} : {}",self.stack.len());
+            // if let Some(x)=self.get_method("call", params_num+1)
+            if let Some(entry) = self.get_method_entry_by_id(CALL_METHOD_ID, params_num + 1) //google says so
+            {
+                // let call_sym = call_name.unwrap_or_else(|| StringVal::new("call")); //google says so
+                // let call_sym = call_name.unwrap_or_else(|| { //google says so
+                //     self.lib_scope
+                //         .get_method_name(CALL_METHOD_ID)
+                //         .cloned()
+                //         .unwrap_or_else(|| StringVal::new("call"))
+                // });
+                // self.inner_call_vm_method(params_num+1, x,true,call_sym)
+                // let symbol_ind=999;
+                //call_sym used ref?
+                self.inner_call_vm_method_entry(params_num + 1, &entry, true, call_name_ind,is_tail) //google says so //call_sym.clone(),
+
+                //
+                // self.instr_pos+=1; //gooogle says so (commented)
+
+                // self.debugger.move_instr_pos(self.instr_pos);
+
+                //
+                // Ok(true)
+            } else {
+            // }
+
+            // if let Some(_)=self.inner_try_call_method("call",params_num+1)? {
+            //     Ok(true)
+            // } else {
+                self.stack_pop_amount(1)?;
+                // println!("noo {params_num}");
+                Err(MachineError::from_machine(self,  MachineErrorType::ValueNotAFunc(v.type_string()) ))
+            }
+        }
