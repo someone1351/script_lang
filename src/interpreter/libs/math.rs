@@ -300,6 +300,11 @@ pub fn register_int<C:CoreType>(lib_scope : &mut LibScope<C>) {
     }).int().end();
 
 
+    //bit_not(int)
+    lib_scope.method("bit_not", |context|{
+        Ok(context.param(0).as_int().bit_not().into())
+    }).int().end();
+
     //add(int,int)
     lib_scope.method("add",|context|{
         let a=context.param(0).as_int();

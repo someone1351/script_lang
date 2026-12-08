@@ -31,7 +31,7 @@ where
     let mut builder = Builder::new();
     builder.func_start(params, variadic, None);
     build_fn(&mut builder);
-    builder.func_end().end_stack_check();
+    builder.func_end(); //.end_stack_check();
 
     let mut ast = Ast::new(); //true
     builder

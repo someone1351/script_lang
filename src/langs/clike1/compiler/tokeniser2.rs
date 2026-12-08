@@ -1,84 +1,16 @@
 use core::panic;
 use std::{fmt::Debug, num::{ParseFloatError, ParseIntError}, path::Path};
 
-use crate::{clike::{char_input::Input2, compiler::{error::CompileError, CompileErrorType}}, Loc};
+use crate::{clike1::{char_input::Input2, compiler::{error::CompileError, CompileErrorType}}, Loc};
 
 #[derive(Debug,Clone)]
 pub enum  TokenizerErrorType2 {
     Unexpected,
     ClosingQuoteExpected,
-    // UnexpectedChar,
-    // ClosingBracketExpected(&'static str),
-    // NoMatchingOpeningBracket(&'static str),
     ClosingCommentExpected,
     Int(ParseIntError),
     Float(ParseFloatError),
-
-    // ExpectingClosingCurlyBracket,
-    // ExpectingClosingSquareBracket,
-    // ExpectingClosingParentheses,
 }
-
-    // pub fn take(&mut self, amount:usize) -> Option<Self> {
-    //     if amount > self.data.len() {return None;}
-    //     let t= Self {data:&self.data[..amount],pos:self.pos};
-    //     self.data=&self.data[amount ..];
-    //     self.pos+=amount;
-    //     Some(t)
-    // }
-    // pub fn eat(&mut self, amount:usize) -> bool {
-    //     let new_end = self.end_pos + amount;
-    //     if new_end > self.data.len() {return false;}
-    //     debug_assert!(self.data.is_char_boundary(new_end), "eat() landed inside a multi-byte UTF-8 character");
-    //     self.end_pos=new_end;
-    //     true
-    // }
-    // pub fn get_range(&self, r:RangeInclusive<char>) -> usize {
-    //     let Some(x) = self.remaining().chars().next() else {return 0;};
-
-    //     if r.contains(&x) {
-    //         x.len_utf8()
-    //     } else {
-    //         0
-    //     }
-    // }
-
-    // pub fn get_char(&self, cs:&str) -> usize {
-    //     let Some(x) = self.remaining().chars().next() else {return 0;};
-
-    //     if cs.contains(x) {
-    //         x.len_utf8()
-    //     } else {
-    //         0
-    //     }
-    // }
-
-    // pub fn get_str(&self, s:&str) -> usize {
-    //     if self.remaining().starts_with(s) {
-    //         s.len()
-    //     } else {
-    //         0
-    //     }
-    // }
-
-    // pub fn is_range(&self, r:RangeInclusive<char>) -> bool {
-    //     let x=self.get_range(r);
-    //     if x==0 {return false;}
-    //     true
-    // }
-
-    // pub fn is_char(&self, cs:&str) -> bool {
-    //     let x=self.get_char(cs);
-    //     if x==0 {return false;}
-    //     true
-    // }
-
-    // pub fn is_str(&self, s:&str) -> bool {
-    //     let x=self.get_str(s);
-    //     if x==0 {return false;}
-    //     true
-    // }
-
 
 #[derive(Copy,Clone,PartialEq,Eq,Debug)]
 pub enum MySymbol {
@@ -121,6 +53,7 @@ pub enum MySymbol {
 
     Dot, // .
     Colon, // :
+    PathSep, // ::
 
     GreaterThan, // >
     LessThan, // <
@@ -139,62 +72,6 @@ pub enum MySymbol {
 }
 
 impl MySymbol {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Variadic => "...",
-            Self::ForInclusiveRange => "..=",
-            Self::SetAnd => "&&=",
-            Self::SetOr => "||=",
-
-            Self::ForExclusiveRange => "..",
-            Self::EqualTo => "==",
-            Self::NotEqualTo => "!=",
-            Self::LessThanEqual => "<=",
-            Self::GreaterThanEqual => ">=",
-            Self::And => "&&",
-            Self::Or => "||",
-
-            Self::SetAdd => "+=",
-            Self::SetSub => "-=",
-            Self::SetMul => "*=",
-            Self::SetDiv => "/=",
-            Self::SetMod => "%=",
-
-            Self::SetBitXor => "^=",
-            Self::SetBitAnd => "&=",
-            Self::SetBitOr => "|=",
-
-            Self::BitAnd => "&",
-            Self::BitOr => "|",
-            Self::BitXor => "^",
-            Self::BitNot => "~",
-
-            Self::Not => "!",
-            Self::Set => "=",
-            Self::Comma => ",",
-            Self::Mod => "%",
-            Self::SemiColon => ";",
-
-            Self::Dot => ".",
-            Self::Colon => ":",
-
-            Self::GreaterThan => ">",
-            Self::LessThan => "<",
-
-            Self::Add => "+",
-            Self::Sub => "-",
-            Self::Mul => "*",
-            Self::Div => "/",
-
-            Self::LParen => "(",
-            Self::RParen => ")",
-            Self::LBracket => "[",
-            Self::RBracket => "]",
-            Self::LBrace => "{",
-            Self::RBrace => "}",
-        }
-    }
-
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
             // 3-character
@@ -219,6 +96,7 @@ impl MySymbol {
             "^=" => Some(Self::SetBitXor),
             "&=" => Some(Self::SetBitAnd),
             "|=" => Some(Self::SetBitOr),
+            "::" => Some(Self::PathSep),
 
             // 1-character
             "&" => Some(Self::BitAnd),
@@ -248,7 +126,6 @@ impl MySymbol {
             _ => None,
         }
     }
-
 }
 
 
@@ -275,35 +152,9 @@ pub enum MyKeyword {
     Var,
     Void,
     While,
-
 }
 
 impl MyKeyword {
-    // fn as_str(&self) -> &'static str {
-    //     match self {
-    //         Self::Break => "break",
-    //         Self::Continue => "continue",
-    //         Self::Elif => "elif",
-    //         Self::Else => "else",
-    //         Self::False => "false",
-    //         Self::Fn => "fn",
-    //         Self::For => "for",
-    //         Self::Format => "format",
-    //         Self::Goto => "goto",
-    //         Self::If => "if",
-    //         Self::In => "in",
-    //         Self::Include => "include",
-    //         Self::Label => "label",
-    //         Self::Nil => "nil",
-    //         Self::Print => "print",
-    //         Self::Println => "println",
-    //         Self::Return => "return",
-    //         Self::True => "true",
-    //         Self::Var => "var",
-    //         Self::Void => "void",
-    //         Self::While => "while",
-    //     }
-    // }
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
             "break" => Some(Self::Break),
@@ -332,18 +183,16 @@ impl MyKeyword {
     }
 }
 
-
 #[derive(Debug)]
 pub enum TokenType<'t> {
     Identifier(&'t str),
     Keyword(MyKeyword),
     Symbol(MySymbol),
-    String(String,&'t str), //
+    String(String,&'t str),
     Int(i64),
     Float(f64),
     Eol,
 }
-
 pub struct Token<'t> {
     pub start_loc:Loc,
     pub end_loc:Loc,
@@ -369,13 +218,11 @@ fn tokenise_num<'t>(input:&mut Input2<'t>) -> Result<Option<Token<'t>>,(CompileE
     }
 
     //
-    // input.mark(); //the int
     let int_input=input.clone();
 
     //
     if !input.eat_char('.') || !input.eat_range('0'..='9') {
         *input=int_input;
-        // input.rewind(); //back to the int
 
         //int
         let val = input.slice().parse::<i64>().map_err(|e|(
@@ -426,14 +273,12 @@ fn tokenise_symbol<'t>(input: &mut Input2<'t>) -> Option<Token<'t>> {
     None
 }
 
-
 fn tokenise_word<'t>(input: &mut Input2<'t>) -> Option<Token<'t>> {
     //[_]*[a-zA-Z][_a-zA-Z90-9]*
 
     while input.eat_char('_') {}
 
     if !input.eat_range('a'..='z') && !input.eat_range('A'..='Z') {
-        // input.rewind();
         input.undo();
         return None;
     }
@@ -455,9 +300,6 @@ fn tokenise_word<'t>(input: &mut Input2<'t>) -> Option<Token<'t>> {
 
     input.next();
     Some(Token { start_loc, end_loc, token_type, })
-
-
-
 }
 
 fn tokenise_string<'t>(input:&mut Input2<'t>) -> Result<Option<Token<'t>>,(CompileErrorType,Loc)> {
@@ -469,15 +311,11 @@ fn tokenise_string<'t>(input:&mut Input2<'t>) -> Result<Option<Token<'t>>,(Compi
     }
 
     //
-
     let mut s=String::new();
     let mut chunk_start = input.slice().len(); // starts at 1 (right after opening '"')
 
     //
     loop {
-        //
-        // let p=input.pos_range();
-
         //
         if let Some('"')=input.peek_char() {
             //flush non escaped
@@ -538,14 +376,10 @@ fn tokenise_string<'t>(input:&mut Input2<'t>) -> Result<Option<Token<'t>>,(Compi
         } else {
             break;
         }
-
-        // quote_end=input.pos_range().end;
     }
 
     Err((CompileErrorType::Tokeniser2(TokenizerErrorType2::ClosingQuoteExpected),input.start_loc()))
-
 }
-
 
 fn tokenise_ws<'t>(input:&mut Input2<'t>) -> Result<Option<Token<'t>>,(CompileErrorType,Loc)> {
     // smlcmnt => [/][/][^\r\n]*([\n]|[\r][\n]|eof)
@@ -625,17 +459,12 @@ fn tokenise_ws<'t>(input:&mut Input2<'t>) -> Result<Option<Token<'t>>,(CompileEr
 pub fn tokenise2<'p,'t,>(
     src:&'t str,
     path:Option<&'p Path>,
-
-) -> Result<Vec<Token<'t>>, CompileError<'p,'t>>
-{ //(Loc,&'g str)
+) -> Result<Vec<Token<'t>>, CompileError<'p,'t>> {
 
     let mut input=Input2::new(src,Loc::one());
-    // let mut tokens=Vec::new();
-
     let mut tokens = Vec::with_capacity(src.len() / 5);
 
     loop {
-
         if let Some(token)=tokenise_ws(&mut input)
             .map_err(|(error_type,loc)|{
                 CompileError{src:Some(src),path,error_type,loc,}
@@ -650,7 +479,6 @@ pub fn tokenise2<'p,'t,>(
         }
 
         //
-
         if let Some(token)=tokenise_num(&mut input)
             .map_err(|(error_type,loc)|{
                 CompileError{src:Some(src),path,error_type,loc,}
@@ -661,8 +489,6 @@ pub fn tokenise2<'p,'t,>(
         }
 
         //
-
-
         if let Some(token)=tokenise_string(&mut input)
             .map_err(|(error_type,loc)|{
                 CompileError{src:Some(src),path,error_type,loc,}
@@ -692,7 +518,6 @@ pub fn tokenise2<'p,'t,>(
             loc:input.start_loc(),
         });
     }
-
 
     Ok(tokens)
 }

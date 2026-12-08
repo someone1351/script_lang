@@ -31,14 +31,14 @@ pub mod tokeniser2;
 
 use crate::builder::{Builder, BuilderError};
 // use crate::clike::compiler::builder_error::BuilderErrorType;
-use crate::clike::compiler::rules::MyGroup;
+use crate::clike1::compiler::rules::MyGroup;
 // use crate::clike::compiler::tokeniser::tokenise;
-use crate::clike::compiler::tokeniser2::{tokenise2, MyKeyword, TokenType};
-use crate::clike::compiler::tokens::Tokens;
-use crate::clike::grammar::container::WalkGroupContainer;
-use crate::clike::grammar::utils::groups_debug_print;
-use crate::clike::grammar::walker::GrammarWalker;
-use crate::clike::grammar::GrammarWalkError;
+use crate::clike1::compiler::tokeniser2::{tokenise2, MyKeyword, TokenType};
+use crate::clike1::compiler::tokens::Tokens;
+use crate::clike1::grammar::container::WalkGroupContainer;
+// use crate::clike1::grammar::utils::groups_debug_print;
+use crate::clike1::grammar::walker::GrammarWalker;
+use crate::clike1::grammar::GrammarWalkError;
 // use crate::clike::tokenizer::input::Input;
 // use crate::ccexpr_compiler::grammar::grammar_run;
 // use std::path::PathBuf;
@@ -287,7 +287,7 @@ impl Compiler {
         }
 
         //
-        builder.end_stack_check();
+        // builder.end_stack_check();
 
         // // builder
         // //     .block_start(None)
@@ -401,6 +401,7 @@ impl Compiler {
 
                 for c in top_group.children() {
                     builder
+                        // .loc(c.tokens().start_loc()) //google
                         .eval(c)
                         .to_block_end(cond,0)
                         ;
@@ -414,19 +415,23 @@ impl Compiler {
 
                 builder.eval(cs.next().unwrap());
 
-                while let Some(c)=cs.next() {
+                while let Some((infix,c))=cs.next().map(|infix|(infix,cs.next().unwrap())) {
                     builder
                         .param_push()
                         .eval(c)
                         .param_push()
                         .swap()
+                        .loc(infix.tokens().start_loc()) //google
                         .call_method(func, 2)
                         ;
                 }
             }
 
-            "lt"|"le"|"gt"|"ge"|"eq"|"ne" => {
-                let func=match top_group_name.0 {
+            "compare" => { //"lt"|"le"|"gt"|"ge"|"eq"|"ne"
+                let lhs=top_group.child(0).unwrap();
+                let rhs=top_group.child(2).unwrap();
+                let op = top_group.child(1).unwrap();
+                let func=match op.name2().unwrap().0 {
                     "lt" => "lt",
                     "gt" => "gt",
                     "le" => "le",
@@ -436,10 +441,11 @@ impl Compiler {
                     _ => panic!(""),
                 };
                 builder
-                    .eval(top_group.child(1).unwrap())
+                    .eval(rhs)
                     .param_push()
-                    .eval(top_group.child(0).unwrap())
+                    .eval(lhs)
                     .param_push()
+                    .loc(op.tokens().start_loc()) //google
                     .call_method(func,2)
                     ;
             }
@@ -479,8 +485,10 @@ impl Compiler {
                     _ => panic!(""),
                 };
 
-                builder.param_push();
-                builder.call_method(func, 1);
+                builder
+                    .param_push()
+                    .loc(top_group.tokens().start_loc()) //google
+                    .call_method(func, 1);
             }
 
             "prefixes" => {
@@ -493,11 +501,13 @@ impl Compiler {
                     let func=match p.name2().unwrap().0 {
                         "not" => "not",
                         "neg" => "neg",
-                        _ => panic!(""),
+                        "bit_not" => "bit_not",
+                        x => panic!("{x}"),
                     };
 
                     builder
                         .param_push()
+                        .loc(p.tokens().start_loc())
                         .call_method(func, 1)
                         ;
                 }
@@ -533,10 +543,14 @@ impl Compiler {
                     ;
             }
             "field_name" => {
-                builder.result_string(top_group.tokens().identifier().unwrap());
+                builder
+                    .loc(top_group.tokens().start_loc()) //google
+                    .result_string(top_group.tokens().identifier().unwrap());
             }
             "field_index" => {
-                builder.result_int(top_group.tokens().int().unwrap());
+                builder
+                    .loc(top_group.tokens().start_loc()) //google
+                    .result_int(top_group.tokens().int().unwrap());
             }
 
             "set_var" => {
@@ -558,7 +572,7 @@ impl Compiler {
 
                 //
                 builder
-                    .loc(val.tokens().start_loc())
+                    // .loc(val.tokens().start_loc())
                     .eval(val);
 
                 //
@@ -571,11 +585,15 @@ impl Compiler {
                         .loc(op.tokens().start_loc())
                         .call_method(func, 2)
                         ;
+                    // op.tokens().start_loc()
                 }
+                // else {
+                //     val.tokens().start_loc()
+                // };
 
                 //
                 builder
-                    .loc(name.start_loc())
+                    // .loc(set_loc)
                     .set_var(name.identifier().unwrap())
                     ;
             }
@@ -636,6 +654,7 @@ impl Compiler {
                 if !func.is_empty() {
                     builder
                         .eval(fields.child(fields.child_num()-1).unwrap()) //evals field|index
+                        // .loc(expr.tokens().start_loc())
                         .param_push() //prev_val
                         ;
                 }
@@ -687,6 +706,12 @@ impl Compiler {
                     let field_inner=field.child(0).unwrap(); //field_name|field_index|expr
                     // let is_symbol=field_inner.name()=="field_name";
 
+                    let func=match field_inner.name2().unwrap().0{ //google says so
+                        "field_name"|"field_index"=>"_field",
+                        "expr"=>"_index",
+                        _=>panic!(""),
+                    };
+
                     if i!=0 {
                         builder
                             .swap()
@@ -701,7 +726,8 @@ impl Compiler {
 
                         .rot_left() //todo remove
 
-                        .loc(field_inner.tokens().start_loc())
+                        // .loc(field_inner.tokens().start_loc())
+                        .loc(field.tokens().start_loc()) //google
                         // .set_field(is_symbol, false)
                         .try_call_method(func, 3)
                         .pop_params(3)
@@ -778,7 +804,27 @@ impl Compiler {
                     .block_end() //todo remove
                     ;
             }
+            "call_path_field" => { //google says so
+                let field = top_group.child(0).unwrap();
+                let field_name = field.tokens().identifier().unwrap();
+                let params = top_group.child(1).unwrap();
 
+                builder
+                    .param_push() //self
+                    .eval(field)
+                    .param_push() //field
+                    .swap()
+                    .loc(top_group.tokens().start_loc())
+                    .call_method("_field", 2)
+
+                    .block_start(None)
+                        .decl_anon_var("callee") //field_val
+                        .eval(params) //call params
+                        .get_anon_var("callee")
+                        .loc(top_group.tokens().start_loc())
+                        .call_result(params.child_num(), Some(field_name))
+                    .block_end();
+            }
 
             "call_func" => {
                 let name= top_group.child(0).unwrap().tokens();
@@ -793,6 +839,7 @@ impl Compiler {
                 for p in top_group.children().rev() {
                     builder
                         .eval(p)
+                        // .loc(p.tokens().start_loc())
                         .param_push();
                 }
             }
@@ -815,6 +862,7 @@ impl Compiler {
                         builder
                             .block_start(None)
                                 .eval(c.child(0).unwrap())
+                                .loc(c.tokens().start_loc()) //google
                                 .to_block_end(JmpCond::False,0)
                                 .eval(c.child(1).unwrap())
                                 .to_block_end(JmpCond::None,1)
@@ -833,7 +881,9 @@ impl Compiler {
                 // let var= top_group.child(0).unwrap().name2().unwrap().0;
                 let var = top_group.child(0).unwrap().tokens().identifier().unwrap();
                 let from= top_group.child(1).unwrap();
-                let func=match top_group.child(2).unwrap().name2().unwrap().0 {
+                let for_op=top_group.child(2).unwrap();
+
+                let func=match for_op.name2().unwrap().0 {
                     "to" => "lt",
                     "to_eq" => "le",
                     _ => panic!(""),
@@ -842,25 +892,19 @@ impl Compiler {
                 let body= top_group.child(4).unwrap();
 
                 builder
-                    .loc(top_group.tokens().start_loc())
+                    // .loc(top_group.tokens().start_loc())
                     .block_start(None)
                         .decl_var_start(var, )
 
                             //why do these inside idn decl?
                             .eval(to)
                             .decl_anon_var("n", )
-                            // .set_anon_var("n")
 
                             .result_void() //why set to void?? oh "r" is the value of the body's return
                             .decl_anon_var("r", )
-                            // .result_void() //why set to void?? oh "r" is the value of the body's return
-                            // .set_anon_var("r")
 
                             .eval(from)
                         .decl_var_end()
-
-                        // .eval(from)
-                        // .set_var(var)
 
                         .block_start(Some("loop"))
                             .block_start(None)
@@ -868,8 +912,8 @@ impl Compiler {
                                 .param_push()
                                 .get_var(var) //shouldn't this be anon var i?
                                 .param_push()
+                                .loc(for_op.tokens().start_loc()) //google
                                 .call_method(func, 2)
-                                // .to_block_end_label(Some(false),"loop", None)
                                 .to_block_end(JmpCond::False, 1)
 
                                 .result_void()
@@ -882,6 +926,7 @@ impl Compiler {
                             .param_push()
                             .get_var(var)
                             .param_push()
+                            .loc(top_group.tokens().start_loc()) //google
                             .call_method("add", 2)
 
                             .set_var(var)
@@ -907,6 +952,7 @@ impl Compiler {
                         .block_start(Some("loop"))
                             .eval_with_flags(cond,[("in_loop_cond",1)]) //so breaks/continues in cond, don't break out of this loop, instead break out of an outer loop
                             .param_push()
+                            // .loc(cond.tokens().start_loc()) //google
                             .call_method("not", 1)
                             .to_block_end(JmpCond::True  ,0)
 
@@ -925,13 +971,18 @@ impl Compiler {
                 let e=BuilderError::new(top_group.tokens().start_loc(), BuilderErrorType::ContinueNotInLoop);
                 let skip=builder.get_flag("in_loop_cond").is_some();
                 let skip = if skip {1} else {0};
-                builder.to_block_start_label(JmpCond::None,"loop",skip,Some(e));
+                builder
+                    .loc(top_group.tokens().start_loc()) //google
+                    .to_block_start_label(JmpCond::None,"loop",skip,Some(e))
+                    ;
             }
             "break" => {
                 let e=BuilderError::new(top_group.tokens().start_loc(), BuilderErrorType::ContinueNotInLoop);
                 let skip=builder.get_flag("in_loop_cond").is_some();
                 let skip = if skip {1} else {0};
-                builder.to_block_end_label(JmpCond::None,"loop",skip,Some(e));
+                builder
+                    .loc(top_group.tokens().start_loc()) //google
+                    .to_block_end_label(JmpCond::None,"loop",skip,Some(e));
             }
             "return" => {
                 if top_group.child_num()==1 {
@@ -941,53 +992,46 @@ impl Compiler {
                 }
 
                 let e = BuilderError::new(top_group.tokens().start_loc(), BuilderErrorType::ReturnNotInFunc);
-                builder.to_block_end_label(JmpCond::None, "func",0,Some(e));
+                builder
+                    .loc(top_group.tokens().start_loc()) //google
+                    .to_block_end_label(JmpCond::None, "func",0,Some(e));
             }
             "include" => {
                 let v = top_group.tokens(); //.first().unwrap().get_string().unwrap();
                 builder
                     .loc(v.start_loc())
-                    .include(v.string().unwrap(), v.start_loc());
+                    .include(v.string().unwrap(), );
             }
             "var" => {
                 let name= top_group.child(0).unwrap().tokens();
                 let val= top_group.child(1);
 
+                // let assign_loc=
                 if let Some(val)=val {
                     builder.eval(val);
+                    // val.tokens().start_loc()
                 } else {
                     builder.result_nil();
-                }
+                    // name.start_loc()
+                } //;
 
-                builder.decl_var_start(name.identifier().unwrap(),); //val.is_none()
+                builder
+                    .loc(name.start_loc()) //google
+                    .decl_var_start(name.identifier().unwrap(),)
+                    // .loc(assign_loc)
+                    .decl_var_end()
+                    ;
 
-                // if let Some(val)=val {
-                //     builder.eval(val);
-                // }
-
-                builder.decl_var_end();
-
-                if val.is_some() {
-                    builder
-                        .loc(val.unwrap().tokens().start_loc())
-                        .set_var(name.identifier().unwrap());
-                }
+                    // if val.is_some() {
+                    //     builder
+                    //         .loc(val.unwrap().tokens().start_loc())
+                    //         .set_var(name.identifier().unwrap());
+                    // }
             }
 
             "func" => {
                 let name= top_group.child(0).unwrap().tokens();
                 let name=name.identifier().unwrap();
-
-                //
-                // let mut seen_params = HashSet::new();
-                // for g in top_group.child(1).unwrap().children() {
-                //     let param=g.tokens().identifier().unwrap();
-                //     let loc=g.tokens().start_loc();
-
-                //     if !seen_params.insert(param) {
-                //         return Err(BuilderError::new(loc, BuilderErrorType::DuplicateFuncParam(param.to_string())));
-                //     }
-                // }
 
                 //
                 let params= top_group.child(1).unwrap().children()
@@ -996,13 +1040,9 @@ impl Compiler {
                 let variadic = top_group.child(2).map(|x|x.name2().unwrap().0=="variadic").unwrap_or_default();
                 let body= top_group.child(3).unwrap();
 
-                // builder
-                //     .decl_var_start(name,)
-                //     .decl_var_end();
-
-
                 //
                 builder
+                    .loc(top_group.tokens().start_loc()) //google
                     .func_start(params,variadic,Some(name))
                         .block_start(Some("func"))
                             .eval(body)
@@ -1013,7 +1053,6 @@ impl Compiler {
                 .decl_var_end()
                 ;
 
-                // builder.set_var(name);
             }
             "lambda" => {
 
@@ -1024,10 +1063,10 @@ impl Compiler {
 
                 //
                 builder
+                    .loc(top_group.tokens().start_loc()) //google
                     .func_start(params,variadic, None)
                         .block_start(Some("func"))
                             .eval(body)
-                            // .result_void()
                         .block_end()
                     .func_end();
             }
@@ -1038,10 +1077,10 @@ impl Compiler {
                 let elements= top_group.children();
 
                 builder
+                    .loc(top_group.tokens().start_loc()) //google
                     .block_start(None)
                     .call_method("array", 0)
                     .decl_anon_var("d", )
-                    // .set_anon_var("d")
                     ;
 
                 for e in elements {
@@ -1050,6 +1089,7 @@ impl Compiler {
                         .param_push()
                         .get_anon_var("d")
                         .param_push()
+                        .loc(e.tokens().start_loc()) //google
                         .call_method("push", 2)
                         ;
                 }
@@ -1064,6 +1104,7 @@ impl Compiler {
                 let elements= top_group.children();
 
                 builder
+                    .loc(top_group.tokens().start_loc()) //google
                     .block_start(None)
                     .call_method("dict", 0)
                     .decl_anon_var("d", )
@@ -1080,7 +1121,9 @@ impl Compiler {
                         .param_push();
 
                     if k.name2().unwrap().0=="name" {
-                        builder.result_string(k.tokens().identifier().unwrap());
+                        builder
+                            .loc(k.tokens().start_loc()) //google
+                            .result_string(k.tokens().identifier().unwrap());
                     } else {
                         builder.eval(k);
                     }
@@ -1089,6 +1132,7 @@ impl Compiler {
                         .param_push()
                         .get_anon_var("d")
                         .param_push()
+                        .loc(e.tokens().start_loc()) //google
                         .call_method("insert", 3)
                         ;
                 }
@@ -1104,6 +1148,7 @@ impl Compiler {
                 builder
                     .eval(top_group.child(0).unwrap())
                     .param_push()
+                    .loc(top_group.tokens().start_loc()) //google
                     .call_method("stdout", 1)
 
                     .result_string("\n")
@@ -1117,6 +1162,7 @@ impl Compiler {
                 builder
                     .eval(top_group.child(0).unwrap())
                     .param_push()
+                    .loc(top_group.tokens().start_loc()) //google
                     .call_method("stdout", 1)
                     ;
             }
@@ -1126,16 +1172,9 @@ impl Compiler {
 
             }
 
-            // "format" if if top_group.child(0).unwrap().tokens().string().is_some()==0 => {
-
-            //     //
-            //     builder
-            //         .result_string("")
-            //         .param_push();
-            // }
 
             "format" => {
-                use crate::clike::compiler::format;
+                use crate::clike1::compiler::format;
 
                 // if top_group.child_num()==0 {
                 //     return Ok(());
@@ -1146,6 +1185,7 @@ impl Compiler {
 
                 //
                 builder
+                    .loc(top_group.tokens().start_loc()) //google
                     .result_string("")
                     // .param_push()
                     ;
@@ -1173,6 +1213,7 @@ impl Compiler {
                             format::FormatItem::Text(t) => {
                                 builder
                                     .param_push()
+                                    .loc(first_param.tokens().start_loc()) //google
                                     .result_string(t)
                                     .param_push()
                                     .swap()
@@ -1208,6 +1249,7 @@ impl Compiler {
                                                     .block_start(None)
                                                         .to_block_end(JmpCond::Undefined, 0)
                                                         .param_push()
+                                                        .loc(loc) //google
                                                         .call_method("string", 1)
                                                         .to_block_end(JmpCond::None, 1)
                                                     .block_end()
@@ -1219,6 +1261,8 @@ impl Compiler {
 
                                                 match a {
                                                     format::Access::Field(field_type, loc) => {
+                                                        builder.loc(loc);
+
                                                         match field_type {
                                                             format::FieldType::Index(x) => {
                                                                 builder.result_int(x);
@@ -1227,8 +1271,8 @@ impl Compiler {
                                                                 builder.result_string(x);
                                                             }
                                                         }
+
                                                         builder
-                                                            .loc(loc)
                                                             .param_push()
                                                             .swap()
                                                             .call_method("_field", 2);
@@ -1275,10 +1319,13 @@ impl Compiler {
 
                 //
                 for k in j .. top_group.child_num() {
+                    let arg=top_group.child(k).unwrap();
+
                     //separating spaces
                     if k>0 {
                         builder
                             .param_push()
+                            .loc(arg.tokens().start_loc()) //google
                             .result_string(" ")
                             .param_push()
                             .swap()
@@ -1291,7 +1338,9 @@ impl Compiler {
                     builder
                         .param_push()
 
-                        .eval(top_group.child(k).unwrap())
+                        // .eval(top_group.child(k).unwrap())
+                        .eval(arg)
+                        // .loc(arg.tokens().start_loc()) //google
 
                         .param_push()
                         .call_method("string", 1)

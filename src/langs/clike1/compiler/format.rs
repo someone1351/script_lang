@@ -2,7 +2,7 @@
 
 use std::num::ParseIntError;
 
-use crate::{builder::BuilderError, clike::{char_input::Input2, compiler::BuilderErrorType}, Loc};
+use crate::{builder::BuilderError, clike1::{char_input::Input2, compiler::BuilderErrorType}, Loc};
 
 
 #[derive(Debug,Clone)]

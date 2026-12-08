@@ -41,6 +41,7 @@ pub enum AstCompileErrorType {
     SymbolLimitReached, //google says so
     LimitExceeded(&'static str), //google says so
     InvalidIncludePath(String), //google says so
+    RootPushValuesNotZero(usize),
 }
 
 

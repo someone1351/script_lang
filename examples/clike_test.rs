@@ -36,7 +36,7 @@ pub fn compile_file1(
     };
 
     if !use_new_compiler {
-        let compiler = langs::clike::compiler::Compiler::new();
+        let compiler = langs::clike1::compiler::Compiler::new();
         match compiler.compile(src.as_str(), 0, Some(rel_path), true) {
             Ok(b) => {
                 if debug_compile {
@@ -229,12 +229,13 @@ fn main() {
     let path=PathBuf::from("scripts/clike/test_suite.script");
 
 
-    println!("\n======= old compiler ======= ");
-    test_script3(&path,false,false);
-    println!("\n======= new compiler ======= ");
-    test_script3(&path,false,true);
-    println!("");
+    // println!("\n======= old compiler ======= ");
+    // test_script3(&path,false,false);
+    // println!("\n======= new compiler ======= ");
+    // test_script3(&path,false,true);
+    // println!("");
 
+    test_script3("scripts/clike/test18.script",false,false);
     // // // test_script2();
     // // // test_script3("scripts/clike/test19.script",false,false);
 

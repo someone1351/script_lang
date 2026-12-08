@@ -38,8 +38,6 @@ pub use stack_frame::*;
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::path::PathBuf;
-use std::sync::Arc;
 
 use super::super::build::*;
 use super::value::*;
@@ -377,6 +375,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     return Err(MachineError::from_machine(self, MachineErrorType::JmpErr(instr_pos)));
                 }
 
+                if self.result_val_ref().is_void() {
+                    return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
+                }
+
                 let b= match cond {
                     JmpCond::None => true,
                     JmpCond::True => self.result_val_ref().as_bool(),
@@ -385,6 +387,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     JmpCond::NotUndefined => !self.result_val_ref().is_undefined(),
                     JmpCond::Nil => self.result_val_ref().is_nil(),
                     JmpCond::NotNil => !self.result_val_ref().is_nil(),
+                    // JmpCond::Void => self.result_val_ref().is_void(),
+                    // JmpCond::NotVoid => !self.result_val_ref().is_void(),
                 };
 
                 if b {

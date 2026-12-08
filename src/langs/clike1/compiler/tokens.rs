@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{clike::{compiler::{rules::MyPrimitive, tokeniser2::{MyKeyword, Token, TokenType}}, grammar::{TokensPrimitiveTrait, TokensTrait}}, Loc};
+use crate::{clike1::{compiler::{rules::MyPrimitive, tokeniser2::{MyKeyword, Token, TokenType}}, grammar::{TokensPrimitiveTrait, TokensTrait}}, Loc};
 
 #[derive(Copy,Clone)]
 pub struct Tokens<'t> {

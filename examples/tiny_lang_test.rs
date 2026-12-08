@@ -6,7 +6,7 @@
 // #![allow(unused_assignments)]
 // #[allow(unused_parens)]
 
-use langs::tiny_lang::*;
+use langs::tiny::*;
 
 use std::path::Path;
 

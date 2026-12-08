@@ -1,12 +1,13 @@
-//google says so (all)
-
 use crate::{
     build::Loc,
     clike2::{
-        error::CompileErrorType, format::format_parse, tokeniser2::{MyKeyword, MySymbol, Token, TokenType}, CompileError
+        error::CompileErrorType,
+        format::format_parse,
+        tokeniser2::{MyKeyword, MySymbol, Token, TokenType},
+        CompileError,
     },
-
 };
+
 use crate::compiler::hir::*;
 
 type PResult<'p, 't, T> = Result<T, CompileError<'p, 't>>;
@@ -20,7 +21,7 @@ pub struct Parser<'p, 't, 'a> {
     path: Option<&'p std::path::Path>,
 }
 
-impl<'p, 't,'a> Parser<'p, 't,'a> {
+impl<'p, 't, 'a> Parser<'p, 't, 'a> {
     pub fn new(
         tokens: &'a [Token<'t>],
         src: Option<&'t str>,
@@ -45,8 +46,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
         }
         Ok(stmts)
     }
-
-    // === Token Navigation ===
 
     #[inline]
     fn skip_eols(&mut self) {
@@ -177,8 +176,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
         ate
     }
 
-    // === Statements ===
-
     fn parse_stmts(&mut self) -> PResult<'p, 't, Vec<HirExpr<'a>>> {
         let mut out = Vec::new();
         self.eat_ends();
@@ -206,8 +203,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
             Some(TokenType::Keyword(MyKeyword::Var)) => {
                 self.parse_var_stmt(out)?;
             }
-            Some(TokenType::Keyword(MyKeyword::For)) => out.push(self.parse_for()?),
-            Some(TokenType::Keyword(MyKeyword::While)) => out.push(self.parse_while()?),
             Some(TokenType::Keyword(MyKeyword::Fn)) => out.push(self.parse_func_or_lambda(true)?),
             Some(TokenType::Keyword(MyKeyword::Break)) => {
                 let loc = self.advance().unwrap().start_loc;
@@ -218,7 +213,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
                 out.push(HirExpr::Continue(loc));
             }
             Some(TokenType::Keyword(MyKeyword::Return)) => out.push(self.parse_return()?),
-            Some(TokenType::Keyword(MyKeyword::Format)) => out.push(self.parse_format()?),
             Some(TokenType::Keyword(MyKeyword::Print)) => {
                 let loc = self.advance().unwrap().start_loc;
                 let expr = self.parse_format()?;
@@ -245,7 +239,7 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
     }
 
     fn parse_var_stmt(&mut self, out: &mut Vec<HirExpr<'a>>) -> PResult<'p, 't, ()> {
-        self.advance(); // `var`
+        self.advance();
         loop {
             let (name, loc) = self.expect_ident("identifier")?;
             let init = if self.eat_symbol(MySymbol::Set).is_some() {
@@ -254,7 +248,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
                 None
             };
             out.push(HirExpr::VarDecl { name, init, loc });
-
             if self.eat_symbol(MySymbol::Comma).is_none() {
                 break;
             }
@@ -282,18 +275,12 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
         Some((op, loc))
     }
 
-    /// Parses an expression first; if followed by `<set_op> <rhs>` and the LHS is a valid
-    /// `Var` or `GetChain` ending in `FieldName`/`FieldIndex`/`Index`, rewrites directly into
-    /// `SetVar` or `SetChain` with zero backtracking!
     fn parse_set_or_expr_stmt(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
         let lhs = self.parse_expr()?;
-
         let Some((compound_op, op_loc)) = self.parse_set_op() else {
             return Ok(lhs);
         };
-
         let rhs = Box::new(self.parse_expr()?);
-
         match lhs {
             HirExpr::Var(name, loc) => Ok(HirExpr::SetVar {
                 name,
@@ -322,8 +309,9 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
             _ => Err(self.err(op_loc, CompileErrorType::ParserUnexpected)),
         }
     }
+
     fn parse_for(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
-        let loc = self.advance().unwrap().start_loc; // for
+        let loc = self.advance().unwrap().start_loc;
         let (var, _) = self.expect_ident("identifier")?;
         self.eat_keyword(MyKeyword::In)
             .ok_or_else(|| self.expected("in"))?;
@@ -347,13 +335,13 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
         })
     }
     fn parse_while(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
-        let loc = self.advance().unwrap().start_loc; // while
+        let loc = self.advance().unwrap().start_loc;
         let cond = Box::new(self.parse_expr()?);
         let body = self.parse_block_stmts()?;
         Ok(HirExpr::While { cond, body, loc })
     }
     fn parse_return(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
-        let loc = self.advance().unwrap().start_loc; // return
+        let loc = self.advance().unwrap().start_loc;
         let val = if self.is_eof() || self.is_end_token() || self.check_symbol(MySymbol::RBrace) {
             None
         } else {
@@ -362,18 +350,18 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
         Ok(HirExpr::Return(val, loc))
     }
     fn parse_label(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
-        self.advance(); // label
+        self.advance();
         let (name, loc) = self.expect_ident("label name")?;
         self.expect_symbol(MySymbol::Colon, "colon")?;
         Ok(HirExpr::Label(name, loc))
     }
     fn parse_goto(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
-        self.advance(); // goto
+        self.advance();
         let (name, loc) = self.expect_ident("label name")?;
         Ok(HirExpr::Goto(name, loc))
     }
     fn parse_func_or_lambda(&mut self, allow_name: bool) -> PResult<'p, 't, HirExpr<'a>> {
-        let loc = self.advance().unwrap().start_loc; // fn
+        let loc = self.advance().unwrap().start_loc;
         let name = if allow_name
             && matches!(
                 self.peek().map(|t| &t.token_type),
@@ -418,7 +406,7 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
         Ok(stmts)
     }
     fn parse_if(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
-        let loc = self.advance().unwrap().start_loc; // if
+        let loc = self.advance().unwrap().start_loc;
         let mut branches = Vec::new();
         let first_cond = self.parse_expr()?;
         let first_body = self.parse_block_stmts()?;
@@ -458,13 +446,10 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
             args.push(self.parse_expr()?);
         }
         self.expect_symbol(MySymbol::RParen, "closing bracket")?;
-        // Check if the first argument is a bare string literal HirExpr::String
-        // (need raw token slice for format::parse, so inspect if args[0] was a single TokenType::String)
         let mut items_out = Vec::new();
         let mut arg_idx = 0usize;
         let has_prefix = matches!(args.first(), Some(HirExpr::String(_, _)));
         if let Some(HirExpr::String(decoded, str_loc)) = args.first() {
-            // Find matching TokenType::String at str_loc to retrieve its raw text for escape offsets
             let raw = self
                 .tokens
                 .iter()
@@ -480,8 +465,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
                 path: self.path,
                 src: self.src,
                 loc: e.loc,
-                // error_type: CompileErrorType::Format(e.error_type),
-                // error_type: CompileErrorType::Builder(e.error_type),
                 error_type: CompileErrorType::Format(e.error_type),
             })?;
             arg_idx = 1;
@@ -520,7 +503,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
             loc,
         })
     }
-    // === Expressions ===
     pub fn parse_expr(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
         self.parse_or()
     }
@@ -663,7 +645,7 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
             match self.peek().map(|t| &t.token_type) {
                 Some(TokenType::Symbol(MySymbol::Add)) => {
                     self.advance();
-                    ops.push(None); // unary + is a no-op in rules.rs
+                    ops.push(None);
                 }
                 Some(TokenType::Symbol(MySymbol::Sub)) => {
                     let loc = self.advance().unwrap().start_loc;
@@ -810,6 +792,9 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
                 }
             }
             TokenType::Keyword(MyKeyword::If) => self.parse_if(),
+            TokenType::Keyword(MyKeyword::For) => self.parse_for(),
+            TokenType::Keyword(MyKeyword::While) => self.parse_while(),
+            TokenType::Keyword(MyKeyword::Format) => self.parse_format(),
             TokenType::Keyword(MyKeyword::Fn) => self.parse_func_or_lambda(false),
             TokenType::Symbol(MySymbol::LBracket) => self.parse_array(),
             TokenType::Symbol(MySymbol::LBrace) => {
@@ -856,7 +841,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
         let Some(first) = self.tokens.get(idx) else {
             return false;
         };
-        // Empty `{}` -> Dict (matching clike grammar)
         if matches!(first.token_type, TokenType::Symbol(MySymbol::RBrace)) {
             return true;
         }
@@ -865,7 +849,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
             TokenType::Identifier(_)
                 | TokenType::Int(_)
                 | TokenType::String(_, _)
-
                 | TokenType::Keyword(MyKeyword::Nil | MyKeyword::True | MyKeyword::False)
         );
         if !valid_key {
@@ -884,7 +867,6 @@ impl<'p, 't,'a> Parser<'p, 't,'a> {
             Some(TokenType::Symbol(MySymbol::Colon))
         )
     }
-
     fn parse_dict(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
         let loc = self.expect_symbol(MySymbol::LBrace, "{")?;
         let mut entries = Vec::new();

@@ -1,4 +1,3 @@
-use crate::clike::{compiler::{tokeniser2::{MyKeyword, MySymbol}, tokens::Tokens}, grammar::{container::WalkGroupContainer, PrimitiveTrait} };
 
 /*
 TODO
@@ -6,11 +5,11 @@ TODO
 * don't allow spaces between the decimal point and numbers in a float?
 ** allow floats like .5 ?
 */
+
+use crate::clike1::{compiler::{tokeniser2::{MyKeyword, MySymbol}, tokens::Tokens}, grammar::{container::WalkGroupContainer, PrimitiveTrait} };
 use super::super::grammar::node::*;
 
-
 #[derive(Copy,Clone,Hash,PartialEq,Eq,Debug)]
-// pub enum MyGroup {}
 pub struct MyGroup<'g>(pub &'g str);
 
 #[derive(Clone,PartialEq,Eq,Debug)]
@@ -24,13 +23,6 @@ pub enum MyPrimitive {
     Eol,
 }
 
-
-// impl<'g> GrammarPrimitive<'g> {
-//     fn to<NT>(self) -> GrammarNode<'g,NT,GrammarPrimitive<'g>> {
-//         GrammarNode::Primitive(self)
-//     }
-// }
-
 impl PrimitiveTrait for MyPrimitive {
     fn is_trimmable(&self) -> bool {
         match self {
@@ -39,14 +31,6 @@ impl PrimitiveTrait for MyPrimitive {
         }
     }
 }
-
-
-// impl<'g> Into<GrammarNode<'g,GrammarPrimitive<'g>>> for GrammarPrimitive<'g> {
-//     fn into(self) -> GrammarNode<'g,GrammarPrimitive<'g>> {
-//         GrammarNode::Primitive(self)
-//     }
-// }
-
 
 #[derive(Debug,Clone,Copy,Hash,PartialEq, Eq)]
 pub enum MyNonTerm {
@@ -95,6 +79,8 @@ pub enum MyNonTerm {
     FieldIndexCall,
     Call,
     Field,
+    PathField,
+
     Index,
     Primitive1,
     End,
@@ -104,6 +90,7 @@ pub enum MyNonTerm {
     // SetSubOp,
     TermOp,
     FactorOp,
+    CompareOp,
     LBrace,
     RBrace,
     LBracket,
@@ -113,26 +100,6 @@ pub enum MyNonTerm {
     Goto,
     Label,
 }
-
-// impl AsRef<GrammarNode<'static,MyNonTerm,GrammarPrimitive<'static>>> for MyNonTerm {
-//     fn as_ref(&self) -> &'static GrammarNode<'static,MyNonTerm,GrammarPrimitive<'static>> {
-//         GrammarNode::NonTerm(self)
-//     }
-// }
-
-// impl Into<GrammarNode<'static,MyNonTerm,GrammarPrimitive<'static>>> for MyNonTerm {
-//     fn into(self) -> GrammarNode<'static,MyNonTerm,GrammarPrimitive<'static>> {
-//         GrammarNode::NonTerm(self)
-//     }
-// }
-
-// impl Deref for MyNonTerm {
-//     type Target = GrammarNode<'static,MyNonTerm,GrammarPrimitive<'static>>;
-
-//     fn deref(&self) -> &'static Self::Target {
-//         GrammarNode::NonTerm(*self)
-//     }
-// }
 
 pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPrimitive,MyGroup<'g>>> {
     /*
@@ -153,26 +120,8 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
     */
     use MyPrimitive::*;
     use GrammarNode::*;
-    // use MyNonTerm::*;
-
 
     Some(match n {
-        // "start" => [
-        //     NonTerm(MyNonTerm::Val).many0(),
-        //     NonTerm("end"),
-        // ].and(),
-
-        // "mynum" => Primitive(Int).group("n"),
-        // "start2" => [
-        //     [NonTerm("mynum"),NonTerm("mynum")].and().group("a"),
-        //     NonTerm("mynum").group("b").group("b"),
-        // ].or(),
-        //
-        // MyNonTerm::Start =>
-        //     // &Expect(
-        //     &Many(&Expect(&Primitive(Int),"y"),3,3)
-        //     // ,"x")
-        //     ,
         MyNonTerm::Start => &NonTerm(MyNonTerm::Stmts),
 
         MyNonTerm::Stmts => &Or(&[&And(&[
@@ -206,14 +155,12 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
 
             &NonTerm(MyNonTerm::Set),
             &NonTerm(MyNonTerm::Expr),
-
         ]),
 
         MyNonTerm::Var => &And(&[
             &Primitive(Keyword(MyKeyword::Var)),
             &NonTerm(MyNonTerm::VarEntry),
             &Many(&And(&[ &Primitive(Symbol(MySymbol::Comma)), &NonTerm(MyNonTerm::VarEntry), ]),0,0),
-            // Symbol(MySymbol::Comma).opt(),
         ]),
 
         MyNonTerm::VarEntry => &Group(&And(&[
@@ -280,7 +227,6 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         MyNonTerm::FuncVariadic => &Group(&Primitive(Symbol(MySymbol::Variadic)),MyGroup("variadic")),
         MyNonTerm::FuncNotVariadic => &Group(&Or(&[&Primitive(Symbol(MySymbol::Comma)),&Always]), MyGroup("not_variadic")),
 
-
         MyNonTerm::Format => &And(&[&Primitive(Keyword(MyKeyword::Format)),&NonTerm(MyNonTerm::FormatParams),]),
         MyNonTerm::Print => &Group(&And(&[&Primitive(Keyword(MyKeyword::Print)),&NonTerm(MyNonTerm::FormatParams),]), MyGroup("print")),
         MyNonTerm::Println => &Group(&And(&[&Primitive(Keyword(MyKeyword::Println)),&NonTerm(MyNonTerm::FormatParams),]), MyGroup("println")),
@@ -332,8 +278,6 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         ]),
 
         MyNonTerm::Expr => &Expect(&Group(&NonTerm(MyNonTerm::Or1),MyGroup("expr")),"expr"),
-        // MyNonTerm::Expr => &Expect(&Group(&NonTerm(MyNonTerm::Factor),MyGroup("expr")),"expr"),
-        // // MyNonTerm::Expr => &Expect(&Group(&NonTerm(MyNonTerm::Term),MyGroup("expr")),"expr"),
 
         MyNonTerm::Or1 => &Or(&[
             &Group(&And(&[
@@ -346,25 +290,43 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         MyNonTerm::And1 => &Or(&[
             &Group(&And(&[
                 &NonTerm(MyNonTerm::Compare),
-                &Many(&And(&[ &Primitive(Symbol(MySymbol::And)), &NonTerm(MyNonTerm::Compare), ]),1,0),
+                &Many(&And(&[
+                    &Primitive(Symbol(MySymbol::And)),
+                    &NonTerm(MyNonTerm::Compare),
+                ]),1,0),
             ]),MyGroup("and")),
             &NonTerm(MyNonTerm::Compare),
         ]),
 
         MyNonTerm::Compare => &Or(&[
-            &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::LessThan)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("lt")),
-            &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::GreaterThan)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("gt")),
-            &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::LessThanEqual)),&NonTerm(MyNonTerm::BitOr),]),MyGroup("le")),
-            &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::GreaterThanEqual)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("ge")),
-            &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::EqualTo)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("eq")),
-            &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::NotEqualTo)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("ne")),
+            // &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::LessThan)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("lt")),
+            // &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::GreaterThan)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("gt")),
+            // &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::LessThanEqual)),&NonTerm(MyNonTerm::BitOr),]),MyGroup("le")),
+            // &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::GreaterThanEqual)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("ge")),
+            // &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::EqualTo)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("eq")),
+            // &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &Primitive(Symbol(MySymbol::NotEqualTo)), &NonTerm(MyNonTerm::BitOr),]),MyGroup("ne")),
+
+
+            &Group(&And(&[&NonTerm(MyNonTerm::BitOr), &NonTerm(MyNonTerm::CompareOp), &NonTerm(MyNonTerm::BitOr),]),MyGroup("compare")),
             &NonTerm(MyNonTerm::BitOr),
+        ]),
+
+        MyNonTerm::CompareOp => &Or(&[
+            &Group(&Primitive(Symbol(MySymbol::LessThan)),MyGroup("lt")),
+            &Group(&Primitive(Symbol(MySymbol::GreaterThan)),MyGroup("gt")),
+            &Group(&Primitive(Symbol(MySymbol::LessThanEqual)),MyGroup("le")),
+            &Group(&Primitive(Symbol(MySymbol::GreaterThanEqual)),MyGroup("ge")),
+            &Group(&Primitive(Symbol(MySymbol::EqualTo)),MyGroup("eq")),
+            &Group(&Primitive(Symbol(MySymbol::NotEqualTo)),MyGroup("ne")),
         ]),
 
         MyNonTerm::BitOr => &Or(&[
             &Group(&And(&[
                 &NonTerm(MyNonTerm::BitXor),
-                &Many(&And(&[ &Primitive(Symbol(MySymbol::BitOr)), &NonTerm(MyNonTerm::BitXor), ]),1,0),
+                &Many(&And(&[
+                    &Group(&Primitive(Symbol(MySymbol::BitOr)),MyGroup("infix")),
+                    &NonTerm(MyNonTerm::BitXor),
+                ]),1,0),
             ]),MyGroup("bit_or")),
             &NonTerm(MyNonTerm::BitXor),
         ]),
@@ -372,7 +334,10 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         MyNonTerm::BitXor => &Or(&[
             &Group(&And(&[
                 &NonTerm(MyNonTerm::BitAnd),
-                &Many(&And(&[ &Primitive(Symbol(MySymbol::BitXor)), &NonTerm(MyNonTerm::BitAnd), ]),1,0),
+                &Many(&And(&[
+                    &Group(&Primitive(Symbol(MySymbol::BitXor)),MyGroup("infix")),
+                    &NonTerm(MyNonTerm::BitAnd),
+                ]),1,0),
             ]),MyGroup("bit_xor")),
             &NonTerm(MyNonTerm::BitAnd),
         ]),
@@ -380,7 +345,10 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         MyNonTerm::BitAnd => &Or(&[
             &Group(&And(&[
                 &NonTerm(MyNonTerm::Term),
-                &Many(&And(&[ &Primitive(Symbol(MySymbol::BitAnd)), &NonTerm(MyNonTerm::Term), ]),1,0),
+                &Many(&And(&[
+                    &Group(&Primitive(Symbol(MySymbol::BitAnd)),MyGroup("infix")),
+                    &NonTerm(MyNonTerm::Term),
+                ]),1,0),
             ]),MyGroup("bit_and")),
             &NonTerm(MyNonTerm::Term),
         ]),
@@ -388,7 +356,10 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         MyNonTerm::Term => &Or(&[
             &Group(&And(&[
                 &NonTerm(MyNonTerm::Factor),
-                &Many(&And(&[ &NonTerm(MyNonTerm::TermOp), &NonTerm(MyNonTerm::Factor), ]),1,0),
+                &Many(&And(&[
+                    &NonTerm(MyNonTerm::TermOp),
+                    &NonTerm(MyNonTerm::Factor),
+                ]),1,0),
             ]),MyGroup("term")),
             &NonTerm(MyNonTerm::Factor),
         ]),
@@ -396,11 +367,13 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
         MyNonTerm::Factor => &Or(&[
             &Group(&And(&[
                 &NonTerm(MyNonTerm::Prefixes),
-                &Many(&And(&[&NonTerm(MyNonTerm::FactorOp),&NonTerm(MyNonTerm::Prefixes),]),1,0),
+                &Many(&And(&[
+                    &NonTerm(MyNonTerm::FactorOp),
+                    &NonTerm(MyNonTerm::Prefixes),
+                ]),1,0),
             ]),MyGroup("factor")),
             &NonTerm(MyNonTerm::Prefixes),
         ]),
-
 
         MyNonTerm::Prefixes => &Or(&[
             &Group(&And(&[
@@ -489,6 +462,7 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
 
         MyNonTerm::FieldIndexCall => &Or(&[
             &Group(&And(&[&NonTerm(MyNonTerm::Field),&NonTerm(MyNonTerm::Call),]),MyGroup("call_field")),
+            &Group(&And(&[&NonTerm(MyNonTerm::PathField), &NonTerm(MyNonTerm::Call)]), MyGroup("call_path_field")),
             &Group(&Has(&NonTerm(MyNonTerm::Field)),MyGroup("field")),
             &Group(&Has(&NonTerm(MyNonTerm::Index)),MyGroup("index")),
             &Group(&NonTerm(MyNonTerm::Call),MyGroup("call_val")),
@@ -521,6 +495,11 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
             &Expect(&NonTerm(MyNonTerm::RBracket),"closing square bracket"),
         ]),
 
+        MyNonTerm::PathField => &And(&[
+            &Primitive(Symbol(MySymbol::PathSep)),
+            &Expect(&Group(&Primitive(Identifier), MyGroup("field_name")), "field"),
+        ]),
+
         MyNonTerm::Primitive1 => &Group(&Or(&[
             &Primitive(Int),
             &Primitive(Float),
@@ -538,8 +517,6 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
             &Group(&Primitive(Symbol(MySymbol::ForInclusiveRange)),MyGroup("to_eq")),
             &Group(&Primitive(Symbol(MySymbol::ForExclusiveRange)),MyGroup("to")),
         ]),
-
-        // MyNonTerm::ForToOp => &And(&[&Primitive(Symbol(MySymbol::Dot)),&Primitive(Symbol(MySymbol::Dot)),]),
 
         MyNonTerm::SetOp => &Or(&[
             &Group(&Primitive(Symbol(MySymbol::Set)),MyGroup("eq")),
@@ -561,8 +538,6 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
             ]),
 
         ]),
-
-
 
         MyNonTerm::TermOp => &Or(&[
             &Group(&Primitive(Symbol(MySymbol::Add)),MyGroup("add")),
@@ -592,67 +567,11 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
             &Primitive(Keyword(MyKeyword::Goto)),
             &Expect(&Group(&Primitive(Identifier), MyGroup("name")), "label name"),
         ]), MyGroup("goto")),
-        // _ => {return None;}
     })
 }
-
-
-
 
 impl<'t,'g> std::fmt::Debug for WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_fmt(format_args!("{}::{:?}", &self.group_ind,&self.name2().map(|x|x.0).unwrap_or("")))
-
-        // match self {
-        //     WalkGroupContainer::Group { walk, group_ind } => {
-        //         f.write_fmt(format_args!("g{}::{:?}", &group_ind,&self.name2().map(|x|x.0).unwrap_or("")))
-        //     }
-        //     WalkGroupContainer::Between { walk, parent_ind, between_ind } => {
-        //         f.write_fmt(format_args!("b{between_ind}::p{parent_ind}", ))
-
-        //     }
-        // }
     }
 }
-
-// impl<'t,'g,> Display for WalkGroupContainer<'g,MyGroup<'g>,TokenIterContainer<'t>>
-
-// {
-//     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-//         enum Thing<'t,'g,> {
-//             Token(TokenContainer<'t>),
-//             Group(WalkGroupContainer<'g,MyGroup<'g>,TokenIterContainer<'t>>),
-//         }
-
-//         let mut stk = vec![(Thing::Group(self.clone()),0)];
-
-//         while let Some((cur,depth))=stk.pop() {
-//             let indent="    ".repeat(depth);
-
-//             match cur {
-//                 Thing::Group(cur) => {
-//                     writeln!(f,"{indent}group: {:?}",cur.name2().map(|x|x.0).unwrap_or(""),)?;
-//                     let mut cur_tokens = cur.tokens();
-
-//                     for child_group in cur.children().rev() {
-//                         let child_tokens=child_group.tokens();
-//                         let ps_len=cur_tokens.end-child_tokens.end;
-//                         let ps=cur_tokens.pop_back_amount(ps_len).unwrap();
-
-//                         stk.extend(ps.map(|t|(Thing::Token(t),depth+1)).rev());
-//                         stk.push((Thing::Group(child_group),depth+1));
-//                         cur_tokens.pop_back_amount(child_tokens.len()).unwrap();
-//                     }
-
-//                     //
-//                     stk.extend(cur_tokens.map(|t|(Thing::Token(t),depth+1)).rev());
-//                 }
-//                 Thing::Token(cur) => {
-//                     writeln!(f,"{indent}{cur:?}")?;
-//                 }
-//             }
-//         }
-
-//         Ok(())
-//     }
-// }

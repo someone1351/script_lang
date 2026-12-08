@@ -3,24 +3,49 @@ from pathlib import Path
 
 CONFIG_FILE = "concat.conf"
 
+# Comment tokens (configured for Rust / C-like syntax)
+SINGLE_COMMENT = "//"
+MULTI_COMMENT_START = "/*"
+MULTI_COMMENT_END = "*/"
+
 SKIP_EXT = {
     ".exe", ".dll", ".png", ".jpg", ".jpeg", ".gif", ".ico",
     ".zip", ".pdf", ".bin", ".woff", ".woff2", ".ttf", ".eot",
     ".mp3", ".mp4", ".webm"
 }
 
-# Matches valid single-quoted char literals (e.g., 'a', '\n', '\x7f', '\u{1F600}')
-# so Rust lifetimes like 'a or 'static are NOT treated as unclosed strings.
+# Matches valid single-quoted char literals ('a', '\n', '\x7f', '\u{1F600}')
 CHAR_LITERAL_RE = re.compile(
     r"^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^'\\\r\n])'"
 )
 
+# Matches Rust raw string openings: r", r#", r##", br", br#", cr#", etc.
+RAW_STRING_START_RE = re.compile(r"^(?:b|c)?r(#*)\"")
+
+# Punctuation/delimiters safe to strip surrounding horizontal spaces around
+COMPACT_SYMBOLS_RE = re.compile(r"[ \t]*(=>|->|::|\.\.|[{}\(\)\[\],;:=])[ \t]*")
+
+# Collapses 2 or more consecutive horizontal spaces/tabs into a single space
+MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
+
+
+def process_code_segment(segment: str, compact_symbols: bool, collapse_spaces: bool) -> str:
+    """Applies symbol compaction and multi-space collapsing to non-string, non-comment code."""
+    if compact_symbols:
+        segment = COMPACT_SYMBOLS_RE.sub(r"\1", segment)
+    if collapse_spaces:
+        segment = MULTI_SPACE_RE.sub(" ", segment)
+    return segment
+
+
 def parse_config(config_path: Path):
     options = {
-        "single_comment": "",
-        "multi_start": "",
-        "multi_end": "",
+        "strip_comments": False,
         "strip_blank_lines": False,
+        "strip_leading_ws": False,
+        "strip_trailing_ws": False,
+        "compact_symbols": False,
+        "collapse_spaces": False,
     }
     jobs = []
 
@@ -29,151 +54,220 @@ def parse_config(config_path: Path):
         if not line or line.startswith("#"):
             continue
 
-        # Parse @settings
         if line.startswith("@"):
             if "=" not in line:
                 print(f"[Warning] Skipping malformed setting on line {line_num}: {line}")
                 continue
             key, val = [part.strip() for part in line[1:].split("=", 1)]
-            # Strip optional inline '# ...' comment from setting value
             if " #" in val:
                 val = val.split(" #", 1)[0].strip()
 
-            if key == "single_comment":
-                options["single_comment"] = val
-            elif key == "multi_comment":
-                parts = val.split()
-                if len(parts) == 2:
-                    options["multi_start"], options["multi_end"] = parts
-                elif val:
-                    print(f"[Warning] '@multi_comment' needs start and end separated by space (line {line_num})")
-            elif key == "strip_blank_lines":
-                options["strip_blank_lines"] = val.lower() in {"true", "1", "yes", "on"}
+            bool_val = val.lower() in {"true", "1", "yes", "on"}
+            if key in options:
+                options[key] = bool_val
             else:
                 print(f"[Warning] Unknown setting '@{key}' on line {line_num}")
             continue
 
-        # Parse folder => output rules
         if "=>" not in line:
             print(f"[Warning] Skipping line {line_num} (missing '=>'): {line}")
             continue
 
         left, right = line.split("=>", 1)
         out_name = right.strip()
-        folders = list(dict.fromkeys(left.split()))
-        if folders and out_name:
-            jobs.append((folders, out_name))
+        # Normalize '\' to '/' so Windows & Unix paths deduplicate cleanly
+        targets = list(dict.fromkeys(p.replace("\\", "/") for p in left.split()))
+        if targets and out_name:
+            jobs.append((targets, out_name))
 
     return options, jobs
 
-def clean_code(text: str, options: dict) -> str:
-    single = options["single_comment"]
-    m_start = options["multi_start"]
-    m_end = options["multi_end"]
 
-    if single or (m_start and m_end):
+def clean_code(text: str, options: dict) -> str:
+    # Normalize Windows CRLF / lone CR to LF
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+
+    strip_comments = options["strip_comments"]
+    strip_leading = options["strip_leading_ws"]
+    compact_symbols = options["compact_symbols"]
+    collapse_spaces = options["collapse_spaces"]
+
+    if strip_comments or strip_leading or compact_symbols or collapse_spaces:
         out = []
+        code_buf = []
         i = 0
         n = len(text)
-        in_string = None  # Tracks '"' or '`'
+        in_string = None
+        at_line_start = True
+
+        def flush_code_buf():
+            if code_buf:
+                chunk = "".join(code_buf)
+                if compact_symbols or collapse_spaces:
+                    chunk = process_code_segment(chunk, compact_symbols, collapse_spaces)
+                out.append(chunk)
+                code_buf.clear()
 
         while i < n:
             ch = text[i]
 
-            # Inside a double-quoted or backtick string
+            # 1. Inside a standard double-quoted or backtick string
             if in_string:
                 out.append(ch)
                 if ch == "\\" and i + 1 < n:
                     out.append(text[i + 1])
                     i += 2
+                    at_line_start = False
                     continue
                 if ch == in_string:
                     in_string = None
+                at_line_start = (ch == "\n")
                 i += 1
                 continue
 
-            # Enter double-quoted or backtick string
+            # 2. Skip leading indentation whitespace at start of code lines
+            if strip_leading and at_line_start and ch in (" ", "\t"):
+                i += 1
+                continue
+
+            # 3. Rust raw string literal (r"...", r#"..."#, br#"..."#)
+            if ch in ("r", "b", "c") and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+                raw_m = RAW_STRING_START_RE.match(text[i:])
+                if raw_m:
+                    flush_code_buf()
+                    hashes = raw_m.group(1)
+                    open_len = len(raw_m.group(0))
+                    close_seq = '"' + hashes
+                    end_idx = text.find(close_seq, i + open_len)
+                    if end_idx == -1:
+                        out.append(text[i:])
+                        break
+                    end_pos = end_idx + len(close_seq)
+                    snippet = text[i:end_pos]
+                    out.append(snippet)
+                    at_line_start = snippet.endswith("\n")
+                    i = end_pos
+                    continue
+
+            # 4. Enter standard double-quoted or backtick string
             if ch in ('"', "`"):
+                flush_code_buf()
                 in_string = ch
                 out.append(ch)
+                at_line_start = False
                 i += 1
                 continue
 
-            # Single quote: only treat as char literal if it closes properly
-            # (prevents Rust lifetimes like 'a or 'static from breaking comment parsing)
+            # 5. Single quote: valid char literal only (ignores Rust lifetimes like 'a)
             if ch == "'":
                 m = CHAR_LITERAL_RE.match(text[i:])
                 if m:
+                    flush_code_buf()
                     lit = m.group(0)
                     out.append(lit)
+                    at_line_start = False
                     i += len(lit)
                     continue
-                out.append(ch)
+                code_buf.append(ch)
+                at_line_start = False
                 i += 1
                 continue
 
-            # Multi-line comment start
-            if m_start and m_end and text.startswith(m_start, i):
-                end_idx = text.find(m_end, i + len(m_start))
-                if end_idx == -1:
-                    break
-                i = end_idx + len(m_end)
+            # 6. Nested multi-line comment
+            if strip_comments and MULTI_COMMENT_START and MULTI_COMMENT_END and text.startswith(MULTI_COMMENT_START, i):
+                depth = 1
+                i += len(MULTI_COMMENT_START)
+                while i < n and depth > 0:
+                    if text.startswith(MULTI_COMMENT_START, i):
+                        depth += 1
+                        i += len(MULTI_COMMENT_START)
+                    elif text.startswith(MULTI_COMMENT_END, i):
+                        depth -= 1
+                        i += len(MULTI_COMMENT_END)
+                    else:
+                        i += 1
                 continue
 
-            # Single-line comment start
-            if single and text.startswith(single, i):
-                newline_idx = text.find("\n", i + len(single))
+            # 7. Single-line comment
+            if strip_comments and SINGLE_COMMENT and text.startswith(SINGLE_COMMENT, i):
+                newline_idx = text.find("\n", i + len(SINGLE_COMMENT))
                 if newline_idx == -1:
                     break
-                i = newline_idx  # Preserve '\n'
+                i = newline_idx
                 continue
 
-            out.append(ch)
+            code_buf.append(ch)
+            at_line_start = (ch == "\n")
             i += 1
 
+        flush_code_buf()
         text = "".join(out)
 
-    # Remove lines that are empty or contain only whitespace
-    if options["strip_blank_lines"]:
-        lines = [line for line in text.splitlines() if line.strip()]
+    # Line-level cleanup: trailing whitespace & blank lines
+    if options["strip_trailing_ws"] or options["strip_blank_lines"]:
+        lines = text.splitlines()
+        if options["strip_trailing_ws"]:
+            lines = [line.rstrip(" \t") for line in lines]
+        if options["strip_blank_lines"]:
+            lines = [line for line in lines if line.strip()]
         text = "\n".join(lines)
 
     return text
 
-def build_bundle(root: Path, folders: list[str], out_name: str, options: dict):
+
+def build_bundle(root: Path, targets: list[str], out_name: str, options: dict):
     out_path = root / out_name
-    file_count = 0
+    entries = []
+    seen_files = set()
+
+    def add_file(file_path: Path):
+        resolved = file_path.resolve()
+        if resolved in seen_files:
+            return
+        if file_path.suffix.lower() in SKIP_EXT:
+            return
+
+        try:
+            content = file_path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            return
+
+        seen_files.add(resolved)
+        content = clean_code(content, options)
+        try:
+            rel_path = file_path.relative_to(root).as_posix()
+        except ValueError:
+            rel_path = file_path.as_posix()
+        line_count = len(content.splitlines())
+        entries.append((rel_path, content, line_count))
+
+    for target in targets:
+        target_path = root / target
+        if target_path.is_file():
+            add_file(target_path)
+        elif target_path.is_dir():
+            for file_path in sorted(target_path.rglob("*")):
+                if file_path.is_file():
+                    add_file(file_path)
+        else:
+            print(f"  [Warning] Path not found: {target}")
 
     with out_path.open("w", encoding="utf-8", newline="\n") as writer:
-        for folder in folders:
-            target_dir = root / folder
-            if not target_dir.is_dir():
-                print(f"  [Warning] Folder not found: {folder}")
-                continue
+        toc_title = f"===== FILE INDEX: {out_name} ({len(entries)} files) ====="
+        toc_bar = "=" * len(toc_title)
+        writer.write(f"{toc_bar}\n{toc_title}\n{toc_bar}\n")
+        for idx, (rel_path, _, line_count) in enumerate(entries, start=1):
+            writer.write(f"{idx:>3}. {rel_path} ({line_count} lines)\n")
+        writer.write(f"{toc_bar}\n")
 
-            for file_path in sorted(target_dir.rglob("*")):
-                if not file_path.is_file():
-                    continue
-                if file_path.suffix.lower() in SKIP_EXT:
-                    continue
-
-                try:
-                    content = file_path.read_text(encoding="utf-8")
-                except (UnicodeDecodeError, OSError):
-                    continue
-
-                content = clean_code(content, options)
-
-                rel_path = file_path.relative_to(root).as_posix()
-                mid = f"===== {rel_path} ======="
-                bar = "=" * len(mid)
-                header = f"\n{bar}\n{mid}\n{bar}\n"
-
-                writer.write(header + content + "\n")
-                file_count += 1
+        for rel_path, content, _ in entries:
+            mid = f"===== {rel_path} ======="
+            bar = "=" * len(mid)
+            header = f"\n{bar}\n{mid}\n{bar}\n"
+            writer.write(header + content + "\n")
 
     size_kb = out_path.stat().st_size / 1024
-    print(f"Created {out_name} ({file_count} files, {size_kb:.1f} KB)")
+    print(f"Created {out_name} ({len(entries)} files, {size_kb:.1f} KB)")
 
 def main():
     root = Path(__file__).resolve().parent
@@ -188,9 +282,9 @@ def main():
         print(f"No valid rules found in '{CONFIG_FILE}'.")
         return
 
-    for folders, out_name in jobs:
-        build_bundle(root, folders, out_name, options)
+    for targets, out_name in jobs:
+        build_bundle(root, targets, out_name, options)
+
 
 if __name__ == "__main__":
     main()
-

@@ -37,7 +37,7 @@ impl Compiler {
                 error_type: CompileErrorType::Builder(e),
             })?;
         }
-        builder.end_stack_check();
+        // builder.end_stack_check();
 
         let mut ast = Ast::new();
         builder

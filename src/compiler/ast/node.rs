@@ -30,11 +30,11 @@ pub struct AstNode<'a> {
 
 
     pub depth : usize,
-    pub loc : Option<Loc>,
+    pub loc : Loc,
 }
 
 impl<'a> AstNode<'a> {
-    pub fn new(node_type:AstNodeType<'a>, parent:Option<usize>, child_ind:usize, loc : Option<Loc>, depth:usize) -> Self {
+    pub fn new(node_type:AstNodeType<'a>, parent:Option<usize>, child_ind:usize, loc : Loc, depth:usize) -> Self {
         Self {
             node_type,
             parent,

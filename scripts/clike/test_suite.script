@@ -5,11 +5,13 @@ fn assert(cond, msg) {
 }
 
 // 1. Include & included globals / functions / closures
-include "helper_suite.script";
-assert(helper_loaded == true, "include executed top-level code");
-assert(helper_add(10, 25) == 35, "included function call");
+//var helper = include("helper_suite.script");
+var helper = include "helper_suite.script";
 
-var counter = helper_make_counter(100);
+//assert(helper_loaded == true, "include executed top-level code");
+assert(helper::helper_add(10, 25) == 35, "included function call");
+
+var counter = helper::helper_make_counter(100);
 assert(counter(5) == 105, "included closure with arg");
 assert(counter() == 106, "included closure with omitted arg -> nil");
 
@@ -102,7 +104,7 @@ fn make_adder(x) {
 var add7 = make_adder(7);
 assert(add7(8) == 15, "closure capture");
 
-fn sum_all(first, ...rest) {
+fn sum_all(first, rest...) {
     var total = first;
     for i in 0 .. len(rest) {
         total += rest[i];

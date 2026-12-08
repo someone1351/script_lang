@@ -44,6 +44,7 @@ pub enum JmpCond {
     True,False,
     Undefined,NotUndefined,
     Nil, NotNil,
+    // Void,NotVoid,
 }
 
 impl JmpCond {
@@ -56,6 +57,8 @@ impl JmpCond {
             Self::NotUndefined => Self::Undefined,
             Self::Nil => Self::NotNil,
             Self::NotNil => Self::Nil,
+            // Self::Void => Self::NotVoid,
+            // Self::NotVoid => Self::Void,
         }
     }
 }

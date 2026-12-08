@@ -110,7 +110,7 @@ pub(super) fn compile_expr<'a>(b: &mut MiniBuilder<'a>, expr: &'a Expr<'a>) -> B
                 let [Expr::Str(p, ploc)] = args.as_slice() else {
                     return Err(b_err(*loc, "usage: include(\"path\")"));
                 };
-                b.loc(*ploc).include(p.as_str(), *ploc);
+                b.loc(*ploc).include(p.as_str(), );
             }
             "and" | "or" => {
                 if args.len() < 2 { return Err(b_err(*loc, "and/or requires at least 2 arguments")); }

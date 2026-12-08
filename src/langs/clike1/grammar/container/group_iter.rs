@@ -1,6 +1,6 @@
 
 
-use crate::clike::grammar::TokensTrait;
+use crate::clike1::grammar::TokensTrait;
 
 use super::super::super::grammar::{container::WalkGroupContainer, data::Walk};
 

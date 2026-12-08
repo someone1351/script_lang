@@ -76,10 +76,10 @@ use super::temp_data::*;
 use core::panic;
 
 
-use crate::clike::grammar::PrimitiveTrait;
-use crate::clike::grammar::TokensPrimitiveTrait;
+use crate::clike1::grammar::PrimitiveTrait;
+use crate::clike1::grammar::TokensPrimitiveTrait;
 // use crate::clike::grammar::TokensGetTrait;
-use crate::clike::grammar::TokensTrait;
+use crate::clike1::grammar::TokensTrait;
 // use crate::clike::tokenizer::TokenContainer;
 use super::super::grammar::data::{Walk,WalkGroup};
 // use super::super::tokenizer::{TokenIterContainer, ValueContainer};

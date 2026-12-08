@@ -1,6 +1,8 @@
+//3&&void
 println(
     "val = {}",
     123
 )
 var x = 456
 println("x = {x}")
+

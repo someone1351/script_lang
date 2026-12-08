@@ -1,5 +1,9 @@
 var helper_loaded = true;
 
+fn is_helper_loaded() {
+    helper_loaded
+}
+
 fn helper_add(a, b) {
     return a + b;
 }
@@ -14,3 +18,5 @@ fn helper_make_counter(start) {
         return count;
     };
 }
+
+{helper_add:helper_add, helper_make_counter:helper_make_counter, is_helper_loaded:is_helper_loaded,}

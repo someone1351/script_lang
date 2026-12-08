@@ -85,9 +85,6 @@ where
 }
 
 
-
-// use super::super::parser::*;
-
 // #[derive(Debug,Clone)]
 pub enum BuilderNodeType<'a,T,E>
 where
@@ -96,8 +93,9 @@ where
 
 
 {
+    SetLoc(Loc),
     EvalPrimitive{
-        primitive:T, // PrimitiveContainer<'a>
+        primitive:T,
         data:HashMap<&'a str,usize>,
     },
     EvalFunc{
@@ -110,15 +108,15 @@ where
 }
 
 
-// #[derive(Debug)]
-pub struct BuilderNode<'a,T,E>
-where
-    T:Clone+'a,
-    E:Clone+Debug,
-{
-    pub node_type:BuilderNodeType<'a,T,E>,
-    pub loc : Option<Loc>,
-}
+// // #[derive(Debug)]
+// pub struct BuilderNode<'a,T,E>
+// where
+//     T:Clone+'a,
+//     E:Clone+Debug,
+// {
+//     pub node_type:BuilderNodeType<'a,T,E>,
+//     pub loc : Option<Loc>,
+// }
 
 // pub struct BuilderChunk {
 //     start:usize,
@@ -126,11 +124,11 @@ where
 //     anon_id:usize,
 // }
 
-pub struct BuilderTaken<'a,T,E>(Vec<BuilderNode<'a,T,E>>)
-where
-   T:Clone+'a,
-    E:Clone+Debug,
-;
+// pub struct BuilderTaken<'a,T,E>(Vec<BuilderNode<'a,T,E>>)
+// where
+//    T:Clone+'a,
+//     E:Clone+Debug,
+// ;
 
 pub struct Builder<'a,T,E>
 where
@@ -138,44 +136,23 @@ where
     E:Clone+Debug,
 
 {
-    // phantom_data:PhantomData<E>,
-
-    // chunks:Vec<BuilderChunk>,
-    temp_stk : Vec<BuilderNode<'a,T,E>>,
-    cur_loc:Option<Loc>,
-    // next_cmd_anon_id : usize,
-    // in_cmd:bool,
-
+    temp_stk : Vec<BuilderNodeType<'a,T,E>>,
+    // cur_loc:Loc,
     cur_anon_id:usize,
 
-    // ast : BuilderAst<'a>,
+    // nodes : Vec<(Box<dyn Fn(&mut Ast<'a>)->Result<(),BuilderError<E>>+'a>,Loc)>,
 
-
-    // nodes : Vec<BuilderNode<'a,T,E>>,
-    nodes : Vec<(Box<dyn Fn(&mut Ast<'a>)->Result<(),BuilderError<E>>+'a>,Option<Loc>)>,
-    // global_decls : HashSet<&'a str>,
-    // depth : usize,
-
-
-    temp_anon_id:usize,
-    temp_last_loc:Option<Loc>,
-    temp_stk_last_len : Option<usize>,
+    // temp_anon_id:usize,
+    // temp_last_loc:Loc,
+    // temp_stk_last_len : Option<usize>,
 
     cur_flags:HashMap<&'a str,usize>,
 }
-
-// pub enum BuilderField<'a,T> {
-//     String(&'a str),
-//     // Symbol(&'a str),
-//     // Int(i64),
-//     Eval(T),
-// }
 
 impl<'a,T,E> Builder<'a,T,E>
 where
     T:Clone+'a,
     E:Clone+'a+Debug,
-
 {
 
     pub fn get_flag(&self,n:&str) -> Option<usize> {
@@ -183,81 +160,49 @@ where
     }
 
 
-
-    /*
-    mark()
-    mark_discard()
-    mark_keep()
-
-    mark_take()
-    extend(items)
-    */
-    // pub fn chunk_new(&mut self) {
-    //     self.cur_anon_id+=1;
-    //     self.chunks.push(BuilderChunk { start: self.temp_stk.len(), cur_loc:self.cur_loc.unwrap_or_default(), anon_id: self.cur_anon_id });
+    // //allows backtracking on inputs
+    // pub fn mark(&mut self) {
+    //     self.temp_last_loc=self.cur_loc; //also not needed?
+    //     self.temp_anon_id=self.cur_anon_id; //not really needed?
+    //     self.temp_stk_last_len = Some(self.temp_stk.len());
+    //     // self.cur_anon_id+=1;
     // }
-    // pub fn chunk_extend(&mut self) {
+    // pub fn remove_mark(&mut self) {
+    //     self.temp_stk_last_len=None;
     // }
-
-    // pub fn chunk_pop(&mut self) { //chunk_discard, chunk_keep
-    //     self.chunks.pop();
-
-    //     if let Some(c)=self.chunks.last() {
-
+    // pub fn discard_from_mark(&mut self) {
+    //     if let Some(temp_stk_last_len)=self.temp_stk_last_len {
+    //         self.cur_loc=self.temp_last_loc; //also not needed?
+    //         self.cur_anon_id=self.temp_anon_id; //not really needed?
+    //         self.temp_stk.truncate(temp_stk_last_len);
+    //         // self.temp_stk_last_len=None;
     //     }
     // }
-    // pub fn chunk_flatten(&mut self) {
+
+    // pub fn take_from_mark(&mut self) -> BuilderTaken<'a,T,E> {
+    //     if let Some(temp_stk_last_len)=self.temp_stk_last_len {
+    //         self.temp_stk_last_len=None;
+    //         BuilderTaken(self.temp_stk.drain(temp_stk_last_len ..).collect())
+    //     } else {
+    //         BuilderTaken(Vec::new())
+    //     }
     // }
 
-    //allows backtracking on inputs
-    pub fn mark(&mut self) {
-        self.temp_last_loc=self.cur_loc; //also not needed?
-        self.temp_anon_id=self.cur_anon_id; //not really needed?
-        self.temp_stk_last_len = Some(self.temp_stk.len());
-        // self.cur_anon_id+=1;
-    }
-    pub fn remove_mark(&mut self) {
-        self.temp_stk_last_len=None;
-    }
-    pub fn discard_from_mark(&mut self) {
-        if let Some(temp_stk_last_len)=self.temp_stk_last_len {
-            self.cur_loc=self.temp_last_loc; //also not needed?
-            self.cur_anon_id=self.temp_anon_id; //not really needed?
-            self.temp_stk.truncate(temp_stk_last_len);
-            // self.temp_stk_last_len=None;
-        }
-    }
-
-    pub fn take_from_mark(&mut self) -> BuilderTaken<'a,T,E> {
-        if let Some(temp_stk_last_len)=self.temp_stk_last_len {
-            self.temp_stk_last_len=None;
-            BuilderTaken(self.temp_stk.drain(temp_stk_last_len ..).collect())
-        } else {
-            BuilderTaken(Vec::new())
-        }
-    }
-
-    pub fn extend(&mut self,taken:BuilderTaken<'a,T,E>) {
-        self.temp_stk.extend(taken.0);
-    }
+    // pub fn extend(&mut self,taken:BuilderTaken<'a,T,E>) {
+    //     self.temp_stk.extend(taken.0);
+    // }
 
     //
     pub fn new() -> Self {
         Self {
-            // chunks:Default::default(),
-            // phantom_data:Default::default(),
             temp_stk : Default::default(),
-            // ast : BuilderAst::new(),
-            nodes : Default::default(),
-            // global_decls : Default::default(),
-            cur_loc:None,
-            // next_cmd_anon_id:1,
-            // in_cmd : false,
+            // nodes : Default::default(),
+            // cur_loc:Loc::zero(),
             cur_anon_id:0,
 
-            temp_anon_id:0,
-            temp_last_loc:None,
-            temp_stk_last_len : None,
+            // temp_anon_id:0,
+            // temp_last_loc:Loc::zero(),
+            // temp_stk_last_len : None,
 
             cur_flags:Default::default(),
         }
@@ -268,52 +213,25 @@ where
     pub fn get_anon_scope(&self) -> usize {
         self.cur_anon_id
     }
-    pub fn get_loc(& self) ->Loc {
-        self.cur_loc.unwrap_or_default()
-    }
+    // pub fn get_loc(& self) ->Loc {
+    //     self.cur_loc
+    // }
     pub fn loc(&mut self, loc:Loc) -> &mut Self {
-        self.cur_loc=Some(loc);
+        self.temp_stk.push(BuilderNodeType::SetLoc(loc));
         self
     }
 
-    pub fn no_loc(&mut self) -> &mut Self {
-        self.cur_loc=None;
-        self
-    }
-    // pub fn param_loc(&mut self, _start_loc:Loc, _end_loc:Loc) -> &mut Self {
-    //     //todo
-    //     self
-    // }
-    // pub fn param_loc_swap(&mut self) -> &mut Self {
-    //     //todo
-    //     self
-    // }
-    // pub fn param_loc_rot(&mut self) -> &mut Self {
-    //     //todo
+    // pub fn no_loc(&mut self) -> &mut Self {
+    //     self.cur_loc=None;
     //     self
     // }
 
-    // pub fn commit_param_locs(&mut self) {
-    //     //todo
-    // }
-
-
-    // pub fn result_value(&mut self,v:&Value) -> &mut Self {
-    //     self.temp_stk.push(BuilderInputNode::ResultValue(v.clone()));
-    //     self
-    // }
 
     fn add_node<F>(&mut self,func:F) -> &mut Self
     where
         F:Fn(&mut Ast<'a>)->Result<(),BuilderError<E>>+'a,
     {
-        // self.temp_stk.push(BuilderNode{node_type,loc:self.cur_loc});
-        self.temp_stk.push(BuilderNode{
-            node_type:BuilderNodeType::Ast(Box::new(func)),
-            loc:self.cur_loc,
-        });
-
-
+        self.temp_stk.push(BuilderNodeType::Ast(Box::new(func)));
         self
     }
 
@@ -422,11 +340,11 @@ where
         // self.param_loc_rot();
         // self.add_node(BuilderNodeType::StackPop)
 
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.stack_pop(1)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -437,12 +355,12 @@ where
     //     self.add_node(BuilderNodeType::DeclGlobalVar(n,init))
     // }
     pub fn decl_var(&mut self, name: &'a str) -> &mut Self {
-        let loc = self.get_loc();
+
 
         self.add_node(move |ast| {
             ast.decl_var_start(name, None); //false,
-            ast.decl_var_end().map_err(|e| BuilderError::from_ast(loc, e))
-            // ast.set_var(name, None).map_err(|e| BuilderError::from_ast(loc, e))
+            ast.decl_var_end().map_err(|e| BuilderError::from_ast(ast.get_loc(), e))
+            // ast.set_var(name, None).map_err(|e| BuilderError::from_ast(ast.get_loc(), e))
         })
     }
 
@@ -457,11 +375,11 @@ where
 
     pub fn decl_var_end(&mut self) -> &mut Self {
         // self.add_node(BuilderNodeType::DeclVarEnd)
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.decl_var_end()
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -469,11 +387,11 @@ where
 
     pub fn set_var(&mut self,name:&'a str) -> &mut Self {
         // self.add_node(BuilderNodeType::SetVar{name:n,anon_id:None,})
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.set_var(name,None)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -485,11 +403,11 @@ where
 
     pub fn get_var_ext(&mut self,name:&'a str,allow_undefined:bool,) -> &mut Self {
         // self.add_node(BuilderNodeType::GetVar{name:n,anon_id:None,})
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.get_var(name,None,allow_undefined)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -499,12 +417,12 @@ where
         let anon_id=Some(self.cur_anon_id);
         // self.add_node(BuilderNodeType::DeclVarStart{name:n,init_nil,anon_id,});
         // self.add_node(BuilderNodeType::DeclVarEnd)
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.decl_var_start(name,anon_id); //init_nil,
             ast.decl_var_end()
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -514,11 +432,11 @@ where
         // let anon_id=if self.in_cmd{Some(self.next_cmd_anon_id)}else{Some(0)};
         let anon_id=Some(self.cur_anon_id);
         // self.add_node(BuilderNodeType::SetVar{name:n,anon_id,})
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.set_var(name,anon_id)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -531,11 +449,11 @@ where
         // let anon_id=if self.in_cmd{Some(self.next_cmd_anon_id)}else{Some(0)};
         let anon_id=Some(self.cur_anon_id);
         // self.add_node(BuilderNodeType::GetVar{name:n,anon_id,})
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.get_var(name,anon_id,allow_undefined)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -545,15 +463,15 @@ where
         let anon_id=Some(self.cur_anon_id);
         // self.commit_param_locs();
         // self.add_node(BuilderNodeType::Call{name:n,params_num,anon_id})
-        let loc=self.get_loc();
+
 
 
         self.add_node(move|ast|{
             ast.get_var(name, anon_id,false)
-                .map_err(|e|BuilderError::from_ast(loc, e))?;
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))?;
             // .unwrap();
             ast.call_result(params_num, None)
-                .map_err(|e|BuilderError::from_ast(loc, e))?;
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))?;
                 // .unwrap();
             // ast.call_var_or_method(name, params_num, anon_id).unwrap();
             Ok(())
@@ -586,11 +504,11 @@ where
     pub fn call_method(&mut self,name:&'a str,params_num:usize) -> &mut Self {
         // self.commit_param_locs();
         // self.add_node(BuilderNodeType::CallMethod(n,params_num))
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.call_method(name, params_num)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
                 // .unwrap();
             // Ok(())
         })
@@ -599,11 +517,11 @@ where
     pub fn try_call_method(&mut self,name:&'a str,params_num:usize) -> &mut Self {
         // self.commit_param_locs();
         // self.add_node(BuilderNodeType::CallMethod(n,params_num))
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.try_call_method(name, params_num)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -623,11 +541,11 @@ where
     pub fn call(&mut self,name:&'a str,params_num:usize) -> &mut Self {
         // self.commit_param_locs();
         // self.add_node(BuilderNodeType::Call{name:n,params_num,anon_id:None})
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.call_var_or_method(name, params_num, None)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -636,11 +554,11 @@ where
     pub fn call_result(&mut self,params_num:usize,call_name:Option<&'a str>) -> &mut Self {
         // self.commit_param_locs();
         // self.add_node(BuilderNodeType::CallResult(params_num))
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.call_result(params_num,call_name)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -649,11 +567,11 @@ where
     pub fn get_var_or_call_method(&mut self,name:&'a str) -> &mut Self {
         // self.commit_param_locs();
         // self.add_node(BuilderNodeType::CallMethodOrGetVar{name},)
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.get_var_or_call_method(name)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -691,11 +609,11 @@ where
 
     pub fn to_block_start(&mut self,cond:JmpCond,block_offset:usize) -> &mut Self {
         // self.add_node(BuilderNodeType::BlockToStart(cond,block_offset))
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.to_block_start(cond, block_offset)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -703,11 +621,11 @@ where
 
     pub fn to_block_end(&mut self,cond:JmpCond,block_offset:usize) -> &mut Self {
         // self.add_node(BuilderNodeType::BlockToEnd(cond,block_offset))
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.to_block_end(cond, block_offset)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -735,7 +653,7 @@ where
     pub fn to_block_start_label(&mut self,cond:JmpCond,label:&'a str, skip:usize, err : Option<BuilderError<E>>) -> &mut Self {
         // self.add_node(BuilderNodeType::BlockToStartLabel(cond,label,err))
 
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             match ast.to_label_block_start(cond, label,skip) {
@@ -748,7 +666,7 @@ where
                     Ok(())
                 }
                 Err(e) => {
-                    Err(BuilderError::from_ast(loc, e))
+                    Err(BuilderError::from_ast(ast.get_loc(), e))
                 }
             }
             // .unwrap();
@@ -760,7 +678,7 @@ where
     pub fn to_block_end_label(&mut self,cond:JmpCond,label:&'a str, skip:usize, err : Option<BuilderError<E>>) -> &mut Self {
         // self.add_node(BuilderNodeType::BlockToEndLabel(cond,label,err))
 
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             match ast.to_label_block_end(cond, label,skip) {
@@ -774,7 +692,7 @@ where
                     Ok(())
                 }
                 Err(e) => {
-                    Err(BuilderError::from_ast(loc, e))
+                    Err(BuilderError::from_ast(ast.get_loc(), e))
                 }
             }
             // .unwrap();
@@ -799,25 +717,25 @@ where
     pub fn block_end(&mut self) -> &mut Self {
         // self.add_node(BuilderNodeType::BlockEnd)
 
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
-            ast.block_end().map_err(|e|BuilderError::from_ast(loc, e))
+            ast.block_end().map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
     }
 
-    pub fn end_stack_check(&mut self) -> &mut Self {
-        let loc=self.get_loc();
+    // pub fn end_stack_check(&mut self) -> &mut Self {
 
-        self.add_node(move|ast|{
-            ast.check_stack_params_zero()
-                .map_err(|e|BuilderError::from_ast(loc, e))
-            // .unwrap();
-            // Ok(())
-        })
-    }
+
+    //     self.add_node(move|ast|{
+    //         ast.check_stack_params_zero()
+    //             .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
+    //         // .unwrap();
+    //         // Ok(())
+    //     })
+    // }
 
     pub fn pop_all_params(&mut self) -> &mut Self {
         self.add_node(|ast|{
@@ -827,11 +745,11 @@ where
     }
 
     pub fn pop_params(&mut self, params_num:usize) -> &mut Self {
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.pop_params(params_num)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -847,11 +765,11 @@ where
 
         let params=params.into_iter().collect::<Vec<_>>();
         // self.add_node(BuilderNodeType::FuncStart(params,variadic))
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.func_start(params.clone(), variadic,name)
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
@@ -860,17 +778,17 @@ where
 
     pub fn func_end(&mut self) -> &mut Self {
         // self.add_node(BuilderNodeType::FuncEnd)
-        let loc=self.get_loc();
+
 
         self.add_node(move|ast|{
             ast.func_end()
-                .map_err(|e|BuilderError::from_ast(loc, e))
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
     }
 
-    pub fn include(&mut self,n:&'a str, _loc:Loc) -> &mut Self {
+    pub fn include(&mut self,n:&'a str,  ) -> &mut Self {
         // self.add_node(BuilderNodeType::Include(n))
         self.add_node(|ast|{
             ast.include(n);
@@ -889,7 +807,7 @@ where
         D: IntoIterator<Item=(&'a str,usize)>,
     {
         let flags= flags.into_iter().collect();
-        self.temp_stk.push(BuilderNode{node_type:BuilderNodeType::EvalFunc{func:Box::new(func),data: flags},loc:self.cur_loc});
+        self.temp_stk.push(BuilderNodeType::EvalFunc{func:Box::new(func),data: flags});
         self
     }
 
@@ -901,66 +819,45 @@ where
         D: IntoIterator<Item=(&'a str,usize)>,
     {
         let flags= flags.into_iter().collect();
-        self.temp_stk.push(BuilderNode{node_type:BuilderNodeType::EvalPrimitive{primitive,data: flags},loc:self.cur_loc});
+        self.temp_stk.push(BuilderNodeType::EvalPrimitive{primitive,data: flags});
         self
     }
-
-    // pub fn eval_sexprs<I>(&mut self, sexprs : I) -> &mut Self
-    // where
-    //     I: IntoIterator<Item=PrimitiveContainer<'a>>
-    // {
-    //     for sexpr in sexprs.into_iter() {
-    //         self.add_node(BuilderNodeType::EvalSexpr(sexpr));
-    //     }
-
-    //     self
-    // }
-
-    // fn param_eval_push_sexprs<I>(&mut self, sexprs : I) -> &mut Self
-    // where
-    //     I: IntoIterator<Item=PrimitiveContainer<'a>>
-    // {
-    //     for sexpr in sexprs.into_iter() {
-    //         self.add_node(BuilderNodeType::EvalPrimitive(sexpr));
-    //         self.add_node(BuilderNodeType::StackParamPush);
-    //     }
-
-    //     self
-    // }
 
 
 
     // ===
 
     pub fn generate_ast(&mut self,
-        // cmd_scope : &CmdScope,
         ast :&mut Ast<'a>,
         mut callback:impl FnMut (&mut Builder<'a,T,E>,T) -> Result<(),BuilderError<E>>+'a,
 
     ) -> Result<(),BuilderError<E>> {
-        // self.generate_nodes(cmd_scope)?;
 
         let mut working_stk = self.temp_stk.drain(0..).rev().collect::<Vec<_>>();
 
         while let Some(node)=working_stk.pop() {
-            match node.node_type {
+            match node {
+                BuilderNodeType::SetLoc(loc) => {
+                    ast.set_cur_loc(loc);
+                }
 				BuilderNodeType::Ast(x)=>{
-                    self.nodes.push((x,node.loc));
+                    // self.nodes.push((x,self.cur_loc));
+                    x(ast)?;
                 }
                 BuilderNodeType::EvalPrimitive{ primitive, data }=> {
                     let mut last_flags=data;
                     // self.cur_flags=data;
                     std::mem::swap(&mut self.cur_flags, &mut last_flags);
 
-                    //google says so
-                    let saved_loc = self.cur_loc;
-                    self.cur_loc = node.loc;
+                    // //google says so
+                    // let saved_loc = self.cur_loc;
+                    // self.cur_loc = node.loc;
 
                     //
                     callback(self,primitive)?;
 
-                    //google says so
-                    self.cur_loc = saved_loc;
+                    // //google says so
+                    // self.cur_loc = saved_loc;
 
                     //
                     // self.cur_flags.clear();
@@ -970,15 +867,15 @@ where
                     let mut last_flags=data;
                     std::mem::swap(&mut self.cur_flags, &mut last_flags);
 
-                    //google says so
-                    let saved_loc = self.cur_loc;
-                    self.cur_loc = node.loc;
+                    // //google says so
+                    // let saved_loc = self.cur_loc;
+                    // self.cur_loc = node.loc;
 
                     //
                     func(self)?;
 
-                    //google says so
-                    self.cur_loc = saved_loc;
+                    // //google says so
+                    // self.cur_loc = saved_loc;
 
                     //
                     self.cur_flags=last_flags;
@@ -987,52 +884,18 @@ where
 
             working_stk.extend(self.temp_stk.drain(0 ..).rev());
         }
-        // for (node_ind,node) in self.nodes.iter().enumerate() {
-        //     println!("{node_ind} {node:?}");
+
+        // //
+        // let mut nodes=self.nodes.drain(0 ..).rev().collect::<Vec<_>>();
+
+        // // for node in nodes
+        // while let Some((node,loc))=nodes.pop()
+        // {
+        //     // self.temp_stk_last_len=None;
+        //     ast.set_cur_loc(loc);
+        //     node(ast)?;
         // }
 
-        // for &global_decl in self.global_decls.iter() {
-        //     ast.add_capturable_global(&global_decl);
-        // }
-
-        let mut nodes=self.nodes.drain(0 ..).rev().collect::<Vec<_>>();
-
-        // for node in nodes
-        while let Some((node,loc))=nodes.pop()
-        {
-            self.temp_stk_last_len=None;
-            ast.set_cur_loc(loc);
-
-            // let x=match &node.node_type {
-            //     BuilderNodeType::EvalPrimitive(_) =>{panic!("")}
-            //     BuilderNodeType::Ast(_) =>{}
-
-            //     // _=>{
-            //     //     panic!("");
-            //     // }
-            // };
-            // let x=node(ast);
-            node(ast)?;
-            // if let Err(e) = x {
-            //     ast.print();
-            //     // for node in nodes.iter().rev() {
-            //     //     println!("{node:?}");
-            //     // }
-            //     panic!("{:?} : {e:?}",node.node_type);
-            // }
-        }
-
-        // ast.commit();
-
-        //
-
-        // ast.print();
-
-
-
-
-        // Ok(ast.compile(version,path))
         Ok(())
     }
-
 }

@@ -56,6 +56,10 @@ impl IntVal {
         }
     }
 
+    pub fn bit_not(self) -> Self {
+        int_expr_single!(self, (!a).into(), a)
+    }
+
     pub fn abs(self) -> Self {
         int_expr_single_else_signed!(self,a.abs().into(),self,a)
     }

@@ -1,8 +1,8 @@
 use std::{fmt::Debug, path::Path};
 
 use crate::builder::BuilderErrorTypeWrapper;
-use crate::clike::compiler::format::FormatErrorType;
-use crate::{ast, clike::compiler::tokeniser2::TokenizerErrorType2, error_msg, Loc };
+use crate::clike1::compiler::format::FormatErrorType;
+use crate::{ast, clike1::compiler::tokeniser2::TokenizerErrorType2, error_msg, Loc };
 // use super::super::tokenizer::TokenizerErrorType;
 
 
