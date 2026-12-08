@@ -67,7 +67,9 @@ pub struct Machine<'a,C:CoreType> { //,'b
     const_scope:HashMap<&'a str,Value>,
     core_val:  C::Core<'a>, //google says so
     stack_limit:usize,
+
     method_cache: MethodCache<C>,
+    zero_capture_closures: HashMap<(usize, usize), Value>, //google
 }
 
 //google says so
@@ -100,7 +102,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
             const_scope:HashMap::new(),
             core_val,
             stack_limit:1024,
+
             method_cache: MethodCache::new(),
+            zero_capture_closures: HashMap::new(),
 
         }
     }
@@ -115,6 +119,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
         self.stack.clear();
         self.stack_frames.clear();
+
+
+        self.zero_capture_closures.clear();
 
     }
 
@@ -427,25 +434,38 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } => {
                 let func_ind=func_ind as usize;
                 let captures_num=captures_num as usize;
-                let captures=self.stack_params_iter(captures_num).rev()
-                    .map(|capture|capture.clone_leaf())
-                    .collect::<Vec<_>>();
 
-                //google
-                let has_managed = captures.iter().any(|c| c.is_managed());
+                if captures_num==0 {
+                    //google
+                    let build = self.cur_build.as_ref().unwrap();
+                    let key = (build.as_ptr_usize(), func_ind);
 
-                //
-                self.stack_pop_amount(captures_num)?;
-                let closure=Closure{ captures, build: self.cur_build.clone().unwrap(), func_ind, };
-
-
-                //
-                if !has_managed //captures_num==0
-                {
-                    self.set_result_val(&Value::custom_unmanaged(closure));
-                } else {
-                    let v=Value::custom_managed(closure, self.gc_scope);
+                    let v = self.zero_capture_closures.entry(key)
+                        .or_insert_with(|| Value::custom_unmanaged(Closure {
+                            captures: Vec::new(), build: build.clone(), func_ind,
+                        }) ).clone();
                     self.set_result_val(&v);
+                } else {
+                    let captures=self.stack_params_iter(captures_num).rev()
+                        .map(|capture|capture.clone_leaf())
+                        .collect::<Vec<_>>();
+
+                    //google
+                    let has_managed = captures.iter().any(|c| c.is_managed());
+
+                    //
+                    self.stack_pop_amount(captures_num)?;
+                    let closure=Closure{ captures, build: self.cur_build.clone().unwrap(), func_ind, };
+
+
+                    //
+                    if !has_managed //captures_num==0
+                    {
+                        self.set_result_val(&Value::custom_unmanaged(closure));
+                    } else {
+                        let v=Value::custom_managed(closure, self.gc_scope);
+                        self.set_result_val(&v);
+                    }
                 }
             }
             Instruction::StackPush => {
@@ -862,21 +882,41 @@ impl<'a,C:CoreType> Machine<'a,C> {
         is_tail: bool, //google says so
     ) -> Result<bool,MachineError> {
 
-        if !v.is_custom::<Closure>() {
+        //google
+        let Value::Custom(custom) = &v else {
+            return Err(MachineError::from_machine(self, MachineErrorType::ValueNotAFunc(v.type_string()), ));
+        };
+
+        //
+        if // !v.is_custom::<Closure>()
+            !custom.is_type::<Closure>() //google
+        {
             return Err(MachineError::from_machine(self,  MachineErrorType::ValueNotAFunc(v.type_string()) ));
         }
 
-        let data=v.as_custom().data_clone::<Closure>()?;
-        let func_build=data.build.clone();
-        let func_ind=data.func_ind;
-        let captures_num = data.captures.len();
+        //
+        // let data=v.as_custom().data_clone::<Closure>()?;
+        // let func_build=data.build.clone();
+        // let func_ind=data.func_ind;
+        // let captures_num = data.captures.len();
 
-        for x in data.captures.iter() {
-            self.push_stack_val(x.clone_root())?;
-        }
+        // for x in data.captures.iter() {
+        //     self.push_stack_val(x.clone_root())?;
+        // }
 
+        //google
+        let (func_build, func_ind, captures_num) = custom.with_data_ref_ext(|data: &Closure| {
+            for x in data.captures.iter() {
+                self.push_stack_val(x.clone_root())?;
+            }
+
+            Ok::<_, MachineError>((data.build.clone(), data.func_ind, data.captures.len()))
+        }).map_err(|e| e.with_machine(self))?;
+
+        //
         self.inner_call_build_func(params_num, captures_num, func_build, func_ind, finish,true,call_name, is_tail)?; //google says so
 
+        //
         Ok(true)
     }
 

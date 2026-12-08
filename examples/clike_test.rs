@@ -224,20 +224,122 @@ pub fn test_script3<P: AsRef<Path> >(path: P,debug_compile: bool, use_new_compil
 //     // println!("Final core: {}", machine.core().0);
 
 // }
+
+pub fn test_closure_optimizations() {
+    let src = r#"
+        // 1. Zero-capture closure in a loop (should reuse cached Arc<Closure> & be unmanaged)
+        var zero_caps = [];
+        for i in 0..3 {
+            zero_caps.push(fn(x) { x * 2 });
+        }
+
+        // 2. Captured immutable primitive (captured && !modified -> no RefVar, unmanaged closure)
+        var offset = 10;
+        var add_offset = fn(x) { x + offset };
+
+        // 3. Captured immutable Dict ("method" closure pattern -> no RefVar, managed closure)
+        fn make_obj() {
+            var self = { a: 0 };
+            self.inc = fn() { self.a += 1; self.a };
+            self
+        }
+        var obj = make_obj();
+        var obj_res = obj.inc() + obj.inc(); // 1 + 2 = 3
+
+        // 4. Captured mutable variable (captured && modified -> RefVar, shared state)
+        var count = 0;
+        var next = fn() { count += 1; count };
+        var count_res = next() + next(); // 1 + 2 = 3
+
+        // 5. Loop-variable capture (clike1 `for` shares one mutable `j` RefVar across iterations)
+        var loop_fns = [];
+        for j in 0..3 {
+            loop_fns.push(fn() { j });
+        }
+        var loop_res = loop_fns[0]() + loop_fns[1]() + loop_fns[2](); // 3 + 3 + 3 = 9
+
+        {
+            zero_caps: zero_caps,
+            add_offset: add_offset,
+            add_offset_res: add_offset(5),
+            obj_res: obj_res,
+            count_res: count_res,
+            loop_res: loop_res,
+        }
+    "#;
+
+    let compiler = langs::clike1::compiler::Compiler::new();
+    let build = compiler.compile(src, 0, None, true).expect("compile failed");
+
+    build.print();
+
+    // Verify bytecode: only `count` (in main) and `j` (in loop) should emit MakeStackVarRef
+    let ref_count = build
+        .instructions
+        .iter()
+        .filter(|i| matches!(i, Instruction::MakeStackVarRef { .. }))
+        .count();
+
+    assert_eq!(
+        ref_count, 2,
+        "Expected only 2 MakeStackVarRef instructions (for `count` and `j`), found {ref_count}"
+    );
+
+    let mut gc_scope = GcScope::new();
+    let lib_scope = LibScope::new_full();
+    {
+        let mut machine = Machine::new_simple(&mut gc_scope, &lib_scope);
+        let res = machine.run_build(&build).expect("runtime failed");
+
+        let dict = res.as_custom().data_clone::<Dict>().unwrap();
+        let get = |k: &str| dict.0.get(&libs::dict::ValueKey::String(StringVal::new(k))).unwrap().clone();
+
+        // Check computed values
+        assert_eq!(get("add_offset_res").as_int(), 15.into());
+        assert_eq!(get("obj_res").as_int(), 3.into());
+        assert_eq!(get("count_res").as_int(), 3.into());
+        assert_eq!(get("loop_res").as_int(), 9.into());
+
+        // Check zero-capture closure caching & unmanaged status
+        let zero_caps = get("zero_caps").as_custom().data_clone::<Vec<Value>>().unwrap();
+        assert_eq!(zero_caps.len(), 3);
+        assert!(!zero_caps[0].is_managed(), "zero-capture closure should be unmanaged");
+
+        // Compare underlying Arc pointers inside zero_caps[0] and zero_caps[1]
+        let ptr0 = zero_caps[0]
+            .as_custom()
+            .with_data_ref_ret(|c: &Closure| c as *const Closure as usize)
+            .unwrap();
+        let ptr1 = zero_caps[1]
+            .as_custom()
+            .with_data_ref_ret(|c: &Closure| c as *const Closure as usize)
+            .unwrap();
+        assert_eq!(ptr0, ptr1, "zero-capture closures in a loop should share the cached instance");
+
+        // Check immutable primitive-capture closure is unmanaged
+        let add_offset = get("add_offset");
+        assert!(
+            !add_offset.is_managed(),
+            "closure capturing only an immutable int should be unmanaged"
+        );
+    }
+
+    // Drop machine & all roots, then verify GC sweeps cyclic `obj` <-> `obj.inc` cleanly
+    gc_scope.mark_and_sweep().unwrap();
+    println!("All closure optimization assertions passed!");
+}
 fn main() {
 
-    let path=PathBuf::from("scripts/clike/test_suite.script");
-
-
+    // let path=PathBuf::from("scripts/clike/test_suite.script");
     // println!("\n======= old compiler ======= ");
     // test_script3(&path,false,false);
     // println!("\n======= new compiler ======= ");
     // test_script3(&path,false,true);
     // println!("");
 
-    test_script3("scripts/clike/test18.script",false,false);
-    // // // test_script2();
-    // // // test_script3("scripts/clike/test19.script",false,false);
+    // test_script3("scripts/clike/test18.script",false,false);
+    // test_script3("scripts/clike/test19.script",false,false);
 
     // test_methods();
+    test_closure_optimizations();
 }

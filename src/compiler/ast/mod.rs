@@ -1273,11 +1273,16 @@ impl<'a> Ast<'a> {
                                 // }
 
                                 //google
-                                match var {
+                                let mut target_var = var;
+
+                                while let AstAccessVar::Capture { func_ind, capture_ind } = target_var {
+                                    target_var = funcs_captures[func_ind][capture_ind].var;
+                                }
+                                match target_var {
                                     AstAccessVar::Param { func_ind, param_ind } => {
                                         self.funcs.get_mut(func_ind).unwrap()
                                             .params.get_mut(param_ind).unwrap()
-                                            .modified=true;
+                                            .modified = true;
                                     }
                                     AstAccessVar::Local { node_ind, local_ind } if !is_init => {
                                         self.nodes.get_mut(node_ind).unwrap()
@@ -1287,8 +1292,9 @@ impl<'a> Ast<'a> {
                                     _ => {}
                                 }
 
+                                //
                                 if //self.must_decl_globals &&
-                                    var==AstAccessVar::None{
+                                    var==AstAccessVar::None {
                                     // println!("it is {name:?} {var:?} {cur_loc:?}");
 
                                     let loc = cur_loc;//should usually be set, but if a mistake was made in the builder,
