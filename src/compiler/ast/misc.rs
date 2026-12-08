@@ -4,6 +4,7 @@ pub struct AstCapture<'a> {
     pub name : &'a str,
     pub var : AstAccessVar, //<'a>,
     pub stack_ind : usize,
+    pub is_ref: bool, //google
 }
 
 #[derive(Debug,Clone)]
@@ -11,7 +12,7 @@ pub struct AstFuncParam<'a> {
     pub name : &'a str,
     pub captured : bool,
     pub stack_ind : usize,
-    pub modified : bool,
+    pub modified : bool, //never used?
 }
 
 #[derive(Debug,Clone)]
@@ -84,5 +85,6 @@ pub struct AstLocalDecl<'a> {
     // pub anon : bool,
     pub name : VarName<'a>,
     pub captured : bool,
+    pub modified: bool, //google
     pub stack_ind : usize,
 }

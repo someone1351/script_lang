@@ -109,7 +109,10 @@ pub enum AstNodeType<'a> {
         local_ind: usize,
     },
     GetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>,allow_undefined:bool}, //,no_deref:bool
-    SetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>},
+    SetVar{
+        name:&'a str,var:AstAccessVar,anon_id:Option<usize>,
+        is_init:bool, //google
+    },
     CallVarOrMethod{
         name:&'a str,params_num:usize,var:AstAccessVar,anon_id:Option<usize>,
         is_tail: bool, //gooogle says so

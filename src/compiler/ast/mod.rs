@@ -210,9 +210,9 @@ impl<'a> Ast<'a> {
     fn body_node(&self) -> &AstNode<'a> {
         self.nodes.get(self.body_node_ind).unwrap()
     }
-    fn last_sibling_node(&self) -> Option<&AstNode<'a>> {
-        self.body_node().children.last().and_then(|&child_node_ind|Some(self.get_node(child_node_ind)))
-    }
+    // fn last_sibling_node(&self) -> Option<&AstNode<'a>> {
+    //     self.body_node().children.last().and_then(|&child_node_ind|Some(self.get_node(child_node_ind)))
+    // }
     fn last_node_mut(&mut self) -> &mut AstNode<'a> {
         self.nodes.get_mut(self.last_node_ind).unwrap()
     }
@@ -606,7 +606,11 @@ impl<'a> Ast<'a> {
         let local_ind = self.body_node().local_decls.len();
         // let decl=AstDeclVar::Local { node_ind, local_ind, };
 
-        self.body_node_mut().local_decls.push(AstLocalDecl { name: var_name, captured: false, stack_ind: 0, });
+        self.body_node_mut().local_decls.push(AstLocalDecl {
+            name: var_name, captured: false, stack_ind: 0,
+            modified: false,
+
+        });
         self.add_next(AstNodeType::DeclVarStart {
             // name, decl, anon_id,
             local_ind,
@@ -627,7 +631,10 @@ impl<'a> Ast<'a> {
             //     self.result_nil();
             //     self.set_var(name.name,name.anon_id).unwrap();
             // }
-            self.set_var(var_name.name, var_name.anon_id).unwrap();
+
+            // self.set_var(var_name.name, var_name.anon_id).unwrap();
+
+            self.add_next(AstNodeType::SetVar{name:var_name.name,var:AstAccessVar::None, anon_id:var_name.anon_id, is_init: true });
 
             Ok(())
         } else {
@@ -636,7 +643,7 @@ impl<'a> Ast<'a> {
     }
 
     pub fn set_var(&mut self,name:&'a str, anon_id:Option<usize>) -> Result<(),AstError> { //sets global/local var to result
-        self.add_next(AstNodeType::SetVar{name,var:AstAccessVar::None, anon_id});
+        self.add_next(AstNodeType::SetVar{name,var:AstAccessVar::None, anon_id, is_init: false });
 
         // if anon_id.is_some() && self.{
 
@@ -1203,6 +1210,7 @@ impl<'a> Ast<'a> {
                                     name,
                                     var: capture_var,
                                     stack_ind:0,
+                                    is_ref: false,
                                 });
 
                                 //
@@ -1256,11 +1264,27 @@ impl<'a> Ast<'a> {
                         // }
                         match self.get_node(cur_node_ind).node_type.clone() {
                             // AstNodeType::GetVar{name,var,..}   |
-                            AstNodeType::SetVar{var, ..} //name,
+                            AstNodeType::SetVar{var,is_init, ..} //name,
                             // | AstNodeType::CallVarOrMethod{name,var, ..}
                             => {
-                                if let AstAccessVar::Param { func_ind, param_ind }=var {
-                                    self.funcs.get_mut(func_ind).unwrap().params.get_mut(param_ind).unwrap().modified=true;
+
+                                // if let AstAccessVar::Param { func_ind, param_ind }=var {
+                                //     self.funcs.get_mut(func_ind).unwrap().params.get_mut(param_ind).unwrap().modified=true;
+                                // }
+
+                                //google
+                                match var {
+                                    AstAccessVar::Param { func_ind, param_ind } => {
+                                        self.funcs.get_mut(func_ind).unwrap()
+                                            .params.get_mut(param_ind).unwrap()
+                                            .modified=true;
+                                    }
+                                    AstAccessVar::Local { node_ind, local_ind } if !is_init => {
+                                        self.nodes.get_mut(node_ind).unwrap()
+                                            .local_decls.get_mut(local_ind).unwrap()
+                                            .modified = true;
+                                    }
+                                    _ => {}
                                 }
 
                                 if //self.must_decl_globals &&
@@ -1281,8 +1305,42 @@ impl<'a> Ast<'a> {
 
                 }
             }
+        } //end while
+
+        //google
+        // If a backward `goto` jumps over a `DeclVarStart`, re-initialization can happen
+        // multiple times in a loop, so mark that local as `modified` to keep a fresh RefVar.
+        for cur_node_ind in 0..self.nodes.len() {
+            let AstNodeType::Goto { label_node_ind: Some(label_node_ind), ..}=self.get_node(cur_node_ind).node_type else {
+                continue;
+            };
+
+            if cur_node_ind <= label_node_ind {
+                continue;
+            }
+
+            let to_node = self.get_node(label_node_ind);
+            let target_parent_ind = to_node.parent.unwrap();
+            let mut goto_sibling_ind = cur_node_ind;
+
+            while self.get_node(goto_sibling_ind).parent != Some(target_parent_ind) {
+                goto_sibling_ind = self.get_node(goto_sibling_ind).parent.unwrap();
+            }
+
+            let goto_child_ind = self.get_node(goto_sibling_ind).child_ind;
+            let label_child_ind = to_node.child_ind;
+            let sibling_inds: Vec<usize> = self.get_node(target_parent_ind).children[label_child_ind + 1..goto_child_ind].to_vec();
+
+            for sibling_ind in sibling_inds {
+                if let AstNodeType::DeclVarStart { local_ind }=self.get_node(sibling_ind).node_type {
+                    self.nodes.get_mut(target_parent_ind).unwrap()
+                        .local_decls.get_mut(local_ind).unwrap()
+                        .modified = true;
+                }
+            }
         }
 
+        //
         //mark captured locals and params as captured
         for captures in funcs_captures.iter() {
             for capture in captures.iter() {
@@ -1318,6 +1376,28 @@ impl<'a> Ast<'a> {
             func.captures=funcs_captures.get(func_ind).unwrap().clone(); //modification here!
         }
 
+        //google
+        // Propagate `is_ref` from outer to inner functions (funcs are ordered outer-to-inner).
+        for func_ind in 0..self.funcs.len() {
+            for capture_ind in 0..self.funcs[func_ind].captures.len() {
+                let is_ref = match self.funcs[func_ind].captures[capture_ind].var {
+                    AstAccessVar::Param { func_ind: f, param_ind: p } => {
+                        let param = &self.funcs[f].params[p];
+                        param.captured && param.modified
+                    }
+                    AstAccessVar::Local { node_ind: n, local_ind: l } => {
+                        let local = &self.nodes[n].local_decls[l];
+                        local.captured && local.modified
+                    }
+                    AstAccessVar::Capture { func_ind: f, capture_ind: c } => {
+                        self.funcs[f].captures[c].is_ref
+                    }
+                    AstAccessVar::None => false,
+                };
+                self.funcs[func_ind].captures[capture_ind].is_ref = is_ref;
+            }
+        }
+        //
         //calc stack sizes
         {
             let mut stk = vec![0];
@@ -1450,17 +1530,31 @@ impl<'a> Ast<'a> {
             } => {
                 let local_decl=self.get_node(node_ind).local_decls.get(local_ind).unwrap();
                 let stack_offset=stack_size-local_decl.stack_ind-1;
-                Some((stack_offset,local_decl.captured))
+                Some((
+                    stack_offset,
+                    local_decl.captured
+                        && local_decl.modified //google
+                        ,
+                ))
             }
             AstAccessVar::Param { func_ind, param_ind } => {
                 let param=self.funcs.get(func_ind).unwrap().params.get(param_ind).unwrap();
                 let stack_offset=stack_size-param.stack_ind-1;
-                Some((stack_offset,param.captured))
+                Some((
+                    stack_offset,
+                    param.captured
+                        && param.modified //google
+                        ,
+                ))
             }
             AstAccessVar::Capture { func_ind, capture_ind } => {
                 let capture=self.funcs.get(func_ind).unwrap().captures.get(capture_ind).unwrap();
                 let stack_offset=stack_size-capture.stack_ind-1;
-                Some((stack_offset,true))
+                Some((
+                    stack_offset,
+                    // true,
+                    capture.is_ref,
+                ))
             }
         }
     }
@@ -1578,9 +1672,9 @@ impl<'a> Ast<'a> {
                     }
 
                     for local_decl in cur_node.local_decls.iter() {
-                        if local_decl.captured {
+                        if local_decl.captured && local_decl.modified {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
-                        let stack_offset=to_u16(stack_offset, cur_node.loc, "stack_offset")?;
+                            let stack_offset=to_u16(stack_offset, cur_node.loc, "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});
                         }
                     }
@@ -1646,7 +1740,7 @@ impl<'a> Ast<'a> {
 
                     //setup refvars
                     for local_decl in cur_node.local_decls.iter() {
-                        if local_decl.captured {
+                        if local_decl.captured && local_decl.modified {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
                             let stack_offset=to_u16(stack_offset, cur_node.loc, "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});
@@ -1750,7 +1844,7 @@ impl<'a> Ast<'a> {
 
                     //convert captured params to refvars
                     for param in func.params.iter() {
-                        if param.captured {
+                        if param.captured && param.modified {
                             let stack_offset = cur_node.stack_size-param.stack_ind-1;
                             let stack_offset=to_u16(stack_offset, cur_node.loc, "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});
@@ -1759,7 +1853,7 @@ impl<'a> Ast<'a> {
 
                     //
                     for local_decl in cur_node.local_decls.iter() {
-                        if local_decl.captured {
+                        if local_decl.captured && local_decl.modified {
                             let stack_offset = cur_node.stack_size-local_decl.stack_ind-1;
                             let stack_offset=to_u16(stack_offset, cur_node.loc, "stack_offset")?;
                             instructions.push(Instruction::MakeStackVarRef{stack_offset});

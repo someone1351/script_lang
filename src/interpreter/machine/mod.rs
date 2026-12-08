@@ -427,11 +427,21 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } => {
                 let func_ind=func_ind as usize;
                 let captures_num=captures_num as usize;
-                let captures=self.stack_params_iter(captures_num).rev().map(|capture|capture.clone_leaf()).collect::<Vec<_>>();
+                let captures=self.stack_params_iter(captures_num).rev()
+                    .map(|capture|capture.clone_leaf())
+                    .collect::<Vec<_>>();
+
+                //google
+                let has_managed = captures.iter().any(|c| c.is_managed());
+
+                //
                 self.stack_pop_amount(captures_num)?;
                 let closure=Closure{ captures, build: self.cur_build.clone().unwrap(), func_ind, };
 
-                if captures_num==0 {
+
+                //
+                if !has_managed //captures_num==0
+                {
                     self.set_result_val(&Value::custom_unmanaged(closure));
                 } else {
                     let v=Value::custom_managed(closure, self.gc_scope);
