@@ -53,7 +53,7 @@ pub enum MySymbol {
 
     Dot, // .
     Colon, // :
-    PathSep, // ::
+    // PathSep, // ::
 
     GreaterThan, // >
     LessThan, // <
@@ -96,7 +96,7 @@ impl MySymbol {
             "^=" => Some(Self::SetBitXor),
             "&=" => Some(Self::SetBitAnd),
             "|=" => Some(Self::SetBitOr),
-            "::" => Some(Self::PathSep),
+            // "::" => Some(Self::PathSep),
 
             // 1-character
             "&" => Some(Self::BitAnd),

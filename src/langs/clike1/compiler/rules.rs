@@ -79,7 +79,7 @@ pub enum MyNonTerm {
     FieldIndexCall,
     Call,
     Field,
-    PathField,
+    // PathField,
 
     Index,
     Primitive1,
@@ -462,7 +462,7 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
 
         MyNonTerm::FieldIndexCall => &Or(&[
             &Group(&And(&[&NonTerm(MyNonTerm::Field),&NonTerm(MyNonTerm::Call),]),MyGroup("call_field")),
-            &Group(&And(&[&NonTerm(MyNonTerm::PathField), &NonTerm(MyNonTerm::Call)]), MyGroup("call_path_field")),
+            // &Group(&And(&[&NonTerm(MyNonTerm::PathField), &NonTerm(MyNonTerm::Call)]), MyGroup("call_path_field")),
             &Group(&Has(&NonTerm(MyNonTerm::Field)),MyGroup("field")),
             &Group(&Has(&NonTerm(MyNonTerm::Index)),MyGroup("index")),
             &Group(&NonTerm(MyNonTerm::Call),MyGroup("call_val")),
@@ -495,10 +495,10 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
             &Expect(&NonTerm(MyNonTerm::RBracket),"closing square bracket"),
         ]),
 
-        MyNonTerm::PathField => &And(&[
-            &Primitive(Symbol(MySymbol::PathSep)),
-            &Expect(&Group(&Primitive(Identifier), MyGroup("field_name")), "field"),
-        ]),
+        // MyNonTerm::PathField => &And(&[
+        //     &Primitive(Symbol(MySymbol::PathSep)),
+        //     &Expect(&Group(&Primitive(Identifier), MyGroup("field_name")), "field"),
+        // ]),
 
         MyNonTerm::Primitive1 => &Group(&Or(&[
             &Primitive(Int),

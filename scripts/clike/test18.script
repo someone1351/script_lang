@@ -6,3 +6,10 @@ println(
 var x = 456
 println("x = {x}")
 
+
+var obj={myfunc:fn(y){println("y is {y}");}};
+
+obj.myfunc();
+
+obj.myfunc(2);
+println("obj len is {}",obj.len());

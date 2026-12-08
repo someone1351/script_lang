@@ -785,7 +785,7 @@ impl Compiler {
 
                             .to_block_end(JmpCond::NotUndefined, 0,)
 
-                            .dup() //self
+                            // .dup() //self
 
                             .eval(field) //field_name
                             .param_push() //field
@@ -794,7 +794,9 @@ impl Compiler {
                             .loc(top_group.tokens().start_loc())
                             .call_method("_field",2)
 
-                            .call_result(params.child_num()+1, Some(field_name))
+                            .call_result(params.child_num(), //+1,
+                                Some(field_name),
+                            )
                             // .to_block_end(JmpCond::None, 1)
                         .block_end()
                             // .pop_params(params.child_num()+1)

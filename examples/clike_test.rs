@@ -337,9 +337,9 @@ fn main() {
     // test_script3(&path,false,true);
     // println!("");
 
-    // test_script3("scripts/clike/test18.script",false,false);
+    test_script3("scripts/clike/test18.script",false,false);
     // test_script3("scripts/clike/test19.script",false,false);
 
     // test_methods();
-    test_closure_optimizations();
+    // test_closure_optimizations();
 }

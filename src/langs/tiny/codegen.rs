@@ -34,7 +34,7 @@ pub(super) fn compile_expr<'a>(b: &mut MiniBuilder<'a>, expr: &'a Expr<'a>) -> B
                 b.decl_var_end();
             }
         }
-        Expr::Assign(name, val, loc) => {
+        Expr::Assign(name, val, _loc) => {
             b.eval(Node::Eval(val)).set_var(name);
         }
         Expr::Block(stmts, _) => {
