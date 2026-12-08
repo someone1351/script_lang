@@ -35,7 +35,7 @@ pub(super) fn compile_expr<'a>(b: &mut MiniBuilder<'a>, expr: &'a Expr<'a>) -> B
             }
         }
         Expr::Assign(name, val, loc) => {
-            b.eval(Node::Eval(val)).loc(*loc).set_var(name);
+            b.eval(Node::Eval(val)).set_var(name);
         }
         Expr::Block(stmts, _) => {
             b.block_start(None);
@@ -93,7 +93,7 @@ pub(super) fn compile_expr<'a>(b: &mut MiniBuilder<'a>, expr: &'a Expr<'a>) -> B
                 }
             }
             if let Some(n) = name { b.loc(*loc).decl_var_start(n).result_nil().decl_var_end(); }
-            b.loc(*loc).func_start(names, variadic, *name).block_start(Some("func")).eval(Node::Eval(body)).block_end().func_end();
+            b.loc(*loc).func_start(names, variadic, *name).block_start(Some("func")).eval(Node::Eval(body)).block_end().loc(*loc).func_end();
             if let Some(n) = name { b.set_var(n); }
         }
         Expr::CallExpr { callee, args, loc } => {
