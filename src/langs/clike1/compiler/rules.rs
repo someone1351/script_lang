@@ -274,7 +274,9 @@ pub fn get_non_term<'g>(n:MyNonTerm) -> Option<&'g GrammarNode<'g,MyNonTerm,MyPr
 
         MyNonTerm::Include => &And(&[
             &Primitive(Keyword(MyKeyword::Include)),
-            &Group(&Primitive(String),MyGroup("include")),
+            &Expect(&Primitive(Symbol(MySymbol::LParen)), "paren"),
+            &Expect(&Group(&Primitive(String),MyGroup("include")), "path"),
+            &Expect(&Primitive(Symbol(MySymbol::RParen)), "closing paren"),
         ]),
 
         MyNonTerm::Expr => &Expect(&Group(&NonTerm(MyNonTerm::Or1),MyGroup("expr")),"expr"),

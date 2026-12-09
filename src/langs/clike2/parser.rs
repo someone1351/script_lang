@@ -286,7 +286,9 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                 name,
                 compound_op,
                 rhs,
-                loc,
+                name_loc:loc,
+                op_loc,
+
             }),
             HirExpr::GetChain { base, chain }
                 if matches!(

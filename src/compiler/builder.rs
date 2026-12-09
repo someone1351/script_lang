@@ -838,7 +838,7 @@ where
         while let Some(node)=working_stk.pop() {
             match node {
                 BuilderNodeType::SetLoc(loc) => {
-                    ast.set_cur_loc(loc);
+                    ast.set_loc(loc);
                 }
 				BuilderNodeType::Ast(x)=>{
                     // self.nodes.push((x,self.cur_loc));

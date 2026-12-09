@@ -4,6 +4,7 @@ use crate::Loc;
 use crate::clike2::char_input::Input2;
 
 use crate::compiler::hir::*;
+use super::format_error::*;
 
 fn parse_field<'t>(input:&mut Input2<'t>) -> Result<Option<(FormatFieldType<'t>,Loc)>,FormatError> {
     // [.] (ident | uint)

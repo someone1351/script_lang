@@ -198,7 +198,7 @@ impl<'a> Ast<'a> {
             // anon_var_decls:Vec::new(),
         }
     }
-    pub fn set_cur_loc(&mut self, loc : Loc) {
+    pub fn set_loc(&mut self, loc : Loc) {
         self.cur_loc=loc;
     }
     pub fn get_loc(&self) -> Loc {

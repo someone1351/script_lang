@@ -1,32 +1,8 @@
+
 use std::{fmt::Debug, path::Path};
-
-// use crate::builder::BuilderErrorTypeWrapper;
-
+use crate::clike2::format_error::FormatErrorType;
 use crate::hir::*;
 use crate::{ast, clike2::tokeniser2::TokenizerErrorType2, error_msg, Loc };
-// use super::super::tokenizer::TokenizerErrorType;
-
-
-
-
-#[derive(Debug,Clone,)]
-pub enum BuilderErrorType {
-
-    ContinueNotInLoop,
-    BreakNotInLoop,
-    ReturnNotInFunc,
-    Format(FormatErrorType),
-    // DuplicateFuncParam(String),
-
-}
-
-// impl BuilderErrorType {
-//     pub fn loc_err<T>(&self,loc:Loc) -> Result<T,BuilderError<BuilderErrorType>> {
-//         Err(BuilderError{ loc, error_type:self.clone() })
-//     }
-// }
-
-
 
 #[derive(Debug,Clone)]
 pub enum  TokeniserErrorType {
@@ -35,8 +11,6 @@ pub enum  TokeniserErrorType {
     ClosingComment,
     LoneCarriageReturn,
 }
-
-
 
 #[derive(Debug,Clone)]
 pub enum CompileErrorType {
@@ -47,8 +21,6 @@ pub enum CompileErrorType {
     AstCompile(ast::error::AstCompileErrorType),
     Hir(HirErrorType),
 }
-
-
 
 #[derive(Clone)]
 pub struct CompileError<'p,'t,> {

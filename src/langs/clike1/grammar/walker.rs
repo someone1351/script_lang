@@ -2158,68 +2158,118 @@ where
 
     }
 
-    fn expect_on_fail2(&mut self, ) {
+    // fn expect_on_fail2(&mut self, ) {
 
-        let Some(last)=self.stk.last_mut() else {return;}; //the func, not run on always
+    //     let Some(last)=self.stk.last_mut() else {return;}; //the func, not run on always
 
-        // let draineds=self.expect_news2.drain(last.expect_new_len2 ..).collect::<Vec<_>>();
+    //     // let draineds=self.expect_news2.drain(last.expect_new_len2 ..).collect::<Vec<_>>();
 
 
-        // // if cur.grammar.is_expect() && self.expect_news2.last().map(|x|x.expect_type.is_expect()).unwrap_or_default() {
-        // // }
+    //     // // if cur.grammar.is_expect() && self.expect_news2.last().map(|x|x.expect_type.is_expect()).unwrap_or_default() {
+    //     // // }
 
-        // let token_start_ind_max=draineds.iter().map(|x|x.tokens_start.inds2().start).max().unwrap_or(self.expect_token_start2.inds2().start);
+    //     // let token_start_ind_max=draineds.iter().map(|x|x.tokens_start.inds2().start).max().unwrap_or(self.expect_token_start2.inds2().start);
 
-        // let draineds=draineds.into_iter().filter(|x|x.tokens_start.inds2().start==token_start_ind_max).collect::<Vec<_>>();
+    //     // let draineds=draineds.into_iter().filter(|x|x.tokens_start.inds2().start==token_start_ind_max).collect::<Vec<_>>();
 
-        // if self.expect_token_start2.inds2().start< token_start_ind_max {
-        //     self.expects2.clear();
-        // }
+    //     // if self.expect_token_start2.inds2().start< token_start_ind_max {
+    //     //     self.expects2.clear();
+    //     // }
 
-        // self.expects2.extend(drained.map(|x|TempExpect2 { expect_type: x.expect_type, tokens_start: x.tokens_start }));
+    //     // self.expects2.extend(drained.map(|x|TempExpect2 { expect_type: x.expect_type, tokens_start: x.tokens_start }));
 
-        //
-        let draineds=self.expect_news2.drain(last.expect_new_len2 ..); //here
+    //     //
+    //     let draineds=self.expect_news2.drain(last.expect_new_len2 ..); //here
 
-        //first element with max token_ind
-        let drained=draineds.rev().max_by(|x,y|x.tokens_start.inds2().start.cmp(&y.tokens_start.inds2().start));
+    //     //first element with max token_ind
+    //     let drained=draineds.rev().max_by(|x,y|x.tokens_start.inds2().start.cmp(&y.tokens_start.inds2().start));
 
-        //
-        if let Some(drained)=drained {
-            // if let TempExpectType::Expect(_expect_name)=&drained.expect_type {
+    //     //
+    //     if let Some(drained)=drained {
+    //         // if let TempExpectType::Expect(_expect_name)=&drained.expect_type {
 
-                if let Some(last_token_ind)= self.expects2
-                    .get(drained.expect_len)
-                    .map(|x|x.tokens_start.inds2().start)
-                { //has self.expect.last
-                    if //expect_name.is_empty() &&
-                        drained.tokens_start.inds2().start== last_token_ind
-                    { //replace
-                        self.expects2.truncate(drained.expect_len);
+    //             if let Some(last_token_ind)= self.expects2
+    //                 .get(drained.expect_len)
+    //                 .map(|x|x.tokens_start.inds2().start)
+    //             { //has self.expect.last
+    //                 if //expect_name.is_empty() &&
+    //                     drained.tokens_start.inds2().start== last_token_ind
+    //                 { //replace
+    //                     self.expects2.truncate(drained.expect_len);
 
-                        if drained.tokens_start.inds2().start >= self.expect_token_start2.inds2().start {
-                            self.expects2.push(TempExpect2 { expect_type: drained.expect_type, tokens_start: drained.tokens_start.clone() });
-                        }
-                    }
-                } else {
-                    if drained.tokens_start.inds2().start >= self.expect_token_start2.inds2().start {
-                        self.expects2.push(TempExpect2 { expect_type: drained.expect_type, tokens_start: drained.tokens_start.clone() });
+    //                     if drained.tokens_start.inds2().start >= self.expect_token_start2.inds2().start {
+    //                         self.expects2.push(TempExpect2 { expect_type: drained.expect_type, tokens_start: drained.tokens_start.clone() });
+    //                     }
+    //                 }
+    //             } else {
+    //                 if drained.tokens_start.inds2().start >= self.expect_token_start2.inds2().start {
+    //                     self.expects2.push(TempExpect2 { expect_type: drained.expect_type, tokens_start: drained.tokens_start.clone() });
+    //                 }
+    //             }
+    //         // } else {
+    //         //     if drained.tokens_start.inds2().start >= self.expect_token_start2.inds2().start {
+    //         //         self.expects2.push(TempExpect2 { expect_type: drained.expect_type, tokens_start: drained.tokens_start.clone() });
+    //         //     }
+    //         // }
+
+    //         if drained.tokens_start.inds2().start > self.expect_token_start2.inds2().start {
+    //             self.expect_token_start2=drained.tokens_start;
+    //         }
+    //     }
+
+    //     //
+    //     last.expect_len2=self.expects2.len();
+
+    // }
+
+    //google
+    fn expect_on_fail2(&mut self) {
+        let Some(last) = self.stk.last_mut() else { return; };
+        let draineds = self.expect_news2.drain(last.expect_new_len2..);
+        let drained = draineds
+            .rev()
+            .max_by(|x, y| x.tokens_start.inds2().start.cmp(&y.tokens_start.inds2().start));
+
+        if let Some(drained) = drained {
+            let start_ind = drained.tokens_start.inds2().start;
+
+            if let Some(last_token_ind) = self
+                .expects2
+                .get(drained.expect_len)
+                .map(|x| x.tokens_start.inds2().start)
+            {
+                if start_ind == last_token_ind {
+                    self.expects2.truncate(drained.expect_len);
+                    if start_ind >= self.expect_token_start2.inds2().start
+                        && !self.expects2.iter().any(|x| {
+                            x.expect_type == drained.expect_type
+                                && x.tokens_start.inds2().start == start_ind
+                        })
+                    {
+                        self.expects2.push(TempExpect2 {
+                            expect_type: drained.expect_type,
+                            tokens_start: drained.tokens_start.clone(),
+                        });
                     }
                 }
-            // } else {
-            //     if drained.tokens_start.inds2().start >= self.expect_token_start2.inds2().start {
-            //         self.expects2.push(TempExpect2 { expect_type: drained.expect_type, tokens_start: drained.tokens_start.clone() });
-            //     }
-            // }
+            } else if start_ind >= self.expect_token_start2.inds2().start
+                && !self.expects2.iter().any(|x| {
+                    x.expect_type == drained.expect_type
+                        && x.tokens_start.inds2().start == start_ind
+                })
+            {
+                self.expects2.push(TempExpect2 {
+                    expect_type: drained.expect_type,
+                    tokens_start: drained.tokens_start.clone(),
+                });
+            }
 
-            if drained.tokens_start.inds2().start > self.expect_token_start2.inds2().start {
-                self.expect_token_start2=drained.tokens_start;
+            if start_ind > self.expect_token_start2.inds2().start {
+                self.expect_token_start2 = drained.tokens_start;
             }
         }
 
-        //
-        last.expect_len2=self.expects2.len();
-
+        last.expect_len2 = self.expects2.len();
     }
 
 
@@ -3163,7 +3213,13 @@ where
 
 
     fn expecteds_string2(&self) -> String {
-        self.expects2.iter().rev().map(|x|x.expect_type.to_string()).collect::<Vec<_>>().join(", ")
+        self.expects2.iter().rev().map(|x|{
+            // format!("({}, {:?})",
+                x.expect_type.to_string()
+            //     ,x.tokens_start,
+            // )
+
+        }).collect::<Vec<_>>().join(", ")
     }
 
 

@@ -57,6 +57,8 @@ impl JmpCond {
             Self::NotUndefined => Self::Undefined,
             Self::Nil => Self::NotNil,
             Self::NotNil => Self::Nil,
+
+            //not used, instead if result is void, then throw voiderr
             // Self::Void => Self::NotVoid,
             // Self::NotVoid => Self::Void,
         }

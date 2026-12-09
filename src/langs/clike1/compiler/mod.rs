@@ -1224,7 +1224,7 @@ impl Compiler {
                             }
                             format::FormatItem::Placeholder(placeholder) => {
                                 match placeholder {
-                                    format::Placeholder::Positional(loc) => {
+                                    format::FormatPlaceholder::Positional(loc) => {
                                         if let Some(x)=top_group.child(j) {
                                             builder
                                                 .param_push()
@@ -1239,7 +1239,7 @@ impl Compiler {
                                         }
 
                                     }
-                                    format::Placeholder::Var { name, loc, chain } => {
+                                    format::FormatPlaceholder::Var { name, loc, chain } => {
                                         builder
                                             .param_push() //prev str
                                             .loc(loc)
@@ -1262,7 +1262,7 @@ impl Compiler {
                                                 builder.param_push();
 
                                                 match a {
-                                                    format::Access::Field(field_type, loc) => {
+                                                    format::FormatAccess::Field(field_type, loc) => {
                                                         builder.loc(loc);
 
                                                         match field_type {
@@ -1279,7 +1279,7 @@ impl Compiler {
                                                             .swap()
                                                             .call_method("_field", 2);
                                                     }
-                                                    format::Access::Index(x, loc) => {
+                                                    format::FormatAccess::Index(x, loc) => {
                                                         builder
                                                             .loc(loc)
                                                             .result_int(x)

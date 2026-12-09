@@ -1,6 +1,5 @@
 use core::panic;
 use std::{fmt::Debug, num::{ParseFloatError, ParseIntError}, path::Path};
-
 use crate::{clike1::{char_input::Input2, compiler::{error::CompileError, CompileErrorType}}, Loc};
 
 #[derive(Debug,Clone)]
@@ -32,13 +31,10 @@ pub enum MySymbol {
     SetMul, // *=
     SetDiv, // /=
     SetMod, // %=
-    // SetNot, // !=
 
     SetBitXor, // ^=
     SetBitAnd, // &=
     SetBitOr, // |=
-    // SetBitNot, // ~=
-
 
     BitAnd, // &
     BitOr, // |
@@ -193,6 +189,7 @@ pub enum TokenType<'t> {
     Float(f64),
     Eol,
 }
+
 pub struct Token<'t> {
     pub start_loc:Loc,
     pub end_loc:Loc,
@@ -456,10 +453,7 @@ fn tokenise_ws<'t>(input:&mut Input2<'t>) -> Result<Option<Token<'t>>,(CompileEr
     Ok(None)
 }
 
-pub fn tokenise2<'p,'t,>(
-    src:&'t str,
-    path:Option<&'p Path>,
-) -> Result<Vec<Token<'t>>, CompileError<'p,'t>> {
+pub fn tokenise2<'p,'t,>(src:&'t str,path:Option<&'p Path>,) -> Result<Vec<Token<'t>>, CompileError<'p,'t>> {
 
     let mut input=Input2::new(src,Loc::one());
     let mut tokens = Vec::with_capacity(src.len() / 5);

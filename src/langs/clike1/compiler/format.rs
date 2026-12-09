@@ -16,36 +16,33 @@ pub enum  FormatErrorType {
     Int(ParseIntError),
 }
 
-
 #[derive(Debug, Clone)]
 pub enum FieldType<'t> {
     Index(i64),
     Name(&'t str),
 }
 
-
 #[derive(Debug, Clone)]
-pub enum Access<'t> {
+pub enum FormatAccess<'t> {
     Field(FieldType<'t>, Loc),
     Index(i64, Loc),
 }
 
 #[derive(Debug, Clone)]
-pub enum Placeholder<'t> {
+pub enum FormatPlaceholder<'t> {
     Positional(Loc),
     Var {
         name: &'t str,
         loc: Loc,
-        chain: Vec<Access<'t>>,
+        chain: Vec<FormatAccess<'t>>,
     },
 }
 
 #[derive(Debug, Clone)]
 pub enum FormatItem<'t> {
     Text(&'t str),
-    Placeholder(Placeholder<'t>),
+    Placeholder(FormatPlaceholder<'t>),
 }
-
 
 fn parse_field<'t>(input:&mut Input2<'t>) -> Result<Option<(FieldType<'t>,Loc)>,BuilderError<BuilderErrorType>> {
     // [.] (ident | uint)
@@ -189,7 +186,7 @@ fn parse_identifier<'t>(input: &mut Input2<'t>) -> Option<(&'t str,Loc)> {
 
 }
 
-fn parse_placeholder<'t>(input:&mut Input2<'t>) -> Result<Option<Placeholder<'t>>,BuilderError<BuilderErrorType>> {
+fn parse_placeholder<'t>(input:&mut Input2<'t>) -> Result<Option<FormatPlaceholder<'t>>,BuilderError<BuilderErrorType>> {
     // placeholder    => [{] (var_chain)? [}]
     // var_chain      => ident (field_access | index_access)*
 
@@ -211,19 +208,19 @@ fn parse_placeholder<'t>(input:&mut Input2<'t>) -> Result<Option<Placeholder<'t>
 
         loop {
             if let Some((x,loc))=parse_field(input)? {
-                chain.push(Access::Field(x, loc));
+                chain.push(FormatAccess::Field(x, loc));
                 continue;
             }
             if let Some((x,loc))=parse_index(input)? {
-                chain.push(Access::Index(x, loc));
+                chain.push(FormatAccess::Index(x, loc));
                 continue;
             }
 
             break;
         }
-        Placeholder::Var { name, loc: var_loc, chain, }
+        FormatPlaceholder::Var { name, loc: var_loc, chain, }
     } else {
-        Placeholder::Positional(start_loc)
+        FormatPlaceholder::Positional(start_loc)
     };
 
     //

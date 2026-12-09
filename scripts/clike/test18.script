@@ -13,3 +13,5 @@ obj.myfunc();
 
 obj.myfunc(2);
 println("obj len is {}",obj.len());
+
+var a=include("incl.script")

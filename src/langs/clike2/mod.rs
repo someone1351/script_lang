@@ -4,6 +4,7 @@ pub mod format;
 pub mod char_input;
 pub mod tokeniser2;
 pub mod parser;
+pub mod format_error;
 
 use crate::ast::Ast;
 use crate::clike2::tokeniser2::{tokenise2, Token};
