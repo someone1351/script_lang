@@ -330,14 +330,14 @@ pub fn test_closure_optimizations() {
 }
 fn main() {
 
-    // let path=PathBuf::from("scripts/clike/test_suite.script");
-    // println!("\n======= old compiler ======= ");
-    // test_script3(&path,false,false);
-    // println!("\n======= new compiler ======= ");
-    // test_script3(&path,false,true);
-    // println!("");
+    let path=PathBuf::from("scripts/clike/test_suite.script");
+    println!("\n======= old compiler ======= ");
+    test_script3(&path,false,false);
+    println!("\n======= new compiler ======= ");
+    test_script3(&path,false,true);
+    println!("");
 
-    test_script3("scripts/clike/test18.script",false,false);
+    // test_script3("scripts/clike/test18.script",false,false);
     // test_script3("scripts/clike/test19.script",false,false);
 
     // test_methods();

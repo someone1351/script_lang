@@ -781,18 +781,22 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             }
             TokenType::Keyword(MyKeyword::Include) => {
                 self.advance();
+                self.expect_symbol(MySymbol::LParen, "paren")?;
                 let Some(str_tok) = self.peek() else {
-                    return Err(self.expected("string"));
+                    return Err(self.expected("path"));
                 };
-                if let TokenType::String(path, _) = &str_tok.token_type {
+                let (p, sloc) = if let TokenType::String(path, _) = &str_tok.token_type {
                     let p = path.as_str();
                     let sloc = str_tok.start_loc;
                     self.advance();
-                    Ok(HirExpr::Include(p, sloc))
+                    (p, sloc)
                 } else {
-                    Err(self.expected("string"))
-                }
+                    return Err(self.expected("path"));
+                };
+                self.expect_symbol(MySymbol::RParen, "closing paren")?;
+                Ok(HirExpr::Include(p, sloc))
             }
+
             TokenType::Keyword(MyKeyword::If) => self.parse_if(),
             TokenType::Keyword(MyKeyword::For) => self.parse_for(),
             TokenType::Keyword(MyKeyword::While) => self.parse_while(),

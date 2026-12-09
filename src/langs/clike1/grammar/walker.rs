@@ -2142,16 +2142,28 @@ where
 
 
         self.expect_news2.truncate(last.expect_new_len2);
+        let furthest_start = self.expect_token_start2.inds2().start;
 
 
         //
         let drained_expects=self.expects2.drain(last.expect_len2 ..)
-            .filter(|x|x.tokens_start.inds2().start==self.expect_token_start2.inds2().start)
+            .filter(|x|x.tokens_start.inds2().start==furthest_start)
             ;
 
         //
         self.expects_temp2.extend(drained_expects);
-        self.expects2.extend(self.expects_temp2.drain(0..));
+        // self.expects2.extend(self.expects_temp2.drain(0..));
+
+        //google (remove dups)
+        for item in self.expects_temp2.drain(0..) {
+            let start_ind = item.tokens_start.inds2().start;
+
+            if !self.expects2.iter().any(|x| {
+                x.expect_type == item.expect_type && x.tokens_start.inds2().start == start_ind
+            }) {
+                self.expects2.push(item);
+            }
+        }
 
         //
         last.expect_len2=self.expects2.len();
@@ -2222,7 +2234,7 @@ where
 
     // }
 
-    //google
+    //google (for removing dups)
     fn expect_on_fail2(&mut self) {
         let Some(last) = self.stk.last_mut() else { return; };
         let draineds = self.expect_news2.drain(last.expect_new_len2..);
