@@ -2141,18 +2141,17 @@ where
         );
     }
     fn expect_on_success2(&mut self, ) {
-
         let Some(last)=self.stk.last_mut() else {return;}; //the func, not run on always... does now
-
 
         self.expect_news2.truncate(last.expect_new_len2);
         let furthest_start = self.expect_token_start2.inds2().start;
-
+        let drain_start = last.expect_len2.min(self.expects2.len()); //google
 
         //
-        let drained_expects=self.expects2.drain(last.expect_len2 ..)
-            .filter(|x|x.tokens_start.inds2().start==furthest_start)
-            ;
+        let drained_expects=self.expects2
+            // .drain(last.expect_len2 ..)
+            .drain(drain_start..) //google
+            .filter(|x|x.tokens_start.inds2().start==furthest_start);
 
         //
         self.expects_temp2.extend(drained_expects);
@@ -2240,7 +2239,9 @@ where
 
     //google (for removing dups)
     fn expect_on_fail2(&mut self) {
-        let Some(last) = self.stk.last_mut() else { return; };
+        let Some(last) = self.stk.last_mut() else {
+            return;
+        };
         let draineds = self.expect_news2.drain(last.expect_new_len2..);
         let drained = draineds
             .rev()
@@ -2250,44 +2251,36 @@ where
             let start_ind = drained.tokens_start.inds2().start;
             let furthest_ind = self.expect_token_start2.inds2().start;
 
-            if let Some(last_token_ind) = self
-                .expects2
-                .get(drained.expect_len)
-                .map(|x| x.tokens_start.inds2().start)
-            {
-                if start_ind == last_token_ind {
-                    self.expects2.truncate(drained.expect_len);
-                    if start_ind >= self.expect_token_start2.inds2().start
-                        && !self.expects2.iter().any(|x| {
-                            x.expect_type == drained.expect_type
-                                && x.tokens_start.inds2().start == start_ind
-                        })
-                    {
-                        self.expects2.push(TempExpect2 {
-                            expect_type: drained.expect_type,
-                            tokens_start: drained.tokens_start.clone(),
-                        });
+            if start_ind >= furthest_ind {
+                if let Some(last_token_ind) = self
+                    .expects2
+                    .get(drained.expect_len)
+                    .map(|x| x.tokens_start.inds2().start)
+                {
+                    if start_ind == last_token_ind {
+                        self.expects2.truncate(drained.expect_len);
                     }
                 }
-            } else if start_ind >= self.expect_token_start2.inds2().start
-                && !self.expects2.iter().any(|x| {
+
+                if !self.expects2.iter().any(|x| {
                     x.expect_type == drained.expect_type
                         && x.tokens_start.inds2().start == start_ind
-                })
-            {
-                self.expects2.push(TempExpect2 {
-                    expect_type: drained.expect_type,
-                    tokens_start: drained.tokens_start.clone(),
-                });
-            }
+                }) {
+                    self.expects2.push(TempExpect2 {
+                        expect_type: drained.expect_type,
+                        tokens_start: drained.tokens_start.clone(),
+                    });
+                }
 
-            if start_ind > self.expect_token_start2.inds2().start {
-                self.expect_token_start2 = drained.tokens_start;
+                if start_ind > furthest_ind {
+                    self.expect_token_start2 = drained.tokens_start;
+                }
             }
         }
 
         last.expect_len2 = self.expects2.len();
     }
+
 
 
 
