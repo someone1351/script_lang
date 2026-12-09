@@ -1779,7 +1779,11 @@ where
         //why was this previously commented out?
         //  because grammar could finish without parsing anything due to optionals
         //  and then not report any errors
-        // self.expected2_on_success();
+        // self.expect_on_success2();
+
+        if self.expect_token_start2.inds2().start > cur.tokens.inds2().start {
+            self.expect_on_success2();
+        }
     }
 
     fn grammar_never(&mut self,cur :Work<'g,NT,P,GR,TS>,) {
@@ -2244,6 +2248,7 @@ where
 
         if let Some(drained) = drained {
             let start_ind = drained.tokens_start.inds2().start;
+            let furthest_ind = self.expect_token_start2.inds2().start;
 
             if let Some(last_token_ind) = self
                 .expects2
@@ -3968,7 +3973,7 @@ where
                 println!("");
                 println!("=>{c:4}: {grammar}, ps={ps:?}, success={success_len}, fail={fail_len}, first={first}",);
 
-                if true {
+                if false {
                     println!("        all_groups2.len={all_groups2_len}, group_len2={group_len2}, all_group_news2.len={all_group_news2_len}, group_new_len2={group_new_len2}, ",);
                     println!("        gs2=[{all_groups2}]");
                     println!("        gsn2=[{all_group_news2}]");
@@ -3983,7 +3988,7 @@ where
                     //     println!("            gn{i}:{:?} :: {:?}",g.name,g.tokens.clone());
                     // }
                 }
-                if true {
+                if false {
                     // println!("        and_id={and_id}, groups.len={groups_len2}, group_ind={group_ind}, group_len={group_len}, gs={temp_groups:?}",);
                     // println!("        groups.len={all_groups_len1}, group_ind={group_ind}, group_len={group_len},",);
                     // println!("        gs1=[{all_groups1}]");
@@ -4016,7 +4021,7 @@ where
                 }
 
                 //
-                if false {
+                if true {
                     println!("        expect2_new_len={expect_new_len2:?} ({}), expect_len2={expect_len2} ({})",self.expect_news2.len(),self.expects2.len(),);
                     // println!("        in_expect={in_expect}");
                     println!("        expect_news2=[{}]",
@@ -4198,7 +4203,9 @@ where
                 }
 
                 //
-                println!("        tokens {tokens:?}");
+                if false {
+                    println!("        tokens {tokens:?}");
+                }
             }
 
             //
