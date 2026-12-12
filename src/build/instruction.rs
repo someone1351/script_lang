@@ -44,7 +44,7 @@ pub enum JmpCond {
     True,False,
     Undefined,NotUndefined,
     Nil, NotNil,
-    // Void,NotVoid,
+    Void,NotVoid,
 }
 
 impl JmpCond {
@@ -58,9 +58,8 @@ impl JmpCond {
             Self::Nil => Self::NotNil,
             Self::NotNil => Self::Nil,
 
-            //not used, instead if result is void, then throw voiderr
-            // Self::Void => Self::NotVoid,
-            // Self::NotVoid => Self::Void,
+            Self::Void => Self::NotVoid,
+            Self::NotVoid => Self::Void,
         }
     }
 }
@@ -94,7 +93,7 @@ pub enum Instruction {
 
     StackPush,
     StackLocals{amount:u16},
-    StackPop{amount:u16},
+    StackPop{amount:u16}, //doesn't put popped val on result ...
     StackSwap,
     StackRotRight,
     StackRotLeft,

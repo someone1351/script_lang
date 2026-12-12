@@ -382,7 +382,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     return Err(MachineError::from_machine(self, MachineErrorType::JmpErr(instr_pos)));
                 }
 
-                if self.result_val_ref().is_void() {
+                if
+                    !matches!(cond, JmpCond::None | JmpCond::Void | JmpCond::NotVoid) && //google
+                    self.result_val_ref().is_void()
+                {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
 
@@ -394,8 +397,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     JmpCond::NotUndefined => !self.result_val_ref().is_undefined(),
                     JmpCond::Nil => self.result_val_ref().is_nil(),
                     JmpCond::NotNil => !self.result_val_ref().is_nil(),
-                    // JmpCond::Void => self.result_val_ref().is_void(),
-                    // JmpCond::NotVoid => !self.result_val_ref().is_void(),
+                    JmpCond::Void => self.result_val_ref().is_void(),
+                    JmpCond::NotVoid => !self.result_val_ref().is_void(),
                 };
 
                 if b {

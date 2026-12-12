@@ -1,3 +1,11 @@
+/*
+TODO:
+
+* currently if lhs/rhs are different, rhs is converted to lhs
+** instead, do same but if err, try convert lhs to rhs
+*** or if sub uint from uint ...
+*/
+
 use std::cmp::Ordering;
 use std::fmt::Display;
 use std::num::ParseIntError;
@@ -59,6 +67,22 @@ impl IntVal {
     pub fn bit_not(self) -> Self {
         int_expr_single!(self, (!a).into(), a)
     }
+
+    pub fn bit_and(self, other: Self) -> Result<Self, IntValErr> {
+        let other = other.to_same(self)?;
+        int_expr_double!(self, other, Ok((a & b).into()), a, b)
+    }
+
+    pub fn bit_or(self, other: Self) -> Result<Self, IntValErr> {
+        let other = other.to_same(self)?;
+        int_expr_double!(self, other, Ok((a | b).into()), a, b)
+    }
+
+    pub fn bit_xor(self, other: Self) -> Result<Self, IntValErr> {
+        let other = other.to_same(self)?;
+        int_expr_double!(self, other, Ok((a ^ b).into()), a, b)
+    }
+
 
     pub fn abs(self) -> Self {
         int_expr_single_else_signed!(self,a.abs().into(),self,a)

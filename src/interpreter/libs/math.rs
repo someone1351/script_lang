@@ -305,6 +305,27 @@ pub fn register_int<C:CoreType>(lib_scope : &mut LibScope<C>) {
         Ok(context.param(0).as_int().bit_not().into())
     }).int().end();
 
+    //bit_and(int,int)
+    lib_scope.method("bit_and", |context| {
+        let a = context.param(0).as_int();
+        let b = context.param(1).as_int();
+        Ok(a.bit_and(b)?.into())
+    }).int().int().end();
+
+    //bit_or(int,int)
+    lib_scope.method("bit_or", |context| {
+        let a = context.param(0).as_int();
+        let b = context.param(1).as_int();
+        Ok(a.bit_or(b)?.into())
+    }).int().int().end();
+
+    //bit_xor(int,int)
+    lib_scope.method("bit_xor", |context| {
+        let a = context.param(0).as_int();
+        let b = context.param(1).as_int();
+        Ok(a.bit_xor(b)?.into())
+    }).int().int().end();
+
     //add(int,int)
     lib_scope.method("add",|context|{
         let a=context.param(0).as_int();

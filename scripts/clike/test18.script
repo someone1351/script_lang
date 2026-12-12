@@ -1,3 +1,8 @@
+a.x.y.z
+
+a.0[3].y().z.w=4;
+
+/*
 //3&&void
 println(
     "val = {}",
@@ -15,3 +20,4 @@ obj.myfunc(2);
 println("obj len is {}",obj.len());
 
 var a=include("incl.script")
+*/

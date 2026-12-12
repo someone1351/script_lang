@@ -221,6 +221,7 @@ impl Compiler {
         // // }
 
         let walk=walker.get_walk2();
+        super::grammar::utils::groups_debug_print(walk.root(),false);
 
         // // //     println!("2_____");
         // // //     for (i,g) in walk.groups.iter().enumerate() {
@@ -600,139 +601,156 @@ impl Compiler {
 
             "set_field"|"set_index" => {
                 let postfixes = top_group.child(0).unwrap();
-                let op = top_group.child(1).unwrap();
-                let expr = top_group.child(2).unwrap();
-
-                let func=match op.name2().unwrap().0 {
-                    "add" => "add",
-                    "sub" => "sub",
-                    "mul" => "mul",
-                    "div" => "div",
-                    "mod" => "mod",
-                    "and" => "and",
-                    "or" => "or",
-                    "xor" => "xor",
-                    "eq" => "",
-                    _ => {panic!("");}
-                    };
-
                 let var=postfixes.child(0).unwrap();
-                let fields=postfixes.child(1).unwrap();
+                let field_index_calls=postfixes.child(1).unwrap();
+                let op = top_group.child(1).unwrap();
+                let to_expr = top_group.child(2).unwrap();
+                let end_field_index = field_index_calls.child_num()-1;
 
+                //
+                let last_call_chain_ind = (0..end_field_index).rev().find(|&i|{
+                    let c = field_index_calls.child(i).unwrap();
+                    c.name2().unwrap().0=="call_val" || c.name2().unwrap().0=="call_field"
+                });
+
+                //
+                let wb_start = last_call_chain_ind.map(|i| i + 1).unwrap_or(0); //google
 
                 //
                 builder.eval(var); //self
 
-                //
-                let last_call_ind = (0..fields.child_num()-1).rev().find(|&i|{
-                    let c = fields.child(i).unwrap();
-                    c.name2().unwrap().0=="call_val" || c.name2().unwrap().0=="call_field"
-                }).unwrap_or(0);
-
-                //
-                if fields.child_num() != 1 {
-                    //get field(s), index(s), call(s)
-                    for i in last_call_ind..fields.child_num()-1 {
-                        let field=fields.child(i).unwrap();
-
-                        builder
-                            .param_push() //self, dup
-                            .eval(field) //evals field|index
-                            ;
-                    }
-
-                    //
-                    builder.param_push(); //dup
+                //every field or index or call up to wb start
+                for i in 0..wb_start  { //postfixes.children()
+                    builder.eval(field_index_calls.child(i).unwrap()); //use prev result, get and/or call field/ind/method
                 }
 
                 //
-                builder
-                    .param_push() //self
-                    ;
+                builder.block_start(None); //writeback escape block
 
-                //
-                if !func.is_empty() {
-                    builder
-                        .eval(fields.child(fields.child_num()-1).unwrap()) //evals field|index
-                        // .loc(expr.tokens().start_loc())
-                        .param_push() //prev_val
-                        ;
-                }
-
-                //
-                builder
-
-                    .eval(expr)
-                    .param_push()  //to
-                ;
-
-                //
-                if !func.is_empty() {
-                    builder
-                        .swap()
-                        .loc(op.tokens().start_loc())
-                        .call_method(func, 2)
-                        .param_push() //prev_val+to
-                        ;
-                }
-
-                //
-                {
-                    let field=fields.child(fields.child_num()-1).unwrap(); //field|index
-                    let field_inner=field.child(0).unwrap(); //field_name|field_index|expr
-                    // let is_symbol=field_inner.name()=="field_name";
+                //forward write-back
+                //every field or index from last call to second last field/index
+                for i in wb_start..end_field_index {
+                    let field=field_index_calls.child(i).unwrap();
+                    let field_inner = field.child(0).unwrap();
                     let func = match field_inner.name2().unwrap().0 {
-                        "field_name"|"field_index" => "_field",
+                        "field_name" | "field_index" => "_field",
                         "expr" => "_index",
                         _ => panic!(""),
                     };
 
-
                     builder
-                        .eval(field_inner) //evals field_name|field_index|expr
-                        .param_push() //field
+                        .param_push() // container (for writeback set)
+                        .param_push() // container_dup (for get)
 
-                        .rot_left() //todo remove
+                        .eval(field_inner) //key
+                        .param_push() // key (for writeback set)
+                        .param_push() // key_dup (for get)
 
                         .loc(field.tokens().start_loc())
-                        // .set_field(is_symbol, true) //why need islast? non last are optional?
-                        .call_method(func, 3)
+                        .rot_left()
+                        .call_method(func, 2) //get, result = child_container
                         ;
                 }
 
-                //set remaing fields chain
-                for i in (0..fields.child_num()-1).rev() {
-                    let field=fields.child(i).unwrap();  //field|index
-                    let field_inner=field.child(0).unwrap(); //field_name|field_index|expr
-                    // let is_symbol=field_inner.name()=="field_name";
+                //
+                let end_field = field_index_calls.child(end_field_index).unwrap();
+                let end_field_inner = end_field.child(0).unwrap();
+                let end_field_func = match end_field_inner.name2().unwrap().0 {
+                    "field_name" | "field_index" => "_field",
+                    "expr" => "_index",
+                    _ => panic!(""),
+                };
 
-                    let func=match field_inner.name2().unwrap().0{ //google says so
-                        "field_name"|"field_index"=>"_field",
-                        "expr"=>"_index",
-                        _=>panic!(""),
+                //
+                builder.param_push(); // target_container for setter
+
+                //
+                let op_method=match op.name2().unwrap().0 {
+                    "add" => "add", "sub" => "sub", "mul" => "mul", "div" => "div", "mod" => "mod",
+                    "bit_and" => "bit_and", "bit_or" => "bit_or", "bit_xor" => "bit_xor",
+                    "and" => "and", "or" => "or",
+                    "eq" => "", _ => {panic!("");},
+                };
+
+                //
+                if !op_method.is_empty() {
+                    builder.param_push(); // target_container_dup (for get)
+                }
+
+                //get end
+                builder
+                    .eval(end_field_inner) //key
+                    .param_push(); // key, for set
+
+                //
+                if !op_method.is_empty() {
+                    builder
+                        .param_push() // key (for get)
+                        .rot_left()
+                        .loc(end_field.tokens().start_loc())
+                        .call_method(end_field_func, 2) //end_val
+                        .param_push(); // push end_val
+                }
+
+                //to_val
+                builder.eval(to_expr);
+
+                //op method
+                if !op_method.is_empty() {
+                    builder
+                        .param_push() // push to_val
+                        .loc(op.tokens().start_loc())
+                        .swap() //so in expected order
+                        .call_method(op_method, 2) // result = new to val
+                        ;
+                }
+
+                //
+                builder
+                    .param_push() //original or new to_val
+                    .swap() // [.., container,key,to] => [.., container,to,key]
+                    .rot_left() // [.., container,to,key] => [.., to,key,container]
+                    .loc(end_field.tokens().start_loc())
+                    .call_method(end_field_func, 3); // pops 3 params, result = setter return value (Void or updated container)
+
+
+
+                //reverse writeback
+                for i in (wb_start..end_field_index).rev() {
+                    let field = field_index_calls.child(i).unwrap();
+                    let field_inner = field.child(0).unwrap();
+                    let func = match field_inner.name2().unwrap().0 {
+                        "field_name" | "field_index" => "_field",
+                        "expr" => "_index",
+                        _ => panic!(""),
                     };
 
-                    if i!=0 {
-                        builder
-                            .swap()
-                            .dup()
-                            .rot_left()
-                            ;
-                    }
-
-                    builder
-                        .eval(field_inner) //evals field_name|field_index|expr
-                        .param_push() //field
-
-                        .rot_left() //todo remove
-
-                        // .loc(field_inner.tokens().start_loc())
-                        .loc(field.tokens().start_loc()) //google
-                        // .set_field(is_symbol, false)
-                        .try_call_method(func, 3)
-                        .pop_params(3)
-                        ;
+                    // builder
+                    //     .anon_jmp(JmpCond::Void, "wb_skip", Some(i))
+                    //     .param_push()
+                    //     .swap()
+                    //     .rot_left()
+                    //     .loc(field.tokens().start_loc())
+                    //     .call_method(func, 3)
+                    //     .anon_jmp(JmpCond::None, "wb_next", Some(i))
+                    //     .anon_label_ext("wb_skip", Some(i))
+                    //     .pop_params(2)
+                    //     .anon_label_ext("wb_next", Some(i));
                 }
+
+                //root var writeback
+                if last_call_chain_ind.is_none() && var.name2().map(|g| g.0) == Some("primitive") {
+                    if let Some(tok) = var.tokens().first() {
+                        if let TokenType::Identifier(root_name) = tok.token_type {
+                            builder
+                                .loc(tok.start_loc)
+                                .set_var_ext(root_name, true);
+                        }
+                    }
+                }
+
+                //
+                builder.block_end(); //writeback escape block
             }
             "call_val" => {
                 let params=top_group.child(0).unwrap();
@@ -806,27 +824,27 @@ impl Compiler {
                     .block_end() //todo remove
                     ;
             }
-            "call_path_field" => { //google says so
-                let field = top_group.child(0).unwrap();
-                let field_name = field.tokens().identifier().unwrap();
-                let params = top_group.child(1).unwrap();
+            // "call_path_field" => { //google says so
+            //     let field = top_group.child(0).unwrap();
+            //     let field_name = field.tokens().identifier().unwrap();
+            //     let params = top_group.child(1).unwrap();
 
-                builder
-                    .param_push() //self
-                    .eval(field)
-                    .param_push() //field
-                    .swap()
-                    .loc(top_group.tokens().start_loc())
-                    .call_method("_field", 2)
+            //     builder
+            //         .param_push() //self
+            //         .eval(field)
+            //         .param_push() //field
+            //         .swap()
+            //         .loc(top_group.tokens().start_loc())
+            //         .call_method("_field", 2)
 
-                    .block_start(None)
-                        .decl_anon_var("callee") //field_val
-                        .eval(params) //call params
-                        .get_anon_var("callee")
-                        .loc(top_group.tokens().start_loc())
-                        .call_result(params.child_num(), Some(field_name))
-                    .block_end();
-            }
+            //         .block_start(None)
+            //             .decl_anon_var("callee") //field_val
+            //             .eval(params) //call params
+            //             .get_anon_var("callee")
+            //             .loc(top_group.tokens().start_loc())
+            //             .call_result(params.child_num(), Some(field_name))
+            //         .block_end();
+            // }
 
             "call_func" => {
                 let name= top_group.child(0).unwrap().tokens();

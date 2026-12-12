@@ -112,6 +112,7 @@ pub enum AstNodeType<'a> {
     SetVar{
         name:&'a str,var:AstAccessVar,anon_id:Option<usize>,
         is_init:bool, //google
+        allow_const:bool,
     },
     CallVarOrMethod{
         name:&'a str,params_num:usize,var:AstAccessVar,anon_id:Option<usize>,

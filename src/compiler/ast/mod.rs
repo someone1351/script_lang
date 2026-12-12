@@ -1,3 +1,5 @@
+//todo put lcos on ast instrs, instead of using set_loc
+
 
 // mod ast;
 pub mod error;
@@ -282,7 +284,7 @@ impl<'a> Ast<'a> {
             let stack_pushed_num=self.get_node(child_node_ind).stack_pushed_num;
 
             if stack_pushed_num!=0 {
-                return Err(AstError::LocalPushValuesNotZero(stack_pushed_num));
+                return Err(AstError::PushValuesNotZero(stack_pushed_num));
             }
         }
 
@@ -311,8 +313,10 @@ impl<'a> Ast<'a> {
         Ok(())
     }
 
+    //doesn't work properly? and useless anyway, only pops current body, easier to do manually?
     pub fn pop_all_params(&mut self) {
-        let params = self.last_node().stack_pushed_num;
+        // let params = self.last_node().stack_pushed_num;
+        let params = self.body_stack_pushed_num(self.body_node_ind);
 
         if params > 0 {
             self.add_next(AstNodeType::StackPop(params));
@@ -321,7 +325,7 @@ impl<'a> Ast<'a> {
     }
 
     pub fn pop_params(&mut self,params_num:usize) -> Result<(), AstError> {
-        if self.last_node().stack_pushed_num < params_num {
+        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
@@ -410,10 +414,26 @@ impl<'a> Ast<'a> {
         // }
 
         //
+        {
+            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+
+            if self.last_node().stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(stack_pushed_num));
+            }
+        }
+
+        //
         let mut cur_node_ind = self.body_node_ind;
         let mut i =0;
 
-        while let AstNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type {
+        // while let AstNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type
+
+        loop {
+            //node is the child block being stepped out of,
+            let node=self.nodes.get(cur_node_ind).unwrap();
+            let AstNodeType::Block{..} = node.node_type else {break;};
+
+            //
             if i==block_offset {
                 self.add_next(AstNodeType::ToBlockStart{
                     cond,
@@ -422,10 +442,16 @@ impl<'a> Ast<'a> {
                 });
                 // return Ok(true);
                 return Ok(());
-            } else {
-                cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
-                i+=1;
             }
+
+            //check pushed params in the enclosing parent block (node.parent)
+            if node.stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+            }
+
+            //
+            cur_node_ind = node.parent.unwrap();
+            i+=1;
         }
 
         // Ok(false)
@@ -438,12 +464,29 @@ impl<'a> Ast<'a> {
         // if stack_pushed_num!=0 {
         //     return Err(AstError::LocalPushValuesNotZero(stack_pushed_num));
         // }
+        //
+
+        //
+        {
+            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+
+            if self.last_node().stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(stack_pushed_num));
+            }
+        }
 
         //
         let mut cur_node_ind = self.body_node_ind;
         let mut i =0;
 
-        while let AstNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type {
+        // while let AstNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type
+
+        loop {
+            //node is the child block being stepped out of,
+            let node=self.nodes.get(cur_node_ind).unwrap();
+            let AstNodeType::Block{..} = node.node_type else {break;};
+
+            //
             if i==block_offset {
                 self.add_next(AstNodeType::ToBlockEnd{
                     cond,block_node_ind:cur_node_ind,
@@ -451,10 +494,17 @@ impl<'a> Ast<'a> {
                 });
                 // return Ok(true);
                 return Ok(());
-            } else {
-                cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
-                i+=1;
             }
+
+            //check pushed params in the enclosing parent block (node.parent)
+            if node.stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+            }
+
+            //
+            cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
+            i+=1;
+
         }
 
         // Ok(false)
@@ -469,11 +519,26 @@ impl<'a> Ast<'a> {
         // }
 
         //
+        {
+            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+
+            if self.last_node().stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(stack_pushed_num));
+            }
+        }
+
+        //
         // let mut cur_node_ind = self.body_node().parent.unwrap();
         let mut cur_node_ind = self.body_node_ind;
         let mut i=0;
 
-        while let AstNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type {
+        // while let AstNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type
+
+        loop {
+            let node=self.nodes.get(cur_node_ind).unwrap();
+            let AstNodeType::Block{label,..} = node.node_type else {break;};
+
+            //
             if let Some(label)=label {
                 if block_label==label {
                     if i==skip {
@@ -482,6 +547,7 @@ impl<'a> Ast<'a> {
                             block_node_ind:cur_node_ind,
                             // pop_params:stack_pushed_num
                         });
+
                         return Ok(true);
                     }
 
@@ -489,6 +555,12 @@ impl<'a> Ast<'a> {
                 }
             }
 
+            //check pushed params in the enclosing parent block (node.parent)
+            if node.stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+            }
+
+            //
             cur_node_ind=self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
         }
 
@@ -512,10 +584,25 @@ impl<'a> Ast<'a> {
         // }
 
         //
+        {
+            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+
+            if self.last_node().stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(stack_pushed_num));
+            }
+        }
+
+        //
         let mut cur_node_ind = self.body_node_ind;
         let mut i=0;
 
-        while let AstNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type {
+        // while let AstNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type
+
+        loop {
+            let node=self.nodes.get(cur_node_ind).unwrap();
+            let AstNodeType::Block{label,..} = node.node_type else {break;};
+
+            //
             if let Some(label)=label {
                 if block_label==label {
                     if i==skip {
@@ -531,6 +618,12 @@ impl<'a> Ast<'a> {
                 }
             }
 
+            //check pushed params in the enclosing parent block (node.parent)
+            if node.stack_pushed_num != 0 {
+                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+            }
+
+            //
             cur_node_ind=self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
         }
 
@@ -564,10 +657,16 @@ impl<'a> Ast<'a> {
         self.last_node_mut().stack_pushed_num+=1;
     }
     pub fn stack_pop(&mut self,amount:usize) -> Result<(),AstError> {
-        if self.last_node().stack_pushed_num == 0 {
+        let pushed = self.body_stack_pushed_num(self.body_node_ind);
+        if pushed == 0 {
             return Err(AstError::StackSizeAlreadyZero);
         }
-
+        // if self.last_node().stack_pushed_num == 0 {
+        //     return Err(AstError::StackSizeAlreadyZero);
+        // }
+        if pushed < amount {
+            return Err(AstError::NotEnoughParamsOnStack);
+        }
         self.add_next(AstNodeType::StackPop(amount));
         self.last_node_mut().stack_pushed_num-=amount;
 
@@ -634,7 +733,7 @@ impl<'a> Ast<'a> {
 
             // self.set_var(var_name.name, var_name.anon_id).unwrap();
 
-            self.add_next(AstNodeType::SetVar{name:var_name.name,var:AstAccessVar::None, anon_id:var_name.anon_id, is_init: true });
+            self.add_next(AstNodeType::SetVar{name:var_name.name,var:AstAccessVar::None, anon_id:var_name.anon_id, is_init: true, allow_const: false });
 
             Ok(())
         } else {
@@ -643,12 +742,11 @@ impl<'a> Ast<'a> {
     }
 
     pub fn set_var(&mut self,name:&'a str, anon_id:Option<usize>) -> Result<(),AstError> { //sets global/local var to result
-        self.add_next(AstNodeType::SetVar{name,var:AstAccessVar::None, anon_id, is_init: false });
+        self.set_var_ext(name,anon_id,false)
+    }
 
-        // if anon_id.is_some() && self.{
-
-        // }
-
+    pub fn set_var_ext(&mut self,name:&'a str, anon_id:Option<usize>, allow_const:bool,) -> Result<(),AstError> { //sets global/local var to result
+        self.add_next(AstNodeType::SetVar{name,var:AstAccessVar::None, anon_id, is_init: false, allow_const });
         Ok(())
     }
 
@@ -662,7 +760,8 @@ impl<'a> Ast<'a> {
 
         //uses and pops off params_num amount off stack
 
-        if self.last_node().stack_pushed_num < params_num {
+        // if self.last_node().stack_pushed_num < params_num {
+        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
@@ -730,7 +829,8 @@ impl<'a> Ast<'a> {
     pub fn call_method(&mut self,name:&'a str,params_num:usize) -> Result<(),AstError> {
         //uses and pops off params_num amount off stack
 
-        if self.last_node().stack_pushed_num < params_num {
+        // if self.last_node().stack_pushed_num < params_num {
+        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
@@ -742,7 +842,8 @@ impl<'a> Ast<'a> {
     pub fn try_call_method(&mut self,name:&'a str,params_num:usize) -> Result<(),AstError> {
         // println!("---- {} < {}",self.last_node().stack_pushed_num , params_num);
 
-        if self.last_node().stack_pushed_num < params_num {
+        // if self.last_node().stack_pushed_num < params_num {
+        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
@@ -776,7 +877,8 @@ impl<'a> Ast<'a> {
         //uses and pops off params_num amount off stack
         // println!("---- {} < {}",self.last_node().stack_pushed_num , params_num);
 
-        if self.last_node().stack_pushed_num < params_num {
+        // if self.last_node().stack_pushed_num < params_num {
+        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
@@ -984,6 +1086,7 @@ impl<'a> Ast<'a> {
                 }
             }
 
+            //
             let Some(found_ind) = found_label_node_ind else {
                 return Err(AstCompileError {
                     loc: self.get_node(cur_node_ind).loc,
@@ -991,6 +1094,45 @@ impl<'a> Ast<'a> {
                 });
             };
 
+            //added error check
+            // 1. Check pushed params at the Goto node itself (within its immediate body)
+            let goto_node = self.get_node(cur_node_ind);
+            let target_parent_ind = self.get_node(found_ind).parent.unwrap();
+
+            // Only check unpopped stack params when the Goto jumps OUT of its enclosing block(s)
+            // (same-block Gotos like the writeback `anon_jmp` have goto_node.parent == Some(target_parent_ind))
+            if goto_node.parent != Some(target_parent_ind) {
+                // 1. Check pushed params at the Goto node itself (within its immediate block)
+                if goto_node.stack_pushed_num != 0 {
+                    return Err(AstCompileError {
+                        loc: goto_node.loc,
+                        error_type: AstCompileErrorType::PushValuesNotZero(goto_node.stack_pushed_num), // or reuse RootPushValuesNotZero
+                    });
+                }
+
+                // 2. Check pushed params in any enclosing blocks crossed up to the label's parent body
+
+                let mut check_ind = cur_node_ind;
+
+                while let Some(parent_ind) = self.get_node(check_ind).parent {
+                    if parent_ind == target_parent_ind {
+                        break;
+                    }
+
+                    let parent_node = self.get_node(parent_ind);
+
+                    if parent_node.stack_pushed_num != 0 {
+                        return Err(AstCompileError {
+                            loc: goto_node.loc,
+                            error_type: AstCompileErrorType::PushValuesNotZero(parent_node.stack_pushed_num),
+                        });
+                    }
+
+                    check_ind = parent_ind;
+                }
+            }
+
+            //
             if let AstNodeType::Goto { label_node_ind, .. } = &mut self.get_node_mut(cur_node_ind).node_type {
                 *label_node_ind = Some(found_ind);
             }
@@ -1264,7 +1406,7 @@ impl<'a> Ast<'a> {
                         // }
                         match self.get_node(cur_node_ind).node_type.clone() {
                             // AstNodeType::GetVar{name,var,..}   |
-                            AstNodeType::SetVar{var,is_init, ..} //name,
+                            AstNodeType::SetVar{var,is_init, allow_const,..} //name,
                             // | AstNodeType::CallVarOrMethod{name,var, ..}
                             => {
 
@@ -1294,7 +1436,7 @@ impl<'a> Ast<'a> {
 
                                 //
                                 if //self.must_decl_globals &&
-                                    var==AstAccessVar::None {
+                                    var==AstAccessVar::None  && !allow_const {
                                     // println!("it is {name:?} {var:?} {cur_loc:?}");
 
                                     let loc = cur_loc;//should usually be set, but if a mistake was made in the builder,
@@ -1597,7 +1739,7 @@ impl<'a> Ast<'a> {
             if last_child.stack_pushed_num != 0 {
                 return Err(AstCompileError {
                     loc: last_child.loc,
-                    error_type: AstCompileErrorType::RootPushValuesNotZero(last_child.stack_pushed_num),
+                    error_type: AstCompileErrorType::PushValuesNotZero(last_child.stack_pushed_num),
                 });
             }
         }
@@ -1896,6 +2038,7 @@ impl<'a> Ast<'a> {
                             });
                         }
 
+                        //only pops local vars as pushed params left unpopped on the stack throw errors
                         let dif_stack_size=to_u16(dif_stack_size, cur_node.loc, "stack_amount")?;
                         instructions.push(Instruction::StackPop{amount:dif_stack_size});
                     }
@@ -2472,10 +2615,7 @@ impl<'a> Ast<'a> {
             let is_tail_jump = match self.get_node(c).node_type {
                 AstNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind } => {
                     tail_blocks.contains(&block_node_ind)
-                        || matches!(
-                            self.get_node(block_node_ind).node_type,
-                            AstNodeType::Block { label: Some("func") }
-                        )
+                        || matches!(self.get_node(block_node_ind).node_type, AstNodeType::Block { label: Some("func") } )
                 }
                 AstNodeType::Goto { cond: JmpCond::None, label: "func", .. } => true,
                 _ => false,
@@ -2513,6 +2653,20 @@ impl<'a> Ast<'a> {
         }
     }
 
+    //google
+    fn body_stack_pushed_num(&self, body_ind: usize) -> usize {
+        let body = self.get_node(body_ind);
+
+        for &child_ind in body.children.iter().rev() {
+            let child = self.get_node(child_ind);
+
+            if !matches!(child.node_type, AstNodeType::Function { .. }) {
+                return child.stack_pushed_num;
+            }
+        }
+
+        0
+    }
 
 }
 

@@ -11,7 +11,7 @@ pub enum AstError {
     ClosingBlockNotMatching,
     BlockOffsetNotFound(usize),
     // BlockLabelNotFound(String,usize),
-    LocalPushValuesNotZero(usize),
+    PushValuesNotZero(usize),
     // ToBlockNotFound,
     FuncParamsZeroAndVariadic,
     DeclStartNotMatching,
@@ -41,7 +41,7 @@ pub enum AstCompileErrorType {
     SymbolLimitReached, //google says so
     LimitExceeded(&'static str), //google says so
     InvalidIncludePath(String), //google says so
-    RootPushValuesNotZero(usize),
+    PushValuesNotZero(usize),
 }
 
 

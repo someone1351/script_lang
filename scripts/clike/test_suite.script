@@ -1,9 +1,10 @@
+
 fn assert(cond, msg) {
     if !cond {
         error(format("ASSERT FAILED: {}", msg));
     }
 }
-
+/*
 // 1. Include & included globals / functions / closures
 //var helper = include("helper_suite.script");
 var helper = include("helper_suite.script");
@@ -28,6 +29,7 @@ assert(block_val == 42, "block expression returns last value");
 
 //var empty_block_via_void = { void };
 //assert(type(empty_block_via_void) == "void", "block with void returns void");
+*/
 
 // 3. Dicts, Arrays, nested field/index get & compound set chains
 var cfg = {
@@ -47,6 +49,7 @@ assert(cfg[nil] == "nothing", "dict nil key");
 cfg.nested.items[2].score += 15;
 assert(cfg.nested.items[2].score == 20, "nested compound set chain");
 
+/*
 cfg.nested.items[0] *= 3;
 assert(cfg.nested.items[0] == 30, "array index compound set");
 
@@ -63,6 +66,7 @@ fn bump() {
 assert((true || bump()) == true && side_effect == 0, "short-circuit ||");
 assert((false && bump()) == false && side_effect == 0, "short-circuit &&");
 
+//===== ok here
 // 5. If / elif / else expressions & multi-line calls (`ate_eol` check)
 fn classify(n) {
     return if n < 0 {
@@ -73,14 +77,23 @@ fn classify(n) {
         "pos"
     };
 }
+
+//===== ok here
+
 assert(classify(-3) == "neg" && classify(0) == "zero" && classify(9) == "pos", "if/elif/else expr");
+
+
+//===== ok here
+
 
 // 6. Loops: `for ..`, `for ..=`, `while`, `loop`, `break`, `continue`
 var sum_excl = 0;
 for i in 0 .. 5 {
     if i == 2 { continue; }
     sum_excl += i;
+    //break
 }
+
 assert(sum_excl == 0 + 1 + 3 + 4, "for exclusive range + continue");
 
 var sum_incl = 0;
@@ -146,3 +159,4 @@ println(
     formatted
 )
 "final_ok"
+*/

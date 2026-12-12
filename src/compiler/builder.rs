@@ -335,20 +335,20 @@ where
         })
     }
 
-    // not necessary? (can renable if needed)
-    pub fn pop(&mut self) -> &mut Self {
-        // self.param_loc_rot();
-        // self.add_node(BuilderNodeType::StackPop)
+    // // not necessary? (can renable if needed)
+    // pub fn pop(&mut self) -> &mut Self {
+    //     // self.param_loc_rot();
+    //     // self.add_node(BuilderNodeType::StackPop)
 
 
 
-        self.add_node(move|ast|{
-            ast.stack_pop(1)
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
-            // .unwrap();
-            // Ok(())
-        })
-    }
+    //     self.add_node(move|ast|{
+    //         ast.stack_pop(1)
+    //             .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
+    //         // .unwrap();
+    //         // Ok(())
+    //     })
+    // }
 
     //
     // pub fn decl_global_var(&mut self,n:&'a str, init:bool) -> &mut Self {
@@ -386,17 +386,20 @@ where
     }
 
     pub fn set_var(&mut self,name:&'a str) -> &mut Self {
+        self.set_var_ext(name, false)
+    }
+
+    pub fn set_var_ext(&mut self,name:&'a str,allow_const:bool,) -> &mut Self {
         // self.add_node(BuilderNodeType::SetVar{name:n,anon_id:None,})
 
 
         self.add_node(move|ast|{
-            ast.set_var(name,None)
+            ast.set_var_ext(name,None,allow_const)
                 .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
         })
     }
-
     pub fn get_var(&mut self,name:&'a str) -> &mut Self {
         self.get_var_ext(name, false)
     }
@@ -737,12 +740,12 @@ where
     //     })
     // }
 
-    pub fn pop_all_params(&mut self) -> &mut Self {
-        self.add_node(|ast|{
-            ast.pop_all_params();
-            Ok(())
-        })
-    }
+    // pub fn pop_all_params(&mut self) -> &mut Self {
+    //     self.add_node(|ast|{
+    //         ast.pop_all_params();
+    //         Ok(())
+    //     })
+    // }
 
     pub fn pop_params(&mut self, params_num:usize) -> &mut Self {
 
