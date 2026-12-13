@@ -960,14 +960,38 @@ impl<'a> Ast<'a> {
         self.add_next(AstNodeType::Label{name:SymbolId::AnonNamed(id,name),});
     }
 
-    pub fn goto(&mut self,cond: JmpCond, name:&'a str, ) {
+    pub fn goto(&mut self,cond: JmpCond, name:&'a str, ) -> Result<(), AstError> {
+        let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+
+        if self.last_node().stack_pushed_num != 0 {
+            return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        }
+
         self.add_next(AstNodeType::Goto{name:SymbolId::Named(name),label_node_ind:None, cond, });
+
+        Ok(())
     }
-    pub fn anon_goto(&mut self,cond: JmpCond, id:AnonId, ) {
+    pub fn anon_goto(&mut self,cond: JmpCond, id:AnonId, ) -> Result<(), AstError> {
+        let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+
+        if self.last_node().stack_pushed_num != 0 {
+            return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        }
+
         self.add_next(AstNodeType::Goto{name:SymbolId::Anon(id),label_node_ind:None, cond, });
+
+        Ok(())
     }
-    pub fn anon_named_goto(&mut self, cond: JmpCond, id: AnonId, name: &'a str,) {
+    pub fn anon_named_goto(&mut self, cond: JmpCond, id: AnonId, name: &'a str,) -> Result<(), AstError> {
+        let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+
+        if self.last_node().stack_pushed_num != 0 {
+            return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        }
+
         self.add_next(AstNodeType::Goto{name:SymbolId::AnonNamed(id,name),label_node_ind:None, cond, });
+
+        Ok(())
     }
 
 

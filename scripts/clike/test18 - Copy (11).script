@@ -1,0 +1,23 @@
+a.x.y.z
+
+a.0[3].y().z.w=4;
+
+/*
+//3&&void
+println(
+    "val = {}",
+    123
+)
+var x = 456
+println("x = {x}")
+
+
+var obj={myfunc:fn(y){println("y is {y}");}};
+
+obj.myfunc();
+
+obj.myfunc(2);
+println("obj len is {}",obj.len());
+
+var a=include("incl.script")
+*/

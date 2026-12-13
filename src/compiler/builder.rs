@@ -613,20 +613,17 @@ where
     }
     pub fn goto(&mut self,cond:JmpCond,label:&'a str) -> &mut Self {
         self.add_node(move|ast|{
-            ast.goto(cond, label,);
-            Ok(())
+            ast.goto(cond, label,).map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
         })
     }
     pub fn anon_goto(&mut self,cond:JmpCond,id:AnonId,) -> &mut Self {
         self.add_node(move|ast|{
-            ast.anon_goto(cond, id);
-            Ok(())
+            ast.anon_goto(cond, id).map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
         })
     }
     pub fn anon_named_goto(&mut self,cond:JmpCond,id:AnonId,name:&'a str) -> &mut Self {
         self.add_node(move|ast|{
-            ast.anon_named_goto(cond, id,name);
-            Ok(())
+            ast.anon_named_goto(cond, id,name).map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
         })
     }
 
