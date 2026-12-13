@@ -2680,7 +2680,25 @@ impl<'a> Ast<'a> {
             self.mark_tail_in_node(func_node_ind, &mut tail_blocks);
         }
     }
-
+    fn is_at_func_end(&self, mut node_ind: usize) -> bool {
+        while let Some(parent_ind) = self.get_node(node_ind).parent {
+            let parent = self.get_node(parent_ind);
+            let last_effective_child = parent.children.iter().rev().copied().find(|&c| {
+                !matches!(
+                    self.get_node(c).node_type,
+                    AstNodeType::ResultVoid | AstNodeType::StackPop(_) | AstNodeType::Label { .. }
+                )
+            });
+            if last_effective_child != Some(node_ind) {
+                return false;
+            }
+            if matches!(parent.node_type, AstNodeType::Function { .. }) {
+                return true;
+            }
+            node_ind = parent_ind;
+        }
+        false
+    }
     fn mark_tail_in_node(&mut self, node_ind: usize, tail_blocks: &mut Vec<usize>) {
         tail_blocks.push(node_ind);
 
@@ -2689,19 +2707,27 @@ impl<'a> Ast<'a> {
         for i in 1..len {
             let c = self.get_node(node_ind).children[i];
 
+            // let is_tail_jump = match self.get_node(c).node_type {
+            //     AstNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind } => {
+            //         tail_blocks.contains(&block_node_ind)
+            //             || matches!(self.get_node(block_node_ind).node_type, AstNodeType::Block { label: Some("func") } )
+            //     },
+            //     // AstNodeType::Goto { cond: JmpCond::None,
+            //     //     // label: "func",
+            //     //     name:SymbolId::Named("func"),
+            //     //     ..
+            //     // } => true,
+            //     _ => false,
+            // };
             let is_tail_jump = match self.get_node(c).node_type {
                 AstNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind } => {
-                    tail_blocks.contains(&block_node_ind)
-                        || matches!(self.get_node(block_node_ind).node_type, AstNodeType::Block { label: Some("func") } )
-                },
-                AstNodeType::Goto { cond: JmpCond::None,
-                    // label: "func",
-                    name:SymbolId::Named("func"),
-                    ..
-                } => true,
+                    tail_blocks.contains(&block_node_ind) || self.is_at_func_end(block_node_ind)
+                }
+                AstNodeType::Goto { cond: JmpCond::None, label_node_ind: Some(label_ind), .. } => {
+                    self.is_at_func_end(label_ind)
+                }
                 _ => false,
             };
-
             if is_tail_jump {
                 let prev = self.get_node(node_ind).children[i - 1];
                 self.mark_tail_target(prev, tail_blocks);
@@ -2725,11 +2751,15 @@ impl<'a> Ast<'a> {
     fn mark_tail_target(&mut self, target_ind: usize, tail_blocks: &mut Vec<usize>) {
         match &mut self.get_node_mut(target_ind).node_type {
             AstNodeType::CallMethod { is_tail, .. }
-            | AstNodeType::TryCallMethod { is_tail, .. }
+            // | AstNodeType::TryCallMethod { is_tail, .. }
             | AstNodeType::CallResult { is_tail, .. }
             | AstNodeType::CallVarOrMethod { is_tail, .. }
-            | AstNodeType::GetVarOrCallMethod { is_tail, .. } => *is_tail = true,
-            AstNodeType::Block { .. } => self.mark_tail_in_node(target_ind, tail_blocks),
+            | AstNodeType::GetVarOrCallMethod { is_tail, .. } => {
+                *is_tail = true;
+            }
+            AstNodeType::Block { .. } => {
+                self.mark_tail_in_node(target_ind, tail_blocks);
+            }
             _ => {}
         }
     }
