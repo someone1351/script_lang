@@ -100,7 +100,7 @@ impl Compiler {
 
 
     pub fn compile<'p,'t,>(&self,src : &'t str, version:usize, path : Option<&'p Path>, keep_src : bool, ) -> Result<BuildT,CompileError<'p,'t>> {
-        let mut next_anon_id=1;
+
 
         // let src= StringVal::new(src);
         // let pathbuf=path.map(|x|x.to_path_buf());
@@ -317,7 +317,7 @@ impl Compiler {
 //             e
 //             })
         if let Err(e)=builder.generate_ast(&mut ast,|builder,group|{
-            self.run(builder, group,&mut next_anon_id)
+            self.run(builder, group,)
         }) {
             return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::Builder(e.error_type)});
         }
@@ -361,15 +361,15 @@ impl Compiler {
         // path : Option<&'p Path>,
         builder:&mut Builder<'a,WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,BuilderErrorType>,
         top_group:WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,
-        next_anon_id:&mut usize,
+        // next_anon_id:&mut usize,
     ) -> Result<(),
         BuilderError<BuilderErrorType>
         // CompileError<'p,'t>
         > {
         // println!("{:?}:",top_group_name.0);
 
-        *next_anon_id+=1;
-        builder.set_anon_scope(*next_anon_id);
+        // *next_anon_id+=1;
+        // builder.set_anon_scope(*next_anon_id);
 
         let Some(top_group_name)=&top_group.name2() else {panic!("");};
 
@@ -725,17 +725,20 @@ impl Compiler {
                         _ => panic!(""),
                     };
 
-                    // builder
-                    //     .anon_jmp(JmpCond::Void, "wb_skip", Some(i))
-                    //     .param_push()
-                    //     .swap()
-                    //     .rot_left()
-                    //     .loc(field.tokens().start_loc())
-                    //     .call_method(func, 3)
-                    //     .anon_jmp(JmpCond::None, "wb_next", Some(i))
-                    //     .anon_label_ext("wb_skip", Some(i))
-                    //     .pop_params(2)
-                    //     .anon_label_ext("wb_next", Some(i));
+                    let wb_skip_label=builder.new_anon_id();
+                    let wb_next_label=builder.new_anon_id();
+
+                    builder
+                        .anon_goto(JmpCond::Void, wb_skip_label)
+                        .param_push()
+                        .swap()
+                        .rot_left()
+                        .loc(field.tokens().start_loc())
+                        .call_method(func, 3)
+                        .anon_goto(JmpCond::None, wb_next_label)
+                        .anon_label(wb_skip_label)
+                        .pop_params(2)
+                        .anon_label(wb_next_label);
                 }
 
                 //root var writeback
@@ -754,18 +757,19 @@ impl Compiler {
             }
             "call_val" => {
                 let params=top_group.child(0).unwrap();
+                let self_var=builder.new_anon_id();
 
                 builder
                     .block_start(None) //todo remove
 
-                        .decl_anon_var("self", ) //todo remove
+                        .decl_anon_var(self_var, ) //todo remove
                         // .set_anon_var("self") //todo remove
 
                         //
                         .eval(params)
 
                         //
-                        .get_anon_var("self") //todo remove, replace with push above it's decl?
+                        .get_anon_var(self_var) //todo remove, replace with push above it's decl?
 
                         //
                         .loc(top_group.tokens().start_loc())
@@ -778,11 +782,12 @@ impl Compiler {
                 let field= top_group.child(0).unwrap(); //file_name
                 let field_name=field.tokens().identifier().unwrap();
                 let params=top_group.child(1).unwrap();
+                let self_var=builder.new_anon_id();
 
                 builder
                     .block_start(None) //todo remove
 
-                        .decl_anon_var("self", ) //todo remove
+                        .decl_anon_var(self_var) //todo remove
                         // .set_anon_var("self") //todo remove
 
                         //
@@ -792,7 +797,7 @@ impl Compiler {
                             .eval(params)
 
                             //
-                            .get_anon_var("self") //todo remove, replace with push above it's decl?
+                            .get_anon_var(self_var) //todo remove, replace with push above it's decl?
                             .param_push() //self
 
                             //
@@ -911,6 +916,10 @@ impl Compiler {
                 let to= top_group.child(3).unwrap();
                 let body= top_group.child(4).unwrap();
 
+
+                let num_var=builder.new_anon_id();
+                let ret_var=builder.new_anon_id();
+
                 builder
                     // .loc(top_group.tokens().start_loc())
                     .block_start(None)
@@ -918,17 +927,17 @@ impl Compiler {
 
                             //why do these inside idn decl?
                             .eval(to)
-                            .decl_anon_var("n", )
+                            .decl_anon_var(num_var)
 
                             .result_void() //why set to void?? oh "r" is the value of the body's return
-                            .decl_anon_var("r", )
+                            .decl_anon_var(ret_var )
 
                             .eval(from)
                         .decl_var_end()
 
                         .block_start(Some("loop"))
                             .block_start(None)
-                                .get_anon_var("n")
+                                .get_anon_var(num_var)
                                 .param_push()
                                 .get_var(var) //shouldn't this be anon var i?
                                 .param_push()
@@ -938,7 +947,7 @@ impl Compiler {
 
                                 .result_void()
                                 .eval(body)
-                                .set_anon_var("r") //
+                                .set_anon_var(ret_var) //
                             .block_end()
 
                             //incr index
@@ -954,7 +963,7 @@ impl Compiler {
                             //
                             .to_block_start(JmpCond::None,0)
                         .block_end()
-                        .get_anon_var("r")
+                        .get_anon_var(ret_var)
                     .block_end()
                     ;
             }
@@ -963,11 +972,13 @@ impl Compiler {
                 let cond= top_group.child(0).unwrap();
                 let body= top_group.child(1).unwrap();
 
+                let ret_var=builder.new_anon_id();
+
                 builder
                     .loc(top_group.tokens().start_loc())
                     .block_start(None)
                         .result_void()
-                        .decl_anon_var("r")
+                        .decl_anon_var(ret_var)
 
                         .block_start(Some("loop"))
                             .eval_with_flags(cond,[("in_loop_cond",1)]) //so breaks/continues in cond, don't break out of this loop, instead break out of an outer loop
@@ -978,11 +989,11 @@ impl Compiler {
 
                             .result_void()
                             .eval(body)
-                            .set_anon_var("r")
+                            .set_anon_var(ret_var)
 
                             .to_block_start(JmpCond::None,0)
                         .block_end()
-                        .get_anon_var("r")
+                        .get_anon_var(ret_var)
                     .block_end()
                 ;
             }
@@ -1095,19 +1106,20 @@ impl Compiler {
 
             "array" => {
                 let elements= top_group.children();
+                let d_var=builder.new_anon_id();
 
                 builder
                     .loc(top_group.tokens().start_loc()) //google
                     .block_start(None)
                     .call_method("array", 0)
-                    .decl_anon_var("d", )
+                    .decl_anon_var(d_var )
                     ;
 
                 for e in elements {
                     builder
                         .eval(e)
                         .param_push()
-                        .get_anon_var("d")
+                        .get_anon_var(d_var)
                         .param_push()
                         .loc(e.tokens().start_loc()) //google
                         .call_method("push", 2)
@@ -1115,19 +1127,20 @@ impl Compiler {
                 }
 
                 builder
-                    .get_anon_var("d")
+                    .get_anon_var(d_var)
                     .block_end()
                     ;
             }
 
             "dict" => {
                 let elements= top_group.children();
+                let d_var=builder.new_anon_id();
 
                 builder
                     .loc(top_group.tokens().start_loc()) //google
                     .block_start(None)
                     .call_method("dict", 0)
-                    .decl_anon_var("d", )
+                    .decl_anon_var(d_var, )
                     // .set_anon_var("d")
                     ;
 
@@ -1150,7 +1163,7 @@ impl Compiler {
 
                     builder
                         .param_push()
-                        .get_anon_var("d")
+                        .get_anon_var(d_var)
                         .param_push()
                         .loc(e.tokens().start_loc()) //google
                         .call_method("insert", 3)
@@ -1158,7 +1171,7 @@ impl Compiler {
                 }
 
                 builder
-                    .get_anon_var("d")
+                    .get_anon_var(d_var)
                     .block_end()
                     ;
             }

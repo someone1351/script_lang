@@ -1,7 +1,8 @@
 
 #[derive(Debug,Clone)]
 pub struct AstCapture<'a> {
-    pub name : &'a str,
+    // pub name : &'a str,
+    pub name : SymbolId<'a>,
     pub var : AstAccessVar, //<'a>,
     pub stack_ind : usize,
     pub is_ref: bool, //google
@@ -73,18 +74,66 @@ pub enum AstAccessVar { //<'a>
 }
 
 
-#[derive(Copy,Debug,Clone,PartialEq,Eq,Hash)]
-pub struct VarName<'a> {
-    pub name : &'a str,
-    pub anon_id : Option<usize>,
-}
+// #[derive(Copy,Debug,Clone,PartialEq,Eq,Hash)]
+// pub struct VarName<'a> {
+//     pub name : &'a str,
+//     pub anon_id : Option<usize>,
+// }
 
 #[derive(Debug,Clone)]
 pub struct AstLocalDecl<'a> {
     // pub name : &'a str,
     // pub anon : bool,
-    pub name : VarName<'a>,
+    // pub name : VarName<'a>,
+    pub name : SymbolId<'a>,
     pub captured : bool,
     pub modified: bool, //google
     pub stack_ind : usize,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct AnonId(pub usize);
+
+#[derive(Default, Debug, Clone)]
+pub struct AnonIdGen(usize);
+
+impl AnonIdGen {
+    pub fn new() -> Self {
+        Self(0)
+    }
+
+    pub fn next_id(&mut self) -> AnonId {
+        let id = AnonId(self.0);
+        self.0 += 1;
+        id
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum SymbolId<'a> {
+    Named(&'a str),
+    Anon(AnonId),
+    AnonNamed(AnonId, &'a str),
+}
+
+impl<'a> SymbolId<'a> {
+    pub fn is_anon(&self) -> bool {
+        match self {
+            SymbolId::Named(..) => false,
+            SymbolId::Anon(..) => true,
+            SymbolId::AnonNamed(..) => true,
+        }
+    }
+}
+
+impl std::fmt::Display for SymbolId<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SymbolId::Named(name) => write!(f, "{name}"),
+            SymbolId::Anon(id) => write!(f, "<anon#{}>", id.0),
+            SymbolId::AnonNamed(id, name) => write!(f, "<anon#{}:{name}>", id.0),
+
+            // SymbolId::AnonSub(id, sub) => write!(f, "<anon#{}.{sub}>", id.0),
+        }
+    }
 }

@@ -11,6 +11,8 @@ mod misc;
 
 use crate::{primitive_types::{FloatVal, IntVal}, StringVal};
 
+pub use misc::{AnonId,AnonIdGen,};
+
 // pub use super::common;
 
 // pub use ast::*;
@@ -181,6 +183,7 @@ pub struct Ast<'a> {
     pub decls_starts : Vec<usize>, //(VarName<'a>,AstDeclVar,) //bool
 
     // pub anon_var_decls : Vec<HashSet<VarName<'a>>>,
+
 }
 
 impl<'a> Ast<'a> {
@@ -381,7 +384,7 @@ impl<'a> Ast<'a> {
 
         if variadic {
             if let Some(&name)=in_params.last() {
-                self.decl_var_start(name,None); //false,
+                self.decl_var_start(name,); //None,false,
                 self.add_next(AstNodeType::ResultVararg);
                 self.decl_var_end()?; //.unwrap();
                 // self.add_next(AstNodeType::ResultVararg);
@@ -699,14 +702,18 @@ impl<'a> Ast<'a> {
     //why start and end for decls?
     // ir was so you could declare a func eg var f = fn(){} where f can't be seen inside the func
     // eg decl_var_start, lambda, decl_var_end, set_var
-    pub fn decl_var_start(&mut self,name:&'a str, anon_id:Option<usize>) {
-        let var_name = VarName { name, anon_id };
+    fn inner_decl_var_start(&mut self,
+        // name:&'a str,
+        name:SymbolId<'a>,
+    ) { //anon_id:Option<usize>
+        // let var_name = VarName { name, anon_id };
         // let node_ind = self.body_node_ind;
         let local_ind = self.body_node().local_decls.len();
         // let decl=AstDeclVar::Local { node_ind, local_ind, };
 
         self.body_node_mut().local_decls.push(AstLocalDecl {
-            name: var_name, captured: false, stack_ind: 0,
+            name,
+            captured: false, stack_ind: 0,
             modified: false,
 
         });
@@ -717,9 +724,13 @@ impl<'a> Ast<'a> {
         self.decls_starts.push(local_ind);
     }
 
+    pub fn decl_var_start(&mut self,name:&'a str, ) {
+        self.inner_decl_var_start(SymbolId::Named(name))
+    }
+
     pub fn decl_var_end(&mut self) -> Result<(),AstError> {
         if let Some(local_ind)=self.decls_starts.pop() { //init_nil
-            let var_name = self.body_node().local_decls[local_ind].name;
+            let name = self.body_node().local_decls[local_ind].name;
 
             self.add_next(AstNodeType::DeclVarEnd {
                 // name:var_name.name,decl,anon_id:var_name.anon_id,
@@ -733,7 +744,12 @@ impl<'a> Ast<'a> {
 
             // self.set_var(var_name.name, var_name.anon_id).unwrap();
 
-            self.add_next(AstNodeType::SetVar{name:var_name.name,var:AstAccessVar::None, anon_id:var_name.anon_id, is_init: true, allow_const: false });
+            self.add_next(AstNodeType::SetVar{
+                // name:var_name.name, anon_id:var_name.anon_id,
+                name,
+                var:AstAccessVar::None,
+                is_init: true, ignore_const: false,
+            });
 
             Ok(())
         } else {
@@ -741,21 +757,62 @@ impl<'a> Ast<'a> {
         }
     }
 
-    pub fn set_var(&mut self,name:&'a str, anon_id:Option<usize>) -> Result<(),AstError> { //sets global/local var to result
-        self.set_var_ext(name,anon_id,false)
+    pub fn decl_anon_var(&mut self, id: AnonId) {
+        self.inner_decl_var_start(SymbolId::Anon(id));
+        self.decl_var_end();
+    }
+    pub fn decl_anon_named_var(&mut self, id: AnonId, name: &'a str,) {
+        self.inner_decl_var_start(SymbolId::AnonNamed(id,name));
+        self.decl_var_end();
+    }
+    pub fn set_var(&mut self,
+        name:&'a str,
+        // anon_id:Option<usize>
+    )  { //sets global/local var to result
+        self.set_var_ext(
+            name,
+            // anon_id,
+            false);
     }
 
-    pub fn set_var_ext(&mut self,name:&'a str, anon_id:Option<usize>, allow_const:bool,) -> Result<(),AstError> { //sets global/local var to result
-        self.add_next(AstNodeType::SetVar{name,var:AstAccessVar::None, anon_id, is_init: false, allow_const });
+    pub fn set_anon_var(&mut self,id: AnonId)   {
+        self.add_next(AstNodeType::SetVar{name:SymbolId::Anon(id),var:AstAccessVar::None, is_init: false, ignore_const:false,});
+
+    }
+    pub fn set_anon_named_var(&mut self, id: AnonId, name: &'a str,) {
+        self.add_next(AstNodeType::SetVar{name:SymbolId::AnonNamed(id,name),var:AstAccessVar::None, is_init: false, ignore_const:false,});
+    }
+
+    pub fn set_var_ext(&mut self,
+        name:&'a str,
+        // anon_id:Option<usize>,
+        ignore_const:bool,
+    )   { //sets global/local var to result
+        self.add_next(AstNodeType::SetVar{
+            name:SymbolId::Named(name),
+            // anon_id,
+            var:AstAccessVar::None, is_init: false, ignore_const,
+        });
+
+    }
+
+    pub fn get_var(&mut self,name:&'a str,
+        // anon_id:Option<usize>,
+        allow_undefined:bool,) -> Result<(),AstError> { //gets global/local var to and stores in result
+        self.add_next(AstNodeType::GetVar{
+            name:SymbolId::Named(name),
+            // anon_id,
+            var:AstAccessVar::None, allow_undefined});
         Ok(())
     }
 
-    pub fn get_var(&mut self,name:&'a str, anon_id:Option<usize>,allow_undefined:bool,) -> Result<(),AstError> { //gets global/local var to and stores in result
-        self.add_next(AstNodeType::GetVar{name,var:AstAccessVar::None, anon_id,allow_undefined});
-        Ok(())
+    pub fn get_anon_var(&mut self,id: AnonId,)   {
+        self.add_next(AstNodeType::GetVar{name:SymbolId::Anon(id),var:AstAccessVar::None, allow_undefined:true});
     }
-
-    pub fn call_var_or_method(&mut self,name:&'a str,params_num:usize, anon_id:Option<usize>) -> Result<(),AstError> {
+    pub fn get_anon_named_var(&mut self, id: AnonId, name: &'a str,) {
+        self.add_next(AstNodeType::GetVar{name:SymbolId::AnonNamed(id,name),var:AstAccessVar::None, allow_undefined:true});
+    }
+    pub fn call_var_or_method(&mut self,name:&'a str,params_num:usize, ) -> Result<(),AstError> {
         //don't need anon_id? since when would you want to call an anon var or a method?
 
         //uses and pops off params_num amount off stack
@@ -765,7 +822,7 @@ impl<'a> Ast<'a> {
             return Err(AstError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::CallVarOrMethod{name,params_num,var:AstAccessVar::None, anon_id, is_tail: false,});
+        self.add_next(AstNodeType::CallVarOrMethod{name,params_num,var:AstAccessVar::None,  is_tail: false,});
 
         self.last_node_mut().stack_pushed_num-=params_num;
 
@@ -893,27 +950,26 @@ impl<'a> Ast<'a> {
         self.add_next(AstNodeType::Include(name));
     }
 
-    pub fn label(&mut self,label:&'a str,anon_id:Option<usize>) {
-        self.add_next(AstNodeType::Label{label,anon_id});
+    pub fn label(&mut self,name:&'a str,) {
+        self.add_next(AstNodeType::Label{name:SymbolId::Named(name),});
     }
-    pub fn goto(&mut self,cond: JmpCond, label:&'a str,anon_id:Option<usize>, ) {
-        self.add_next(AstNodeType::Goto{label,anon_id,label_node_ind:None, cond, });
+    pub fn anon_label(&mut self,id:AnonId,) {
+        self.add_next(AstNodeType::Label{name:SymbolId::Anon(id),});
     }
-    // pub fn goto_var(&mut self,label:&'a str,anon:bool) {
-    //     self.add_next(AstNodeType::GotoVar{anon, go_var_ind: 0 });
-    // }
+    pub fn anon_named_label(&mut self, id: AnonId, name: &'a str,) {
+        self.add_next(AstNodeType::Label{name:SymbolId::AnonNamed(id,name),});
+    }
 
-    //////////////////
-    ///
-    // pub fn check_stack_params_zero(&self) -> Result<(),AstError> {  //check no params still pushed at end of program, not necessary
-    //     let stack_pushed_num=self.last_sibling_node().and_then(|x|Some(x.stack_pushed_num)).unwrap_or(0);
+    pub fn goto(&mut self,cond: JmpCond, name:&'a str, ) {
+        self.add_next(AstNodeType::Goto{name:SymbolId::Named(name),label_node_ind:None, cond, });
+    }
+    pub fn anon_goto(&mut self,cond: JmpCond, id:AnonId, ) {
+        self.add_next(AstNodeType::Goto{name:SymbolId::Anon(id),label_node_ind:None, cond, });
+    }
+    pub fn anon_named_goto(&mut self, cond: JmpCond, id: AnonId, name: &'a str,) {
+        self.add_next(AstNodeType::Goto{name:SymbolId::AnonNamed(id,name),label_node_ind:None, cond, });
+    }
 
-    //     if stack_pushed_num!=0 {
-    //         Err(AstError::LocalPushValuesNotZero(stack_pushed_num))
-    //     } else {
-    //         Ok(())
-    //     }
-    // }
 
     #[allow(dead_code)]
     fn print(&self) {
@@ -1024,7 +1080,7 @@ impl<'a> Ast<'a> {
         //google says so (everything)
 
         // 1. Check for duplicate labels within the same block/function/root
-        let mut seen_labels: HashSet<(&'a str, Option<usize>)> = HashSet::new();
+        let mut seen_labels = HashSet::new();
 
         for node in &self.nodes {
             match node.node_type {
@@ -1034,11 +1090,11 @@ impl<'a> Ast<'a> {
                     for &child_ind in &node.children {
                         let child_node = self.get_node(child_ind);
 
-                        if let AstNodeType::Label { label, anon_id } = child_node.node_type {
-                            if !seen_labels.insert((label, anon_id)) {
+                        if let AstNodeType::Label { name } = child_node.node_type {
+                            if !seen_labels.insert(name) {
                                 return Err(AstCompileError {
                                     loc: child_node.loc,
-                                    error_type: AstCompileErrorType::LabelDupl(label.to_string()),
+                                    error_type: AstCompileErrorType::LabelDupl(name.to_string()),
                                 });
                             }
                         }
@@ -1050,7 +1106,7 @@ impl<'a> Ast<'a> {
 
         // 2. Resolve each Goto by walking parent blocks and stopping at Function / Root
         for cur_node_ind in 0..self.nodes.len() {
-            let AstNodeType::Goto { label, anon_id, .. } = self.get_node(cur_node_ind).node_type else {
+            let AstNodeType::Goto { name:label, .. } = self.get_node(cur_node_ind).node_type else {
                 continue;
             };
 
@@ -1066,8 +1122,8 @@ impl<'a> Ast<'a> {
                     //     AstNodeType::Label { label: l, anon_id: a } if l == label && a == anon_id
                     // )
                     match self.get_node(child_ind).node_type {
-                        AstNodeType::Label { label: label2, anon_id: anon_id2 }
-                            if label2 == label && anon_id2 == anon_id
+                        AstNodeType::Label { name: label2,  }
+                            if label2 == label //&& anon_id2 == anon_id
                             => true,
                         _ => false,
                     }
@@ -1149,12 +1205,12 @@ impl<'a> Ast<'a> {
 
         // self.clear_calc_vars();
 
-        let mut root_after_env: HashMap<VarName, AstAccessVar> = HashMap::new();
-        let mut bodies_before_envs: Vec<HashMap<VarName, AstAccessVar>> = Vec::new(); //[body_depth][var_name]=stack_var
-        let mut funcs_after_envs: Vec<HashMap<VarName, AstAccessVar>> = Vec::new(); //[func_ind][var_name]=stack_var
+        let mut root_after_env: HashMap<SymbolId<'a>, AstAccessVar> = HashMap::new();
+        let mut bodies_before_envs: Vec<HashMap<SymbolId<'a>, AstAccessVar>> = Vec::new(); //[body_depth][var_name]=stack_var
+        let mut funcs_after_envs: Vec<HashMap<SymbolId<'a>, AstAccessVar>> = Vec::new(); //[func_ind][var_name]=stack_var
 
         //cant put access var in capturables, as wont know from which env they came from ie the cur on a prev
-        let mut funcs_capturables: Vec<HashSet<VarName>> = Vec::new(); //[func_ind][capturable_name],
+        let mut funcs_capturables: Vec<HashSet<SymbolId<'a>>> = Vec::new(); //[func_ind][capturable_name],
         let mut funcs_captures: Vec<Vec<AstCapture>> = Vec::new(); //[func_ind]=(param? no, includes locals) captures,
         // let mut funcs_sets: Vec<Vec<AstCapture>> = Vec::new(); //[func_ind]=(param) sets,
         let mut funcs_body_depths = Vec::<usize>::new(); //[func_ind]=body_depth,
@@ -1241,7 +1297,8 @@ impl<'a> Ast<'a> {
 
                         for (param_ind,param) in func.params.iter().enumerate() {
                             bodies_before_envs.last_mut().unwrap().insert(
-                                VarName{name:param.name,anon_id:None},
+                                // VarName{name:param.name,anon_id:None},
+                                SymbolId::Named(param.name),
                                 AstAccessVar::Param { func_ind, param_ind },
                             );
                         }
@@ -1296,12 +1353,23 @@ impl<'a> Ast<'a> {
                 }
 
                 node_type => {
-                    match (node_type,None) {
-                        (AstNodeType::GetVar{name,anon_id,..},_)
-                        | (AstNodeType::SetVar{name,anon_id, ..},_)
-                        | (AstNodeType::CallVarOrMethod{name,anon_id, ..},_)
-                        | (AstNodeType::GetVarOrCallMethod { name, .. },anon_id)
-                    => {
+                    // match (node_type,None) {
+                    //     (AstNodeType::GetVar{name,anon_id,..},_)
+                    //     | (AstNodeType::SetVar{name,anon_id, ..},_)
+                    //     | (AstNodeType::CallVarOrMethod{name,anon_id, ..},_)
+                    //     | (AstNodeType::GetVarOrCallMethod { name, .. },anon_id)
+                    // =>
+
+                    //google
+                    let sym_opt = match node_type {
+                        AstNodeType::GetVar{name,..} | AstNodeType::SetVar{name,..} => Some(name),
+                        AstNodeType::CallVarOrMethod{name,..} | AstNodeType::GetVarOrCallMethod{name,..} => Some(SymbolId::Named(name)),
+                        _ => None,
+                    };
+
+                    //
+                    if let Some(sym) = sym_opt
+                    {
                         let mut end_depth = cur_node_depth;
 
                         //create/add captures to before_envs
@@ -1309,13 +1377,13 @@ impl<'a> Ast<'a> {
                             let func_depth = funcs_body_depths[func_ind];
 
                             //
-                            if bodies_before_envs.get(end_depth-1).unwrap().contains_key(&VarName{name,anon_id})  {
+                            if bodies_before_envs.get(end_depth-1).unwrap().contains_key(&sym)  {
                                 break;
                             }
 
                             //
                             // if !capture_undecl_globals {
-                            if !funcs_capturables.get(func_ind).unwrap().contains(&VarName{name,anon_id}) {
+                            if !funcs_capturables.get(func_ind).unwrap().contains(&sym) {
                                 break;
                             }
                             // }
@@ -1323,9 +1391,9 @@ impl<'a> Ast<'a> {
                             //
                             let capture_ind = {
                                 //need func's parent depth for beforeenvs
-                                let capture_var=if let Some(x)=bodies_before_envs.get(func_depth-1).unwrap().get(&VarName{name,anon_id}) { //func's parent env
+                                let capture_var=if let Some(x)=bodies_before_envs.get(func_depth-1).unwrap().get(&sym) { //func's parent env
                                     *x
-                                } else if let Some(x)=funcs_after_envs.get(func_ind).unwrap().get(&VarName{name,anon_id}) {
+                                } else if let Some(x)=funcs_after_envs.get(func_ind).unwrap().get(&sym) {
                                     *x
                                 } else if func_stk_ind==0 { //undecl global var, or lib constant/method
                                     AstAccessVar::None
@@ -1349,7 +1417,7 @@ impl<'a> Ast<'a> {
                                 let capture_ind=func_captures.len();
 
                                 func_captures.push(AstCapture {
-                                    name,
+                                    name:sym,
                                     var: capture_var,
                                     stack_ind:0,
                                     is_ref: false,
@@ -1363,13 +1431,13 @@ impl<'a> Ast<'a> {
 
                             for depth in (func_depth..end_depth).rev() {
                                 bodies_before_envs.get_mut(depth).unwrap()
-                                    .insert(VarName{name,anon_id},capture_var);
+                                    .insert(sym,capture_var);
                             }
 
                             end_depth=func_depth;
 
                             //
-                            if funcs_after_envs[func_ind].contains_key(&VarName{name,anon_id}) {
+                            if funcs_after_envs[func_ind].contains_key(&sym) {
                                 break;
                             }
                         }
@@ -1380,12 +1448,16 @@ impl<'a> Ast<'a> {
 
                         //
                         match &mut self.get_node_mut(cur_node_ind).node_type {
-                            AstNodeType::GetVar{name,var,..}
-                            | AstNodeType::SetVar{name,var, ..}
-                            | AstNodeType::CallVarOrMethod{name,var, ..}
-                            | AstNodeType::GetVarOrCallMethod { name,var, .. }
-                            => {
-                                if let Some(&env_var)=bodies_before_envs.get(cur_node_depth-1).unwrap().get(&VarName{name,anon_id}) {
+                            AstNodeType::GetVar{var,..}
+                            | AstNodeType::SetVar{var, ..}
+                            | AstNodeType::CallVarOrMethod{var, ..}
+                            | AstNodeType::GetVarOrCallMethod { var, .. }
+                            =>
+                            {
+                                if let Some(&env_var)=bodies_before_envs.get(cur_node_depth-1).unwrap().get(&
+                                    // VarName{name,anon_id}
+                                    sym
+                                ) {
                                     *var=env_var; //modification here!
                                 // } else { //what was this originally here for? as it seems it is set to global from somewhere above?
                                     // *var=AstAccessVar::Global; //modification here!
@@ -1406,7 +1478,7 @@ impl<'a> Ast<'a> {
                         // }
                         match self.get_node(cur_node_ind).node_type.clone() {
                             // AstNodeType::GetVar{name,var,..}   |
-                            AstNodeType::SetVar{var,is_init, allow_const,..} //name,
+                            AstNodeType::SetVar{var,is_init, ignore_const,..} //name,
                             // | AstNodeType::CallVarOrMethod{name,var, ..}
                             => {
 
@@ -1436,20 +1508,20 @@ impl<'a> Ast<'a> {
 
                                 //
                                 if //self.must_decl_globals &&
-                                    var==AstAccessVar::None  && !allow_const {
+                                    var==AstAccessVar::None  && !ignore_const {
                                     // println!("it is {name:?} {var:?} {cur_loc:?}");
 
                                     let loc = cur_loc;//should usually be set, but if a mistake was made in the builder,
 
-                                    return Err(AstCompileError{error_type:AstCompileErrorType::VarNotDecl(name.to_string()),loc});
+                                    return Err(AstCompileError{error_type:AstCompileErrorType::VarNotDecl(sym.to_string()),loc});
                                 }
                             }
 
                             _ => {}
                         }
                     }
-                        _ => {}
-                    }
+                    //     _ => {}
+                    // }
 
                 }
             }
@@ -2223,21 +2295,24 @@ impl<'a> Ast<'a> {
                         // instructions.push(Instruction::GetGlobalVarOrConst(symbol_inds.get(name),get_global));
                         // let name=symbol_inds.get(name);
                         let loc=cur_node.loc;
+                        let SymbolId::Named(name) = name else {unreachable!("anonymous variable was not resolved to a local/capture");};
                         let symbol_ind=symbol_inds.get(name).map_err(|error_type|AstCompileError { loc, error_type, })?;
 
                         instructions.push(Instruction::GetConst{ symbol_ind, }); //false
                     }
                 }
                 AstNodeType::SetVar{
-                    // name,
+                    name,
                     var,
-                    anon_id,
+                    // anon_id,
                     ..
                 } => { //copy result ?
 
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
                         let stack_offset=to_u16(stack_offset, cur_node.loc, "stack_offset")?;
-                        let allow_void=anon_id.is_some();
+                        // let allow_void=anon_id.is_some();
+                        let allow_void=name.is_anon();
+
                         if captured {
                             let init = if let AstAccessVar::Local { .. } = var {true}else{false};
                             instructions.push(Instruction::SetStackVarDeref{stack_offset,init,allow_void}); //can anon be captured?
@@ -2328,9 +2403,9 @@ impl<'a> Ast<'a> {
                 //     // instructions.push(Instruction::CallMethod(symbol_inds.get("get_field"),2));
                 // }
 
-                AstNodeType::GotoVar {..}=> {
+                // AstNodeType::GotoVar {..}=> {
 
-                }
+                // }
                 AstNodeType::Goto { cond, label_node_ind , .. } => {
                     let label_node_ind=label_node_ind.unwrap();
 	                let to_node=self.get_node(label_node_ind);
@@ -2610,14 +2685,20 @@ impl<'a> Ast<'a> {
         tail_blocks.push(node_ind);
 
         let len = self.get_node(node_ind).children.len();
+
         for i in 1..len {
             let c = self.get_node(node_ind).children[i];
+
             let is_tail_jump = match self.get_node(c).node_type {
                 AstNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind } => {
                     tail_blocks.contains(&block_node_ind)
                         || matches!(self.get_node(block_node_ind).node_type, AstNodeType::Block { label: Some("func") } )
-                }
-                AstNodeType::Goto { cond: JmpCond::None, label: "func", .. } => true,
+                },
+                AstNodeType::Goto { cond: JmpCond::None,
+                    // label: "func",
+                    name:SymbolId::Named("func"),
+                    ..
+                } => true,
                 _ => false,
             };
 
@@ -2667,6 +2748,8 @@ impl<'a> Ast<'a> {
 
         0
     }
+
+
 
 }
 

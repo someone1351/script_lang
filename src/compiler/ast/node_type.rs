@@ -34,11 +34,18 @@ pub enum AstNodeType<'a> {
         // pop_params:usize,
     },
 
-    GotoVar{go_var_ind:usize,anon_id:Option<usize>},
-    Goto{label:&'a str,anon_id:Option<usize>, cond:JmpCond,label_node_ind:Option<usize>,},
+    // GotoVar{go_var_ind:usize,anon_id:Option<usize>},
+    Goto{
+        // label:&'a str,anon_id:Option<usize>,
+        name:SymbolId<'a>,
+        cond:JmpCond,label_node_ind:Option<usize>,
+    },
     // GotoUp{label:&'a str,anon:bool,},
     // GotoDown{label:&'a str,anon:bool,},
-    Label{label:&'a str,anon_id:Option<usize>,},
+    Label{
+        // label:&'a str,anon_id:Option<usize>,
+        name:SymbolId<'a>,
+    },
 
     ResultNil,
     ResultVoid,
@@ -108,19 +115,28 @@ pub enum AstNodeType<'a> {
         // name:&'a str,decl:AstDeclVar,anon_id:Option<usize>
         local_ind: usize,
     },
-    GetVar{name:&'a str,var:AstAccessVar,anon_id:Option<usize>,allow_undefined:bool}, //,no_deref:bool
+    GetVar{
+        // name:&'a str,anon_id:Option<usize>,
+        name:SymbolId<'a>,
+        var:AstAccessVar,allow_undefined:bool,
+    }, //,no_deref:bool
     SetVar{
-        name:&'a str,var:AstAccessVar,anon_id:Option<usize>,
+        // name:&'a str,anon_id:Option<usize>,
+        name:SymbolId<'a>,
+        var:AstAccessVar,
         is_init:bool, //google
-        allow_const:bool,
+        ignore_const:bool,
     },
     CallVarOrMethod{
-        name:&'a str,params_num:usize,var:AstAccessVar,anon_id:Option<usize>,
+        name:&'a str,
+        // anon_id:Option<usize>,
+        params_num:usize,var:AstAccessVar,
         is_tail: bool, //gooogle says so
     },
 
     GetVarOrCallMethod{
-        name:&'a str,var:AstAccessVar,
+        name:&'a str,
+        var:AstAccessVar,
         is_tail: bool, //gooogle says so
     },
     //

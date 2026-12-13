@@ -136,9 +136,10 @@ where
     E:Clone+Debug,
 
 {
+    anon_gen:AnonIdGen,
     temp_stk : Vec<BuilderNodeType<'a,T,E>>,
     // cur_loc:Loc,
-    cur_anon_id:usize,
+    // cur_anon_id:usize,
 
     // nodes : Vec<(Box<dyn Fn(&mut Ast<'a>)->Result<(),BuilderError<E>>+'a>,Loc)>,
 
@@ -195,10 +196,11 @@ where
     //
     pub fn new() -> Self {
         Self {
+            anon_gen:AnonIdGen::new(),
             temp_stk : Default::default(),
             // nodes : Default::default(),
             // cur_loc:Loc::zero(),
-            cur_anon_id:0,
+            // cur_anon_id:0,
 
             // temp_anon_id:0,
             // temp_last_loc:Loc::zero(),
@@ -207,11 +209,14 @@ where
             cur_flags:Default::default(),
         }
     }
-    pub fn set_anon_scope(&mut self,anon_scope:usize) {
-        self.cur_anon_id=anon_scope;
-    }
-    pub fn get_anon_scope(&self) -> usize {
-        self.cur_anon_id
+    // pub fn set_anon_scope(&mut self,anon_scope:usize) {
+    //     self.cur_anon_id=anon_scope;
+    // }
+    // pub fn get_anon_scope(&self) -> usize {
+    //     self.cur_anon_id
+    // }
+    pub fn new_anon_id(&mut self) -> AnonId {
+        self.anon_gen.next_id()
     }
     // pub fn get_loc(& self) ->Loc {
     //     self.cur_loc
@@ -358,7 +363,7 @@ where
 
 
         self.add_node(move |ast| {
-            ast.decl_var_start(name, None); //false,
+            ast.decl_var_start(name, ); //false,
             ast.decl_var_end().map_err(|e| BuilderError::from_ast(ast.get_loc(), e))
             // ast.set_var(name, None).map_err(|e| BuilderError::from_ast(ast.get_loc(), e))
         })
@@ -368,7 +373,7 @@ where
         // self.add_node(BuilderNodeType::DeclVarStart{name:n,init_nil,anon_id:None,})
 
         self.add_node(move|ast|{
-            ast.decl_var_start(name,None); //init_nil,
+            ast.decl_var_start(name,); //init_nil,
             Ok(())
         })
     }
@@ -394,10 +399,10 @@ where
 
 
         self.add_node(move|ast|{
-            ast.set_var_ext(name,None,allow_const)
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
+            ast.set_var_ext(name,allow_const);
+                // .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
-            // Ok(())
+            Ok(())
         })
     }
     pub fn get_var(&mut self,name:&'a str) -> &mut Self {
@@ -409,78 +414,85 @@ where
 
 
         self.add_node(move|ast|{
-            ast.get_var(name,None,allow_undefined)
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
+            ast.get_var(name,allow_undefined);
+                // .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
-            // Ok(())
+            Ok(())
         })
     }
-    pub fn decl_anon_var(&mut self,name:&'a str,) -> &mut Self { //init_nil:bool
-        // let anon_id=if self.in_cmd{Some(self.next_cmd_anon_id)}else{Some(0)}; //why 0 if outside cmd? 0 for root?
-        let anon_id=Some(self.cur_anon_id);
-        // self.add_node(BuilderNodeType::DeclVarStart{name:n,init_nil,anon_id,});
-        // self.add_node(BuilderNodeType::DeclVarEnd)
-
-
+    pub fn decl_anon_var(&mut self,id:AnonId) -> &mut Self {
         self.add_node(move|ast|{
-            ast.decl_var_start(name,anon_id); //init_nil,
-            ast.decl_var_end()
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
-            // .unwrap();
-            // Ok(())
-        })
-    }
-
-    pub fn set_anon_var(&mut self,name:&'a str) -> &mut Self {
-        // let anon_id=if self.in_cmd{Some(self.next_cmd_anon_id)}else{Some(0)};
-        let anon_id=Some(self.cur_anon_id);
-        // self.add_node(BuilderNodeType::SetVar{name:n,anon_id,})
-
-
-        self.add_node(move|ast|{
-            ast.set_var(name,anon_id)
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
-            // .unwrap();
-            // Ok(())
-        })
-    }
-    pub fn get_anon_var(&mut self,name:&'a str,) -> &mut Self {
-        self.get_anon_var_ext(name, false)
-    }
-
-    pub fn get_anon_var_ext(&mut self,name:&'a str,allow_undefined:bool) -> &mut Self {
-        // let anon_id=if self.in_cmd{Some(self.next_cmd_anon_id)}else{Some(0)};
-        let anon_id=Some(self.cur_anon_id);
-        // self.add_node(BuilderNodeType::GetVar{name:n,anon_id,})
-
-
-        self.add_node(move|ast|{
-            ast.get_var(name,anon_id,allow_undefined)
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
-            // .unwrap();
-            // Ok(())
-        })
-    }
-    pub fn call_anon(&mut self,name:&'a str,params_num:usize) -> &mut Self {
-        // let anon_id=if self.in_cmd{Some(self.next_cmd_anon_id)}else{Some(0)};
-        let anon_id=Some(self.cur_anon_id);
-        // self.commit_param_locs();
-        // self.add_node(BuilderNodeType::Call{name:n,params_num,anon_id})
-
-
-
-        self.add_node(move|ast|{
-            ast.get_var(name, anon_id,false)
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))?;
-            // .unwrap();
-            ast.call_result(params_num, None)
-                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))?;
-                // .unwrap();
-            // ast.call_var_or_method(name, params_num, anon_id).unwrap();
+            ast.decl_anon_var(id);
             Ok(())
         })
     }
 
+    pub fn decl_anon_named_var(&mut self,id:AnonId,name:&'a str,) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.decl_anon_named_var(id,name);
+            Ok(())
+        })
+    }
+
+    pub fn set_anon_var(&mut self,id:AnonId) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.set_anon_var(id);
+            Ok(())
+        })
+    }
+    pub fn set_anon_named_var(&mut self,id:AnonId,name:&'a str) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.set_anon_named_var(id,name);
+            Ok(())
+        })
+    }
+
+    pub fn get_anon_var(&mut self,id:AnonId,) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.get_anon_var(id);
+            Ok(())
+        })
+    }
+
+
+    pub fn get_anon_named_var(&mut self,id:AnonId,name:&'a str) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.get_anon_named_var(id,name);
+            Ok(())
+        })
+    }
+    // pub fn get_anon_var_ext(&mut self,name:&'a str,allow_undefined:bool) -> &mut Self {
+    //     // let anon_id=if self.in_cmd{Some(self.next_cmd_anon_id)}else{Some(0)};
+    //     // let anon_id=Some(self.cur_anon_id);
+    //     // self.add_node(BuilderNodeType::GetVar{name:n,anon_id,})
+
+
+    //     self.add_node(move|ast|{
+    //         ast.get_anon_var(name,anon_id,allow_undefined)
+    //             .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
+    //         // .unwrap();
+    //         // Ok(())
+    //     })
+    // }
+    pub fn call_anon_var(&mut self,id:AnonId,params_num:usize) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.get_anon_var(id);
+            ast.call_result(params_num, None)
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))?;
+
+            Ok(())
+        })
+    }
+
+    pub fn call_anon_named_var(&mut self,id:AnonId,name:&'a str,params_num:usize) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.get_anon_named_var(id,name);
+            ast.call_result(params_num, None)
+                .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))?;
+
+            Ok(())
+        })
+    }
     // pub fn set_field(&mut self,is_field_symbol:bool,is_last: bool) -> &mut Self {
     //     self.add_node(move|ast|{
     //         // ast.call_method("set_field", 3).unwrap();
@@ -547,7 +559,7 @@ where
 
 
         self.add_node(move|ast|{
-            ast.call_var_or_method(name, params_num, None)
+            ast.call_var_or_method(name, params_num, )
                 .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             // Ok(())
@@ -583,29 +595,37 @@ where
 
     pub fn label(&mut self,label:&'a str,) -> &mut Self {
         self.add_node(move|ast|{
-            ast.label(label,None);
+            ast.label(label,);
             Ok(())
         })
     }
-    pub fn anon_label(&mut self,label:&'a str,) -> &mut Self {
-        // let anon_id=Some(anon.unwrap_or(self.cur_anon_id));
-        let anon_id=Some(self.cur_anon_id);
-
+    pub fn anon_label(&mut self,id:AnonId,) -> &mut Self {
         self.add_node(move|ast|{
-            ast.label(label,anon_id);
+            ast.anon_label(id);
+            Ok(())
+        })
+    }
+    pub fn anon_named_label(&mut self,id:AnonId,name: &'a str) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.anon_named_label(id,name);
             Ok(())
         })
     }
     pub fn goto(&mut self,cond:JmpCond,label:&'a str) -> &mut Self {
         self.add_node(move|ast|{
-            ast.goto(cond, label,None);
+            ast.goto(cond, label,);
             Ok(())
         })
     }
-    pub fn anon_jmp(&mut self,cond:JmpCond,label:&'a str,anon:Option<usize>,) -> &mut Self {
-        let anon_id=Some(anon.unwrap_or(self.cur_anon_id));
+    pub fn anon_goto(&mut self,cond:JmpCond,id:AnonId,) -> &mut Self {
         self.add_node(move|ast|{
-            ast.goto(cond, label,anon_id);
+            ast.anon_goto(cond, id);
+            Ok(())
+        })
+    }
+    pub fn anon_named_goto(&mut self,cond:JmpCond,id:AnonId,name:&'a str) -> &mut Self {
+        self.add_node(move|ast|{
+            ast.anon_named_goto(cond, id,name);
             Ok(())
         })
     }
