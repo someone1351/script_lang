@@ -4,7 +4,7 @@ fn assert(cond, msg) {
         error(format("ASSERT FAILED: {}", msg));
     }
 }
-/*
+
 // 1. Include & included globals / functions / closures
 //var helper = include("helper_suite.script");
 var helper = include("helper_suite.script");
@@ -29,7 +29,7 @@ assert(block_val == 42, "block expression returns last value");
 
 //var empty_block_via_void = { void };
 //assert(type(empty_block_via_void) == "void", "block with void returns void");
-*/
+
 
 // 3. Dicts, Arrays, nested field/index get & compound set chains
 var cfg = {
@@ -49,7 +49,6 @@ assert(cfg[nil] == "nothing", "dict nil key");
 cfg.nested.items[2].score += 15;
 assert(cfg.nested.items[2].score == 20, "nested compound set chain");
 
-/*
 cfg.nested.items[0] *= 3;
 assert(cfg.nested.items[0] == 30, "array index compound set");
 
@@ -159,4 +158,3 @@ println(
     formatted
 )
 "final_ok"
-*/

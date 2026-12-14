@@ -1,4 +1,7 @@
-var a = {x:{y:1}}
-a.x.y=5
-a.x.y
-//a.0[3].y().z.w=4;
+fn tail_sum(n, acc) {
+    if n <= 0 {
+        return acc;
+    }
+    return tail_sum(n - 1, acc + 1);
+}
+tail_sum(50000, 0)

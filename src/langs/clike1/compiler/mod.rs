@@ -896,109 +896,95 @@ impl Compiler {
                 //
                 builder.block_end();
             }
-            "for" => {
-                // let var= top_group.child(0).unwrap().name2().unwrap().0;
-                let var = top_group.child(0).unwrap().tokens().identifier().unwrap();
-                let from= top_group.child(1).unwrap();
-                let for_op=top_group.child(2).unwrap();
 
-                let func=match for_op.name2().unwrap().0 {
+            //google
+            "for" => {
+                let var = top_group.child(0).unwrap().tokens().identifier().unwrap();
+                let from = top_group.child(1).unwrap();
+                let for_op = top_group.child(2).unwrap();
+                let func = match for_op.name2().unwrap().0 {
                     "to" => "lt",
                     "to_eq" => "le",
                     _ => panic!(""),
                 };
-                let to= top_group.child(3).unwrap();
-                let body= top_group.child(4).unwrap();
-
-
-                let num_var=builder.new_anon_id();
-                let ret_var=builder.new_anon_id();
+                let to = top_group.child(3).unwrap();
+                let body = top_group.child(4).unwrap();
+                let num_var = builder.new_anon_id();
+                let ret_var = builder.new_anon_id();
 
                 builder
-                    // .loc(top_group.tokens().start_loc())
                     .block_start(None)
-                        .decl_var_start(var, )
-
-                            //why do these inside idn decl?
-                            .eval(to)
-                            .decl_anon_var(num_var)
-
-                            .result_void() //why set to void?? oh "r" is the value of the body's return
-                            .decl_anon_var(ret_var )
-
-                            .eval(from)
-                        .decl_var_end()
-
-                        .block_start(Some("loop"))
-                            .block_start(None)
-                                .get_anon_var(num_var)
-                                .param_push()
-                                .get_var(var) //shouldn't this be anon var i?
-                                .param_push()
-                                .loc(for_op.tokens().start_loc()) //google
-                                .call_method(func, 2)
-                                .to_block_end(JmpCond::False, 1)
-
-                                .result_void()
-                                .eval(body)
-                                .set_anon_var(ret_var) //
-                            .block_end()
-
-                            //incr index
-                            .result_int(1)
+                    .decl_var_start(var)
+                    .eval(to)
+                    .decl_anon_var(num_var)
+                    .result_void()
+                    .decl_anon_var(ret_var)
+                    .eval(from)
+                    .decl_var_end()
+                    .block_start(Some("loop"))
+                        .block_start(Some("continue")) // <-- Inner block for `continue`
+                            .get_anon_var(num_var)
                             .param_push()
                             .get_var(var)
                             .param_push()
-                            .loc(top_group.tokens().start_loc()) //google
-                            .call_method("add", 2)
-
-                            .set_var(var)
-
-                            //
-                            .to_block_start(JmpCond::None,0)
-                        .block_end()
-                        .get_anon_var(ret_var)
-                    .block_end()
-                    ;
-            }
-
-            "while" => {
-                let cond= top_group.child(0).unwrap();
-                let body= top_group.child(1).unwrap();
-
-                let ret_var=builder.new_anon_id();
-
-                builder
-                    .loc(top_group.tokens().start_loc())
-                    .block_start(None)
-                        .result_void()
-                        .decl_anon_var(ret_var)
-
-                        .block_start(Some("loop"))
-                            .eval_with_flags(cond,[("in_loop_cond",1)]) //so breaks/continues in cond, don't break out of this loop, instead break out of an outer loop
-                            .param_push()
-                            // .loc(cond.tokens().start_loc()) //google
-                            .call_method("not", 1)
-                            .to_block_end(JmpCond::True  ,0)
-
+                            .loc(for_op.tokens().start_loc())
+                            .call_method(func, 2)
+                            .to_block_end(JmpCond::False, 1) // Exits "loop" when condition is false
                             .result_void()
                             .eval(body)
                             .set_anon_var(ret_var)
-
-                            .to_block_start(JmpCond::None,0)
-                        .block_end()
-                        .get_anon_var(ret_var)
+                        .block_end() // <-- `continue` jumps right here!
+                        .result_int(1)
+                        .param_push()
+                        .get_var(var)
+                        .param_push()
+                        .loc(top_group.tokens().start_loc())
+                        .call_method("add", 2)
+                        .set_var(var)
+                        .to_block_start(JmpCond::None, 0)
+                    .block_end() // <-- `break` jumps right here!
+                    .get_anon_var(ret_var)
                     .block_end()
                 ;
             }
 
+            //google
+            "while" => {
+                let cond = top_group.child(0).unwrap();
+                let body = top_group.child(1).unwrap();
+                let ret_var = builder.new_anon_id();
+
+                builder
+                    .loc(top_group.tokens().start_loc())
+                    .block_start(None)
+                    .result_void()
+                    .decl_anon_var(ret_var)
+                    .block_start(Some("loop"))
+                        // `cond` is inside inner "loop", but OUTSIDE inner "continue"
+                        .eval_with_flags(cond, [("in_loop_cond", 1)])
+                        .param_push()
+                        .call_method("not", 1)
+                        .to_block_end(JmpCond::True, 0)
+                        .block_start(Some("continue")) // <-- Only wraps `body`!
+                            .result_void()
+                            .eval(body)
+                            .set_anon_var(ret_var)
+                        .block_end()
+                        .to_block_start(JmpCond::None, 0)
+                    .block_end()
+                    .get_anon_var(ret_var)
+                    .block_end()
+                ;
+            }
             "continue" => {
                 let e=BuilderError::new(top_group.tokens().start_loc(), BuilderErrorType::ContinueNotInLoop);
-                let skip=builder.get_flag("in_loop_cond").is_some();
-                let skip = if skip {1} else {0};
+                // let skip=builder.get_flag("in_loop_cond").is_some();
+                // let skip = if skip {1} else {0};
                 builder
                     .loc(top_group.tokens().start_loc()) //google
-                    .to_block_start_label(JmpCond::None,"loop",skip,Some(e))
+                    .to_block_end_label(JmpCond::None,"continue",
+                        0, // skip,
+                        Some(e))
                     ;
             }
             "break" => {

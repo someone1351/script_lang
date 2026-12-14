@@ -338,7 +338,6 @@ fn main() {
     // println!("");
 
     test_script3("scripts/clike/test18.script",false,false);
-    // test_script3("scripts/clike/test19.script",false,false);
 
     // test_methods();
     // test_closure_optimizations();
