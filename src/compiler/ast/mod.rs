@@ -416,14 +416,14 @@ impl<'a> Ast<'a> {
         //     return Err(AstError::LocalPushValuesNotZero(stack_pushed_num));
         // }
 
-        //
-        {
-            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+        // //
+        // {
+        //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
-            if self.last_node().stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(stack_pushed_num));
-            }
-        }
+        //     if self.last_node().stack_pushed_num != 0 {
+        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //     }
+        // }
 
         //
         let mut cur_node_ind = self.body_node_ind;
@@ -470,13 +470,13 @@ impl<'a> Ast<'a> {
         //
 
         //
-        {
-            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+        // {
+        //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
-            if self.last_node().stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(stack_pushed_num));
-            }
-        }
+        //     if self.last_node().stack_pushed_num != 0 {
+        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //     }
+        // }
 
         //
         let mut cur_node_ind = self.body_node_ind;
@@ -522,13 +522,13 @@ impl<'a> Ast<'a> {
         // }
 
         //
-        {
-            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+        // {
+        //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
-            if self.last_node().stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(stack_pushed_num));
-            }
-        }
+        //     if self.last_node().stack_pushed_num != 0 {
+        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //     }
+        // }
 
         //
         // let mut cur_node_ind = self.body_node().parent.unwrap();
@@ -587,13 +587,13 @@ impl<'a> Ast<'a> {
         // }
 
         //
-        {
-            let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+        // {
+        //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
-            if self.last_node().stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(stack_pushed_num));
-            }
-        }
+        //     if self.last_node().stack_pushed_num != 0 {
+        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //     }
+        // }
 
         //
         let mut cur_node_ind = self.body_node_ind;
@@ -960,38 +960,38 @@ impl<'a> Ast<'a> {
         self.add_next(AstNodeType::Label{name:SymbolId::AnonNamed(id,name),});
     }
 
-    pub fn goto(&mut self,cond: JmpCond, name:&'a str, ) -> Result<(), AstError> {
-        let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+    pub fn goto(&mut self,cond: JmpCond, name:&'a str, ) {
+        // let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
-        if self.last_node().stack_pushed_num != 0 {
-            return Err(AstError::PushValuesNotZero(stack_pushed_num));
-        }
+        // if self.last_node().stack_pushed_num != 0 {
+        //     return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        // }
 
         self.add_next(AstNodeType::Goto{name:SymbolId::Named(name),label_node_ind:None, cond, });
 
-        Ok(())
+        // Ok(())
     }
-    pub fn anon_goto(&mut self,cond: JmpCond, id:AnonId, ) -> Result<(), AstError> {
-        let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+    pub fn anon_goto(&mut self,cond: JmpCond, id:AnonId, ) {
+        // let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
-        if self.last_node().stack_pushed_num != 0 {
-            return Err(AstError::PushValuesNotZero(stack_pushed_num));
-        }
+        // if self.last_node().stack_pushed_num != 0 {
+        //     return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        // }
 
         self.add_next(AstNodeType::Goto{name:SymbolId::Anon(id),label_node_ind:None, cond, });
 
-        Ok(())
+        // Ok(())
     }
-    pub fn anon_named_goto(&mut self, cond: JmpCond, id: AnonId, name: &'a str,) -> Result<(), AstError> {
-        let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
+    pub fn anon_named_goto(&mut self, cond: JmpCond, id: AnonId, name: &'a str,) {
+        // let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
-        if self.last_node().stack_pushed_num != 0 {
-            return Err(AstError::PushValuesNotZero(stack_pushed_num));
-        }
+        // if self.last_node().stack_pushed_num != 0 {
+        //     return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        // }
 
         self.add_next(AstNodeType::Goto{name:SymbolId::AnonNamed(id,name),label_node_ind:None, cond, });
 
-        Ok(())
+        // Ok(())
     }
 
 
@@ -1174,45 +1174,6 @@ impl<'a> Ast<'a> {
                 });
             };
 
-            //added error check
-            // 1. Check pushed params at the Goto node itself (within its immediate body)
-            let goto_node = self.get_node(cur_node_ind);
-            let target_parent_ind = self.get_node(found_ind).parent.unwrap();
-
-            // Only check unpopped stack params when the Goto jumps OUT of its enclosing block(s)
-            // (same-block Gotos like the writeback `anon_jmp` have goto_node.parent == Some(target_parent_ind))
-            if goto_node.parent != Some(target_parent_ind) {
-                // 1. Check pushed params at the Goto node itself (within its immediate block)
-                if goto_node.stack_pushed_num != 0 {
-                    return Err(AstCompileError {
-                        loc: goto_node.loc,
-                        error_type: AstCompileErrorType::PushValuesNotZero(goto_node.stack_pushed_num), // or reuse RootPushValuesNotZero
-                    });
-                }
-
-                // 2. Check pushed params in any enclosing blocks crossed up to the label's parent body
-
-                let mut check_ind = cur_node_ind;
-
-                while let Some(parent_ind) = self.get_node(check_ind).parent {
-                    if parent_ind == target_parent_ind {
-                        break;
-                    }
-
-                    let parent_node = self.get_node(parent_ind);
-
-                    if parent_node.stack_pushed_num != 0 {
-                        return Err(AstCompileError {
-                            loc: goto_node.loc,
-                            error_type: AstCompileErrorType::PushValuesNotZero(parent_node.stack_pushed_num),
-                        });
-                    }
-
-                    check_ind = parent_ind;
-                }
-            }
-
-            //
             if let AstNodeType::Goto { label_node_ind, .. } = &mut self.get_node_mut(cur_node_ind).node_type {
                 *label_node_ind = Some(found_ind);
             }
@@ -1844,6 +1805,8 @@ impl<'a> Ast<'a> {
 
         self.calc_vars()?;
         self.calc_labels_gotos()?;
+        self.validate_gotos()?;
+        self.validate_block_tos()?;
         self.mark_tail_calls();
 
         //
@@ -2803,7 +2766,122 @@ impl<'a> Ast<'a> {
         0
     }
 
+    //google
+    fn pushed_params_before_child(&self, child_node_ind: usize) -> usize {
+        let child = self.get_node(child_node_ind);
+        let Some(parent_ind) = child.parent else { return 0; };
+        let parent = self.get_node(parent_ind);
 
+        for &sib_ind in parent.children[..child.child_ind].iter().rev() {
+            let sib = self.get_node(sib_ind);
+
+            if !matches!(sib.node_type, AstNodeType::Function { .. }) {
+                return sib.stack_pushed_num;
+            }
+        }
+
+        0
+    }
+
+    //google
+    fn validate_block_tos(&self) -> Result<(), AstCompileError> {
+        for cur_node_ind in 0..self.nodes.len() {
+            let jump_node = self.get_node(cur_node_ind);
+            let (AstNodeType::ToBlockStart { block_node_ind, .. }
+            | AstNodeType::ToBlockEnd { block_node_ind, .. }) = jump_node.node_type
+            else {
+                continue;
+            };
+
+            if jump_node.stack_pushed_num != 0 {
+                return Err(AstCompileError {
+                    loc: jump_node.loc,
+                    error_type: AstCompileErrorType::PushValuesNotZero(jump_node.stack_pushed_num),
+                });
+            }
+
+            let mut check_ind = cur_node_ind;
+
+            while let Some(parent_ind) = self.get_node(check_ind).parent {
+                let pushed = self.pushed_params_before_child(check_ind);
+                if pushed != 0 {
+                    return Err(AstCompileError {
+                        loc: jump_node.loc,
+                        error_type: AstCompileErrorType::PushValuesNotZero(pushed),
+                    });
+                }
+                if parent_ind == block_node_ind {
+                    break;
+                }
+                check_ind = parent_ind;
+            }
+        }
+        Ok(())
+    }
+
+    //google
+    fn validate_gotos(&self) -> Result<(), AstCompileError> {
+        for cur_node_ind in 0..self.nodes.len() {
+            let AstNodeType::Goto {
+                label_node_ind: Some(found_ind),
+                ..
+            } = self.get_node(cur_node_ind).node_type
+            else {
+                continue;
+            };
+
+            let goto_node = self.get_node(cur_node_ind);
+            let label_node = self.get_node(found_ind);
+            let target_parent_ind = label_node.parent.unwrap();
+
+            let goto_pushed = goto_node.stack_pushed_num;
+            let label_pushed = label_node.stack_pushed_num;
+
+            if goto_node.parent == Some(target_parent_ind) {
+                if goto_pushed != label_pushed {
+                    return Err(AstCompileError {
+                        loc: goto_node.loc,
+                        error_type: AstCompileErrorType::PushValuesNotZero(goto_pushed),
+                    });
+                }
+            } else {
+                let mut inter_locals = 0usize;
+                let mut check_ind = cur_node_ind;
+                while let Some(parent_ind) = self.get_node(check_ind).parent {
+                    if parent_ind == target_parent_ind {
+                        break;
+                    }
+                    let parent_node = self.get_node(parent_ind);
+                    inter_locals += parent_node.local_decls.len();
+
+                    let boundary_pushed = self.pushed_params_before_child(check_ind);
+                    if boundary_pushed != label_pushed {
+                        return Err(AstCompileError {
+                            loc: goto_node.loc,
+                            error_type: AstCompileErrorType::PushValuesNotZero(boundary_pushed),
+                        });
+                    }
+                    check_ind = parent_ind;
+                }
+
+                let valid_cross_block = if inter_locals == 0 {
+                    goto_pushed == label_pushed
+                } else {
+                    goto_pushed == 0 && label_pushed == 0
+                };
+
+                if !valid_cross_block {
+                    return Err(AstCompileError {
+                        loc: goto_node.loc,
+                        error_type: AstCompileErrorType::PushValuesNotZero(
+                            goto_pushed.max(label_pushed),
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
 
 }
 
