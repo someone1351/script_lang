@@ -193,7 +193,7 @@ fn lower_expr<'a>(
         }
         HirExpr::Var(name, loc) => {
             ast.set_loc(*loc);
-            ast.get_var(name, false).map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.get_var(name, false);
         }
         HirExpr::Include(path, loc) => {
             ast.set_loc(*loc);
@@ -331,7 +331,7 @@ fn lower_expr<'a>(
                 ast.stack_param_push();
 
                 ast.set_loc(*name_loc);
-                ast.get_var(name, false).map_err(|e| HirError::from_ast(*name_loc, e))?;
+                ast.get_var(name, false);
                 ast.stack_param_push();
 
                 ast.set_loc(*op_loc);
@@ -435,8 +435,7 @@ fn lower_expr<'a>(
             ast.block_start(None);
             ast.get_anon_var(n_val, );
             ast.stack_param_push();
-            ast.get_var(var,  false)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.get_var(var,  false);
             ast.stack_param_push();
             ast.call_method(cmp_func, 2)
                 .map_err(|e| HirError::from_ast(*loc, e))?;
@@ -448,8 +447,7 @@ fn lower_expr<'a>(
             ast.set_anon_var(r_val);
             ast.result_int(1.into());
             ast.stack_param_push();
-            ast.get_var(var,  false)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.get_var(var,  false);
             ast.stack_param_push();
             ast.call_method("add", 2)
                 .map_err(|e| HirError::from_ast(*loc, e))?;
@@ -637,8 +635,7 @@ fn lower_expr<'a>(
                     } => {
                         ast.set_loc(*vloc);
                         ast.stack_param_push();
-                        ast.get_var(name, chain.is_empty())
-                            .map_err(|e| HirError::from_ast(*vloc, e))?;
+                        ast.get_var(name, chain.is_empty());
                         if chain.is_empty() {
                             ast.block_start(None);
                             ast.block_start(None);

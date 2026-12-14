@@ -624,9 +624,6 @@ impl Compiler {
                     builder.eval(field_index_calls.child(i).unwrap()); //use prev result, get and/or call field/ind/method
                 }
 
-                //
-                builder.block_start(None); //writeback escape block
-
                 //forward write-back
                 //every field or index from last call to second last field/index
                 for i in wb_start..end_field_index {
@@ -716,6 +713,9 @@ impl Compiler {
 
 
                 //reverse writeback
+                // 4. Write-back loop for intermediate containers
+                let wb_end_label = builder.new_anon_id();
+
                 for i in (wb_start..end_field_index).rev() {
                     let field = field_index_calls.child(i).unwrap();
                     let field_inner = field.child(0).unwrap();
@@ -724,21 +724,13 @@ impl Compiler {
                         "expr" => "_index",
                         _ => panic!(""),
                     };
-
-                    let wb_skip_label=builder.new_anon_id();
-                    let wb_next_label=builder.new_anon_id();
-
                     builder
-                        .anon_goto(JmpCond::Void, wb_skip_label)
+                        .anon_goto(JmpCond::Void, wb_end_label)
                         .param_push()
                         .swap()
                         .rot_left()
                         .loc(field.tokens().start_loc())
-                        .call_method(func, 3)
-                        .anon_goto(JmpCond::None, wb_next_label)
-                        .anon_label(wb_skip_label)
-                        .pop_params(2)
-                        .anon_label(wb_next_label);
+                        .call_method(func, 3);
                 }
 
                 //root var writeback
@@ -753,7 +745,8 @@ impl Compiler {
                 }
 
                 //
-                builder.block_end(); //writeback escape block
+                builder.anon_label(wb_end_label);
+
             }
             "call_val" => {
                 let params=top_group.child(0).unwrap();

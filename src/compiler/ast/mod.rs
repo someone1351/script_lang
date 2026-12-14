@@ -221,12 +221,16 @@ impl<'a> Ast<'a> {
     fn last_node_mut(&mut self) -> &mut AstNode<'a> {
         self.nodes.get_mut(self.last_node_ind).unwrap()
     }
-    fn last_node(&self) -> &AstNode<'a> {
-        self.nodes.get(self.last_node_ind).unwrap()
-    }
-    // fn get_parent_node(&self,node_ind:usize) -> Option<&AstNode<'a>> { //never used
-    //     self.get_node(node_ind).parent.and_then(|parent_node_ind|self.nodes.get(parent_node_ind))
+
+    //not used
+    // fn last_node(&self) -> &AstNode<'a> {
+    //     self.nodes.get(self.last_node_ind).unwrap()
     // }
+
+    //
+    // // fn get_parent_node(&self,node_ind:usize) -> Option<&AstNode<'a>> { //never used
+    // //     self.get_node(node_ind).parent.and_then(|parent_node_ind|self.nodes.get(parent_node_ind))
+    // // }
     fn get_node(&self,node_ind:usize) -> &AstNode<'a> {
         self.nodes.get(node_ind).unwrap()
     }
@@ -759,11 +763,11 @@ impl<'a> Ast<'a> {
 
     pub fn decl_anon_var(&mut self, id: AnonId) {
         self.inner_decl_var_start(SymbolId::Anon(id));
-        self.decl_var_end();
+        self.decl_var_end().unwrap();
     }
     pub fn decl_anon_named_var(&mut self, id: AnonId, name: &'a str,) {
         self.inner_decl_var_start(SymbolId::AnonNamed(id,name));
-        self.decl_var_end();
+        self.decl_var_end().unwrap();
     }
     pub fn set_var(&mut self,
         name:&'a str,
@@ -798,12 +802,12 @@ impl<'a> Ast<'a> {
 
     pub fn get_var(&mut self,name:&'a str,
         // anon_id:Option<usize>,
-        allow_undefined:bool,) -> Result<(),AstError> { //gets global/local var to and stores in result
+        allow_undefined:bool,) { //gets global/local var to and stores in result
         self.add_next(AstNodeType::GetVar{
             name:SymbolId::Named(name),
             // anon_id,
             var:AstAccessVar::None, allow_undefined});
-        Ok(())
+        // Ok(())
     }
 
     pub fn get_anon_var(&mut self,id: AnonId,)   {
@@ -2787,37 +2791,42 @@ impl<'a> Ast<'a> {
     fn validate_block_tos(&self) -> Result<(), AstCompileError> {
         for cur_node_ind in 0..self.nodes.len() {
             let jump_node = self.get_node(cur_node_ind);
-            let (AstNodeType::ToBlockStart { block_node_ind, .. }
-            | AstNodeType::ToBlockEnd { block_node_ind, .. }) = jump_node.node_type
-            else {
-                continue;
+            let (is_end, block_node_ind) = match jump_node.node_type {
+                AstNodeType::ToBlockStart { block_node_ind, .. } => (false, block_node_ind),
+                AstNodeType::ToBlockEnd { block_node_ind, .. } => (true, block_node_ind),
+                _ => continue,
             };
 
-            if jump_node.stack_pushed_num != 0 {
-                return Err(AstCompileError {
-                    loc: jump_node.loc,
-                    error_type: AstCompileErrorType::PushValuesNotZero(jump_node.stack_pushed_num),
-                });
-            }
-
+            let jump_pushed = jump_node.stack_pushed_num;
+            let mut inter_locals = 0usize;
+            let mut max_boundary_pushed = jump_pushed;
             let mut check_ind = cur_node_ind;
 
             while let Some(parent_ind) = self.get_node(check_ind).parent {
                 let pushed = self.pushed_params_before_child(check_ind);
-                if pushed != 0 {
-                    return Err(AstCompileError {
-                        loc: jump_node.loc,
-                        error_type: AstCompileErrorType::PushValuesNotZero(pushed),
-                    });
-                }
+                max_boundary_pushed = max_boundary_pushed.max(pushed);
+
                 if parent_ind == block_node_ind {
+                    if is_end {
+                        inter_locals += self.get_node(parent_ind).local_decls.len();
+                    }
                     break;
                 }
+
+                inter_locals += self.get_node(parent_ind).local_decls.len();
                 check_ind = parent_ind;
+            }
+
+            if inter_locals > 0 && max_boundary_pushed != 0 {
+                return Err(AstCompileError {
+                    loc: jump_node.loc,
+                    error_type: AstCompileErrorType::PushValuesNotZero(max_boundary_pushed),
+                });
             }
         }
         Ok(())
     }
+
 
     //google
     fn validate_gotos(&self) -> Result<(), AstCompileError> {
@@ -2838,13 +2847,31 @@ impl<'a> Ast<'a> {
             let label_pushed = label_node.stack_pushed_num;
 
             if goto_node.parent == Some(target_parent_ind) {
-                if goto_pushed != label_pushed {
+                if goto_pushed < label_pushed {
                     return Err(AstCompileError {
                         loc: goto_node.loc,
                         error_type: AstCompileErrorType::PushValuesNotZero(goto_pushed),
                     });
                 }
-            } else {
+
+                // For a backward jump in the same block, ensure no sibling between label and goto
+                // dipped below label_pushed and clobbered values expected at label
+                if label_node.child_ind < goto_node.child_ind {
+                    let parent_node = self.get_node(target_parent_ind);
+                    for &sib_ind in &parent_node.children[label_node.child_ind + 1..goto_node.child_ind] {
+                        let sib = self.get_node(sib_ind);
+                        if !matches!(sib.node_type, AstNodeType::Function { .. })
+                            && sib.stack_pushed_num < label_pushed
+                        {
+                            return Err(AstCompileError {
+                                loc: goto_node.loc,
+                                error_type: AstCompileErrorType::PushValuesNotZero(sib.stack_pushed_num),
+                            });
+                        }
+                    }
+                }
+            }
+            else {
                 let mut inter_locals = 0usize;
                 let mut check_ind = cur_node_ind;
                 while let Some(parent_ind) = self.get_node(check_ind).parent {
