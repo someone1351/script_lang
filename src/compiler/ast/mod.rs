@@ -1807,10 +1807,16 @@ impl<'a> Ast<'a> {
 
         //
 
-        self.calc_vars()?;
+        // self.calc_vars()?;
+        // self.calc_labels_gotos()?;
+        // self.validate_gotos()?;
+        // self.validate_block_tos()?;
+        // self.mark_tail_calls();
+
         self.calc_labels_gotos()?;
         self.validate_gotos()?;
         self.validate_block_tos()?;
+        self.calc_vars()?;
         self.mark_tail_calls();
 
         //
@@ -2870,10 +2876,11 @@ impl<'a> Ast<'a> {
                         }
                     }
                 }
-            }
-            else {
+            } else {
                 let mut inter_locals = 0usize;
+                let mut min_boundary_pushed = goto_pushed;
                 let mut check_ind = cur_node_ind;
+
                 while let Some(parent_ind) = self.get_node(check_ind).parent {
                     if parent_ind == target_parent_ind {
                         break;
@@ -2882,19 +2889,14 @@ impl<'a> Ast<'a> {
                     inter_locals += parent_node.local_decls.len();
 
                     let boundary_pushed = self.pushed_params_before_child(check_ind);
-                    if boundary_pushed != label_pushed {
-                        return Err(AstCompileError {
-                            loc: goto_node.loc,
-                            error_type: AstCompileErrorType::PushValuesNotZero(boundary_pushed),
-                        });
-                    }
+                    min_boundary_pushed = min_boundary_pushed.min(boundary_pushed);
                     check_ind = parent_ind;
                 }
 
                 let valid_cross_block = if inter_locals == 0 {
-                    goto_pushed == label_pushed
+                    goto_pushed >= label_pushed && min_boundary_pushed >= label_pushed
                 } else {
-                    goto_pushed == 0 && label_pushed == 0
+                    goto_pushed == 0 && label_pushed == 0 && min_boundary_pushed == 0
                 };
 
                 if !valid_cross_block {
@@ -2906,6 +2908,7 @@ impl<'a> Ast<'a> {
                     });
                 }
             }
+
         }
         Ok(())
     }

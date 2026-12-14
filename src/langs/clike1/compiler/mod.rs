@@ -738,6 +738,7 @@ impl Compiler {
                     if let Some(tok) = var.tokens().first() {
                         if let TokenType::Identifier(root_name) = tok.token_type {
                             builder
+                                .anon_goto(JmpCond::Void, wb_end_label)
                                 .loc(tok.start_loc)
                                 .set_var_ext(root_name, true);
                         }
