@@ -3,7 +3,7 @@
 // use super::super::super::common::{*,instruction::JmpCond};
 use super::super::super::build::*;
 use super::misc::*;
-use crate::primitive_types::{IntVal,FloatVal};
+// use crate::primitive_types::{IntVal,FloatVal};
 
 #[derive(Debug,Clone,Copy)]
 pub enum AstNodeType<'a> {
@@ -49,8 +49,8 @@ pub enum AstNodeType<'a> {
 
     ResultNil,
     ResultVoid,
-    ResultFloat(FloatVal),
-    ResultInt(IntVal),
+    ResultFloat(f64), //FloatVal
+    ResultInt(i64), //IntVal
     ResultBool(bool),
     ResultString(&'a str),
     ResultVararg,

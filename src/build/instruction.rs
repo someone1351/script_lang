@@ -36,7 +36,7 @@ need to add copies in instructions for params, set var, get var,
   not return var since will be copied when stored, except for machine run's return
 */
 // use super::types::*;
-use super::super::primitive_types::*;
+// use super::super::primitive_types::*;
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 pub enum JmpCond {
@@ -75,8 +75,8 @@ pub enum Instruction {
     Jmp{ cond:JmpCond, instr_pos:InstrPos , },
 
     ResultSymbol(SymbolInd),
-    ResultInt(IntVal),
-    ResultFloat(FloatVal),
+    ResultInt(i64), //IntVal
+    ResultFloat(f64), //FloatVal
     ResultVararg,
     ResultBool(bool),
     ResultNil,

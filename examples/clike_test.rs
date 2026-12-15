@@ -344,9 +344,9 @@ pub fn test_closure_optimizations() {
 
 fn main() {
 
-    // let path=PathBuf::from("scripts/clike/test_suite.script");
-    // println!("\n======= old compiler ======= ");
-    // test_script3(&path,false,false);
+    let path=PathBuf::from("scripts/clike/test_suite.script");
+    println!("\n======= old compiler ======= ");
+    test_script3(&path,false,false);
     // // println!("\n======= new compiler ======= ");
     // // test_script3(&path,false,true);
     // println!("");
@@ -354,5 +354,5 @@ fn main() {
     // test_script3("scripts/clike/test18.script",false,false);
 
     // test_methods();
-    test_closure_optimizations();
+    // test_closure_optimizations();
 }

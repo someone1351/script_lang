@@ -1,14 +1,13 @@
 use super::error::CompileError;
 use crate::build::Loc;
-use crate::primitive_types::{FloatVal, IntVal};
 use std::path::Path;
 
 use super::scanner::*;
 
 #[derive(Debug, Clone)]
 pub(super) enum Expr<'t> {
-    Int(IntVal, Loc),
-    Float(FloatVal, Loc),
+    Int(i64, Loc), //IntVal
+    Float(f64, Loc), //FloatVal
     Str(String, Loc),
     Var(&'t str, Loc),
     Decl(Vec<(&'t str, Option<Expr<'t>>, Loc)>, Loc),
@@ -252,12 +251,12 @@ fn parse_primary<'p, 't>(s: &mut Scanner<'p, 't>) -> Result<Expr<'t>, CompileErr
         let slice = &s.src[start..s.byte_pos];
         return if is_float {
             slice
-                .parse::<FloatVal>()
+                .parse::<f64>() //FloatVal
                 .map(|v| Expr::Float(v, loc))
                 .map_err(|_| CompileError::syntax(s.src, s.path, loc, "invalid float"))
         } else {
             slice
-                .parse::<IntVal>()
+                .parse::<i64>() //IntVal
                 .map(|v| Expr::Int(v, loc))
                 .map_err(|_| CompileError::syntax(s.src, s.path, loc, "invalid int"))
         };

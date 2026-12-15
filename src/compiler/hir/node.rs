@@ -1,4 +1,4 @@
-use crate::{FloatVal, IntVal, Loc};
+use crate::Loc;
 
 
 use super::format::*;
@@ -7,7 +7,7 @@ use super::format::*;
 #[derive(Debug, Clone)]
 pub enum AccessStep<'a> {
     FieldName(&'a str, Loc),
-    FieldIndex(IntVal, Loc),
+    FieldIndex(i64, Loc), //IntVal
     Index(HirExpr<'a>, Loc),
     Call(Vec<HirExpr<'a>>, Loc),
     CallField(&'a str, Vec<HirExpr<'a>>, Loc),
@@ -32,8 +32,8 @@ pub enum HirExpr<'a> {
     Nil(Loc),
     Void(Loc),
     Bool(bool, Loc),
-    Int(IntVal, Loc),
-    Float(FloatVal, Loc),
+    Int(i64, Loc), //IntVal
+    Float(f64, Loc), //FloatVal
     String(&'a str, Loc),
     Var(&'a str, Loc),
     Include(&'a str, Loc),

@@ -413,9 +413,11 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.set_result_val(&Value::Bool(v));
             }
             Instruction::ResultInt(v)  => {
+                let v=v.into();
                 self.set_result_val(&Value::Int(v));
             }
             Instruction::ResultFloat(v)  => {
+                let v=v.into();
                 self.set_result_val(&Value::Float(v));
             }
             Instruction::ResultVoid => {

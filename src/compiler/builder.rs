@@ -19,7 +19,6 @@ use std::collections::HashMap;
 // use error::AstError;
 
 use crate::ast::error::AstError;
-use crate::primitive_types::{IntVal,FloatVal};
 
 // use super::super::common::{*,instruction::JmpCond};
 use super::super::build::*;
@@ -267,9 +266,14 @@ where
         })
     }
 
-    pub fn result_int<Q:Into<IntVal>>(&mut self,x:Q) -> &mut Self {
+    pub fn result_int
+        // <Q:Into<IntVal>>
+        (&mut self,x:
+            // Q,
+            i64,
+        ) -> &mut Self {
         // self.add_node(BuilderNodeType::ResultInt(x))
-        let x=x.into();
+        // let x=x.into();
 
         self.add_node(move|ast|{
             ast.result_int(x);
@@ -277,7 +281,12 @@ where
         })
     }
 
-    pub fn result_float<Q:Into<FloatVal>>(&mut self,x:Q) -> &mut Self {
+    pub fn result_float
+        // <Q:Into<FloatVal>>
+        (&mut self,x:
+            // Q,
+            f64,
+        ) -> &mut Self {
         // self.add_node(BuilderNodeType::ResultFloat(x))
         let x=x.into();
 
