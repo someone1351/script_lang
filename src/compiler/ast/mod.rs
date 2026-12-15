@@ -709,6 +709,7 @@ impl<'a> Ast<'a> {
     fn inner_decl_var_start(&mut self,
         // name:&'a str,
         name:SymbolId<'a>,
+        no_writeback: bool, //google
     ) { //anon_id:Option<usize>
         // let var_name = VarName { name, anon_id };
         // let node_ind = self.body_node_ind;
@@ -719,7 +720,8 @@ impl<'a> Ast<'a> {
             name,
             captured: false, stack_ind: 0,
             modified: false,
-
+            no_writeback,
+            has_writeback: false, //google
         });
         self.add_next(AstNodeType::DeclVarStart {
             // name, decl, anon_id,
@@ -729,7 +731,12 @@ impl<'a> Ast<'a> {
     }
 
     pub fn decl_var_start(&mut self,name:&'a str, ) {
-        self.inner_decl_var_start(SymbolId::Named(name))
+        self.inner_decl_var_start(SymbolId::Named(name),false)
+    }
+
+    //google
+    pub fn decl_var_start_ext(&mut self,name:&'a str, no_writeback: bool) {
+        self.inner_decl_var_start(SymbolId::Named(name),no_writeback)
     }
 
     pub fn decl_var_end(&mut self) -> Result<(),AstError> {
@@ -753,6 +760,7 @@ impl<'a> Ast<'a> {
                 name,
                 var:AstAccessVar::None,
                 is_init: true, ignore_const: false,
+                is_writeback: false, //google
             });
 
             Ok(())
@@ -762,13 +770,14 @@ impl<'a> Ast<'a> {
     }
 
     pub fn decl_anon_var(&mut self, id: AnonId) {
-        self.inner_decl_var_start(SymbolId::Anon(id));
+        self.inner_decl_var_start(SymbolId::Anon(id),false);
         self.decl_var_end().unwrap();
     }
     pub fn decl_anon_named_var(&mut self, id: AnonId, name: &'a str,) {
-        self.inner_decl_var_start(SymbolId::AnonNamed(id,name));
+        self.inner_decl_var_start(SymbolId::AnonNamed(id,name),false);
         self.decl_var_end().unwrap();
     }
+
     pub fn set_var(&mut self,
         name:&'a str,
         // anon_id:Option<usize>
@@ -776,28 +785,30 @@ impl<'a> Ast<'a> {
         self.set_var_ext(
             name,
             // anon_id,
-            false);
+            false
+        ,false);
     }
 
     pub fn set_anon_var(&mut self,id: AnonId)   {
-        self.add_next(AstNodeType::SetVar{name:SymbolId::Anon(id),var:AstAccessVar::None, is_init: false, ignore_const:false,});
+        self.add_next(AstNodeType::SetVar{name:SymbolId::Anon(id),var:AstAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,});
 
     }
     pub fn set_anon_named_var(&mut self, id: AnonId, name: &'a str,) {
-        self.add_next(AstNodeType::SetVar{name:SymbolId::AnonNamed(id,name),var:AstAccessVar::None, is_init: false, ignore_const:false,});
+        self.add_next(AstNodeType::SetVar{name:SymbolId::AnonNamed(id,name),var:AstAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,});
     }
 
     pub fn set_var_ext(&mut self,
         name:&'a str,
         // anon_id:Option<usize>,
         ignore_const:bool,
+        is_writeback:bool, //google
     )   { //sets global/local var to result
         self.add_next(AstNodeType::SetVar{
             name:SymbolId::Named(name),
             // anon_id,
             var:AstAccessVar::None, is_init: false, ignore_const,
+            is_writeback,
         });
-
     }
 
     pub fn get_var(&mut self,name:&'a str,
@@ -1467,7 +1478,9 @@ impl<'a> Ast<'a> {
                         // }
                         match self.get_node(cur_node_ind).node_type.clone() {
                             // AstNodeType::GetVar{name,var,..}   |
-                            AstNodeType::SetVar{var,is_init, ignore_const,..} //name,
+                            AstNodeType::SetVar{var,is_init, ignore_const,
+                                is_writeback, //google
+                                ..} //name,
                             // | AstNodeType::CallVarOrMethod{name,var, ..}
                             => {
 
@@ -1488,9 +1501,17 @@ impl<'a> Ast<'a> {
                                             .modified = true;
                                     }
                                     AstAccessVar::Local { node_ind, local_ind } if !is_init => {
-                                        self.nodes.get_mut(node_ind).unwrap()
-                                            .local_decls.get_mut(local_ind).unwrap()
-                                            .modified = true;
+                                        let local_decl = self.nodes.get_mut(node_ind).unwrap().local_decls.get_mut(local_ind).unwrap();
+
+
+                                        // local_decl.modified = true;
+
+                                        if is_writeback {
+                                            local_decl.has_writeback = true;
+                                        } else {
+                                            local_decl.modified = true;
+                                            local_decl.no_writeback = false;
+                                        }
                                     }
                                     _ => {}
                                 }
@@ -1549,9 +1570,18 @@ impl<'a> Ast<'a> {
             }
         }
 
+        //google
+        for node in self.nodes.iter_mut() {
+            for local_decl in node.local_decls.iter_mut() {
+                if local_decl.has_writeback && !local_decl.no_writeback {
+                    local_decl.modified = true;
+                }
+            }
+        }
+
         //
         //mark captured locals and params as captured
-        for captures in funcs_captures.iter() {
+        for (func_ind,captures) in funcs_captures.iter().enumerate() { //enumerate added by google
             for capture in captures.iter() {
                 match capture.var {
                     AstAccessVar::Param { func_ind, param_ind } => {
@@ -1561,9 +1591,16 @@ impl<'a> Ast<'a> {
                     }
                     AstAccessVar::Local { node_ind, local_ind, //anon_id
                     } => {
-                        self.nodes.get_mut(node_ind).unwrap()
-                            .local_decls.get_mut(local_ind).unwrap()
-                            .captured=true; //modification here!
+                        let local_decl = self.nodes.get_mut(node_ind).unwrap().local_decls.get_mut(local_ind).unwrap();
+
+                        local_decl.captured=true; //modification here!
+
+                        // let was_captured_after=funcs_after_envs[func_ind].contains_key(&capture.name);
+                        let was_captured_after = funcs_after_envs[func_ind].get(&capture.name) == Some(&capture.var);
+
+                        if was_captured_after {
+                            local_decl.modified = true;
+                        }
                     }
                     // AstAccessVar::Global => {
 					// 	//not needed, uses get_global_var_ref

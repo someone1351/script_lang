@@ -1,7 +1,12 @@
-fn tail_sum(n, acc) {
-    if n <= 0 {
-        return acc;
+var x = 1;
+
+{
+    fn f() {
+        return x;
     }
-    return tail_sum(n - 1, acc + 1);
+
+    var x = 2; // declared in this block *after* `f`, shadowing the outer `x`
+
+    println(f()); // prints 1
+    println(x);   // prints 2
 }
-tail_sum(50000, 0)

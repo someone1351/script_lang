@@ -740,7 +740,7 @@ impl Compiler {
                             builder
                                 .anon_goto(JmpCond::Void, wb_end_label)
                                 .loc(tok.start_loc)
-                                .set_var_ext(root_name, true);
+                                .set_var_ext(root_name, true,true);
                         }
                     }
                 }
@@ -1016,9 +1016,25 @@ impl Compiler {
             "var" => {
                 let name= top_group.child(0).unwrap().tokens();
                 let val= top_group.child(1);
+                let mut no_writeback = false; //google
 
                 // let assign_loc=
                 if let Some(val)=val {
+                    //google
+                    let mut inner = val;
+
+                    while inner.name2().map(|g| g.0) == Some("expr") {
+                        if let Some(c) = inner.child(0) {
+                            inner = c;
+                        } else {
+                            break;
+                        }
+                    }
+
+                    no_writeback = matches!(inner.name2().map(|g| g.0), Some("dict" | "array"));
+
+
+                    //
                     builder.eval(val);
                     // val.tokens().start_loc()
                 } else {
@@ -1028,7 +1044,8 @@ impl Compiler {
 
                 builder
                     .loc(name.start_loc()) //google
-                    .decl_var_start(name.identifier().unwrap(),)
+                    // .decl_var_start(name.identifier().unwrap(),)
+                    .decl_var_start_ext(name.identifier().unwrap(), no_writeback)
                     // .loc(assign_loc)
                     .decl_var_end()
                     ;

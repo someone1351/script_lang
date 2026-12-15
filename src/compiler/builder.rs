@@ -378,6 +378,13 @@ where
         })
     }
 
+    //google
+    pub fn decl_var_start_ext(&mut self, name: &'a str, no_writeback: bool) -> &mut Self {
+        self.add_node(move |ast| {
+            ast.decl_var_start_ext(name, no_writeback);
+            Ok(())
+        })
+    }
     pub fn decl_var_end(&mut self) -> &mut Self {
         // self.add_node(BuilderNodeType::DeclVarEnd)
 
@@ -391,15 +398,15 @@ where
     }
 
     pub fn set_var(&mut self,name:&'a str) -> &mut Self {
-        self.set_var_ext(name, false)
+        self.set_var_ext(name, false,false)
     }
 
-    pub fn set_var_ext(&mut self,name:&'a str,allow_const:bool,) -> &mut Self {
+    pub fn set_var_ext(&mut self,name:&'a str,allow_const:bool,is_writeback:bool,) -> &mut Self {
         // self.add_node(BuilderNodeType::SetVar{name:n,anon_id:None,})
 
 
         self.add_node(move|ast|{
-            ast.set_var_ext(name,allow_const);
+            ast.set_var_ext(name,allow_const,is_writeback);
                 // .map_err(|e|BuilderError::from_ast(ast.get_loc(), e))
             // .unwrap();
             Ok(())

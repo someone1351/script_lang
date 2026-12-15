@@ -124,8 +124,9 @@ pub enum AstNodeType<'a> {
         // name:&'a str,anon_id:Option<usize>,
         name:SymbolId<'a>,
         var:AstAccessVar,
-        is_init:bool, //google
+        is_init:bool, //google // from decl init
         ignore_const:bool,
+        is_writeback:bool, //google
     },
     CallVarOrMethod{
         name:&'a str,

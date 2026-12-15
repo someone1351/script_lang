@@ -251,12 +251,32 @@ pub fn test_closure_optimizations() {
         var next = fn() { count += 1; count };
         var count_res = next() + next(); // 1 + 2 = 3
 
-        // 5. Loop-variable capture (clike1 `for` shares one mutable `j` RefVar across iterations)
+        // 5. Loop-variable capture (clike1 for shares one mutable j RefVar across iterations)
         var loop_fns = [];
         for j in 0..3 {
             loop_fns.push(fn() { j });
         }
         var loop_res = loop_fns[0]() + loop_fns[1]() + loop_fns[2](); // 3 + 3 + 3 = 9
+
+        // 6. Shadowing outer immutable variable after closure (should NOT box outer `shadow_x` in a RefVar)
+        var shadow_x = 1;
+        var shadow_res = 0;
+        {
+            fn read_outer() { return shadow_x; }
+            var shadow_x = 2;
+            shadow_res = read_outer() * 10 + shadow_x; // 1 * 10 + 2 = 12
+        }
+
+        // 7. Mutual recursion (boxes `is_odd` in a RefVar because it is captured before declaration)
+        fn is_even(n) {
+            if n == 0 { return true; }
+            return is_odd(n - 1);
+        }
+        fn is_odd(n) {
+            if n == 0 { return false; }
+            return is_even(n - 1);
+        }
+        var mutual_res = is_even(10);
 
         {
             zero_caps: zero_caps,
@@ -265,24 +285,23 @@ pub fn test_closure_optimizations() {
             obj_res: obj_res,
             count_res: count_res,
             loop_res: loop_res,
+            shadow_res: shadow_res,
+            mutual_res: mutual_res,
         }
     "#;
 
     let compiler = langs::clike1::compiler::Compiler::new();
     let build = compiler.compile(src, 0, None, true).expect("compile failed");
-
     build.print();
 
-    // Verify bytecode: only `count` (in main) and `j` (in loop) should emit MakeStackVarRef
     let ref_count = build
         .instructions
         .iter()
         .filter(|i| matches!(i, Instruction::MakeStackVarRef { .. }))
         .count();
-
     assert_eq!(
-        ref_count, 2,
-        "Expected only 2 MakeStackVarRef instructions (for `count` and `j`), found {ref_count}"
+        ref_count, 3,
+        "Expected 3 MakeStackVarRef instructions (count, j, is_odd), found {ref_count}"
     );
 
     let mut gc_scope = GcScope::new();
@@ -290,22 +309,19 @@ pub fn test_closure_optimizations() {
     {
         let mut machine = Machine::new_simple(&mut gc_scope, &lib_scope);
         let res = machine.run_build(&build).expect("runtime failed");
-
         let dict = res.as_custom().data_clone::<Dict>().unwrap();
         let get = |k: &str| dict.0.get(&libs::dict::ValueKey::String(StringVal::new(k))).unwrap().clone();
 
-        // Check computed values
         assert_eq!(get("add_offset_res").as_int(), 15.into());
         assert_eq!(get("obj_res").as_int(), 3.into());
         assert_eq!(get("count_res").as_int(), 3.into());
         assert_eq!(get("loop_res").as_int(), 9.into());
+        assert_eq!(get("shadow_res").as_int(), 12.into());
+        assert_eq!(get("mutual_res").as_bool(), true);
 
-        // Check zero-capture closure caching & unmanaged status
         let zero_caps = get("zero_caps").as_custom().data_clone::<Vec<Value>>().unwrap();
         assert_eq!(zero_caps.len(), 3);
         assert!(!zero_caps[0].is_managed(), "zero-capture closure should be unmanaged");
-
-        // Compare underlying Arc pointers inside zero_caps[0] and zero_caps[1]
         let ptr0 = zero_caps[0]
             .as_custom()
             .with_data_ref_ret(|c: &Closure| c as *const Closure as usize)
@@ -316,18 +332,16 @@ pub fn test_closure_optimizations() {
             .unwrap();
         assert_eq!(ptr0, ptr1, "zero-capture closures in a loop should share the cached instance");
 
-        // Check immutable primitive-capture closure is unmanaged
         let add_offset = get("add_offset");
         assert!(
             !add_offset.is_managed(),
             "closure capturing only an immutable int should be unmanaged"
         );
     }
-
-    // Drop machine & all roots, then verify GC sweeps cyclic `obj` <-> `obj.inc` cleanly
     gc_scope.mark_and_sweep().unwrap();
     println!("All closure optimization assertions passed!");
 }
+
 fn main() {
 
     // let path=PathBuf::from("scripts/clike/test_suite.script");
@@ -337,8 +351,8 @@ fn main() {
     // // test_script3(&path,false,true);
     // println!("");
 
-    test_script3("scripts/clike/test18.script",false,false);
+    // test_script3("scripts/clike/test18.script",false,false);
 
     // test_methods();
-    // test_closure_optimizations();
+    test_closure_optimizations();
 }

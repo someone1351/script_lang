@@ -89,6 +89,9 @@ pub struct AstLocalDecl<'a> {
     pub captured : bool,
     pub modified: bool, //google
     pub stack_ind : usize,
+
+    pub no_writeback: bool, //google
+    pub has_writeback: bool, //google
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
