@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::{Path, PathBuf}, sync::Arc};
+use std::{path::{Path, PathBuf}, sync::Arc};
 
 // use crate::script_lang::common::build;
 
@@ -41,7 +41,8 @@ pub struct Build {
     pub version:usize,
     pub src:Option<StringVal>,
 
-    pub instr_locs : HashMap<InstrPos,Loc>,
+    // pub instr_locs : HashMap<InstrPos,Loc>,
+    pub locs:Vec<Loc>,
 
     // // pub include_first_locs : HashMap<usize,Loc>,
 
@@ -80,7 +81,7 @@ impl Build {
         };
 
         match instr {
-            Instruction::Include{ include_ind: ind } => {
+            Instruction::Include{ include_ind: ind, .. } => {
                 let p = self
                     .includes
                     .get(*ind as usize)
@@ -90,7 +91,7 @@ impl Build {
             }
 
             Instruction::ResultSymbol(ind) => format!("ResultSymbol({})", sym(*ind)),
-            Instruction::GetConst { symbol_ind } => {
+            Instruction::GetConst { symbol_ind, .. } => {
                 format!("GetConst {{ symbol: {} }}", sym(*symbol_ind))
             }
             Instruction::CallMethod {
@@ -99,6 +100,8 @@ impl Build {
                 const_fallback,
                 is_tail,
                 is_try,
+                ..
+
             } => format!(
                 "CallMethod {{ symbol: {}, params_num: {params_num}, const_fallback: {const_fallback}, is_tail: {is_tail}, is_try: {is_try} }}",
                 sym(*symbol_ind)
@@ -107,6 +110,8 @@ impl Build {
                 params_num,
                 call_name_ind,
                 is_tail,
+                ..
+
             } => {
                 let name = call_name_ind
                     .map(sym)
@@ -135,8 +140,7 @@ impl Build {
         println!("    main instructions ({main_end}):");
         for (i, instruction) in self.instructions[0..main_end].iter().enumerate() {
             let loc_str = self
-                .instr_locs
-                .get(&(i as InstrPos))
+                .instr_loc(i)
                 .map(|l| format!(" @ {l}"))
                 .unwrap_or_default();
             println!("        {i}: {}{loc_str}", self.format_instr(instruction));
@@ -155,12 +159,10 @@ impl Build {
                 "        {i} ({name}): params={}, range={start}..{end}",
                 func.params_num
             );
-
             for (j, instruct) in self.instructions[start..end].iter().enumerate() {
                 let abs_pos = start + j;
                 let loc_str = self
-                    .instr_locs
-                    .get(&(abs_pos as InstrPos))
+                    .instr_loc(abs_pos)
                     .map(|l| format!(" @ {l}"))
                     .unwrap_or_default();
                 println!(
@@ -171,6 +173,28 @@ impl Build {
         }
     }
 
-
+    pub fn instr_loc(&self, instr_pos: usize) -> Option<Loc> {
+        let loc_ind = match self.instructions.get(instr_pos)? {
+            Instruction::Include { loc_ind, .. }
+            | Instruction::Jmp { loc_ind, .. }
+            | Instruction::MakeStackVarRef { loc_ind, .. }
+            | Instruction::SetStackVarDeref { loc_ind, .. }
+            | Instruction::GetStackVarDeref { loc_ind, .. }
+            | Instruction::SetStackVar { loc_ind, .. }
+            | Instruction::GetStackVar { loc_ind, .. }
+            | Instruction::StackPush { loc_ind }
+            | Instruction::StackLocals { loc_ind, .. }
+            | Instruction::StackPop { loc_ind, .. }
+            | Instruction::StackSwap { loc_ind }
+            | Instruction::StackRotRight { loc_ind }
+            | Instruction::StackRotLeft { loc_ind }
+            | Instruction::StackDup { loc_ind }
+            | Instruction::GetConst { loc_ind, .. }
+            | Instruction::CallMethod { loc_ind, .. }
+            | Instruction::CallResult { loc_ind, .. } => *loc_ind as usize,
+            _ => return None,
+        };
+        self.locs.get(loc_ind).copied()
+    }
 }
 

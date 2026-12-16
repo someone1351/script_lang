@@ -24,8 +24,18 @@ impl<'t> Tokens<'t> {
     pub fn first(&self) -> Option<&'t Token<'t>> {
         self.tokens.get(self.start)
     }
+    pub fn last(&self) -> Option<&'t Token<'t>> {
+        if self.end>0 {
+            self.tokens.get(self.end-1)
+        } else {
+            None
+        }
+    }
     pub fn start_loc(&self) -> Loc {
         self.first().map(|t|t.start_loc).unwrap_or(self.last_loc)
+    }
+    pub fn end_loc(&self) -> Loc {
+        self.last().map(|t|t.end_loc).unwrap_or(self.last_loc)
     }
     pub fn identifier(&self) -> Option<&'t str> {
         if let Some(TokenType::Identifier(x))=self.first().map(|t|&t.token_type) {

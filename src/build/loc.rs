@@ -1,13 +1,32 @@
+use std::hash::Hash;
 
 
-#[derive(Default,Debug,Copy,Clone, Hash,Eq,Ord)]
+
+#[derive(Default,Debug,Copy,Clone, Eq,Ord)]
 pub struct Loc {
     pub pos : usize,
     pub row : usize,
     pub col : usize,
     pub byte_pos:usize,
-}
     // pub line_pos : usize,
+}
+
+impl Hash for Loc {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.byte_pos.hash(state);
+    }
+}
+impl PartialEq for Loc {
+    fn eq(&self, other: &Self) -> bool {
+        self.byte_pos == other.byte_pos
+    }
+}
+
+impl PartialOrd for Loc {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        self.byte_pos.partial_cmp(&other.byte_pos)
+    }
+}
 
 impl Loc {
     pub fn one() -> Self {
@@ -36,17 +55,6 @@ impl Loc {
     }
 }
 
-impl PartialEq for Loc {
-    fn eq(&self, other: &Self) -> bool {
-        self.pos == other.pos
-    }
-}
-
-impl PartialOrd for Loc {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        self.pos.partial_cmp(&other.pos)
-    }
-}
 
 impl std::fmt::Display for Loc {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {

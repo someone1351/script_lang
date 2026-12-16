@@ -6,7 +6,6 @@
 
 use crate::custom_type::GcScope;
 use crate::CoreType;
-use crate::InstrPos;
 use crate::StringVal;
 
 // use super::debug::*;
@@ -110,7 +109,8 @@ impl<'q,'a,'c,C: CoreType> FuncContext<'q,'a,C> { //,'b //,'b
     pub fn error<S: Into<String>>(&self, msg:S) -> MachineError {
         MachineError{
             build : self.machine.cur_build(),
-            loc : self.machine.cur_build().and_then(|cur_build|cur_build.instr_locs.get(&(self.machine.instr_pos() as InstrPos)).cloned()),
+            // loc : self.machine.cur_build().and_then(|cur_build|cur_build.instr_locs.get(&(self.machine.instr_pos() as InstrPos)).cloned()),
+            loc: self.machine.cur_build().and_then(|b| b.instr_loc(self.machine.instr_pos())),
             error_type:MachineErrorType::MethodRunError(msg.into()),
         }
     }

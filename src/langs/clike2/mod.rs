@@ -36,7 +36,7 @@ pub fn compile<'t,'p>(src:&'t str,path:Option<&'p Path>,) -> Result<BuildT,Compi
         src: Some(src), path, loc: e.loc, error_type:CompileErrorType::Hir(e.error_type)
     })?;
 
-    let build=ast.compile(0, path, Some(StringVal::new(src)), true, true).map_err(|e|CompileError{
+    let build=ast.compile(0, path, Some(StringVal::new(src)), ).map_err(|e|CompileError{
         src:Some(src), path, loc: e.loc, error_type: CompileErrorType::AstCompile(e.error_type),
     })?;
 

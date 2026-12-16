@@ -373,8 +373,13 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     fn step(&mut self) -> Result<(),MachineError> {
-        match self.cur_build.as_ref().unwrap().instructions[self.instr_pos] {
-            Instruction::Jmp{cond,instr_pos,  } => {
+        let cur_build=self.cur_build.as_ref().unwrap();
+
+        match cur_build.instructions[self.instr_pos] {
+            Instruction::Jmp{cond,instr_pos, ..} => {
+
+
+                //
                 let instr_pos=instr_pos as usize;
                 let instr_len=self.cur_build.as_ref().unwrap().instructions.len();
 
@@ -473,35 +478,44 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     }
                 }
             }
-            Instruction::StackPush => {
+            Instruction::StackPush{ ..} => {
+
                 let v=self.result_val();
                 self.push_stack_val(v)?;
             }
-            Instruction::StackDup => {
+            Instruction::StackDup{ ..} => {
+
                 let v = self.get_stack_offset_val(0)?;
                 self.push_stack_val(v)?;
                 // self.debugger.set_stack_from_last(); //what does this do?
             }
-            Instruction::StackLocals{amount} => {
+            Instruction::StackLocals{amount, ..} => {
+
+
                 for _ in 0..amount {
                     self.push_stack_val(Value::Undefined)?; //have Value::Undefined ?
                 }
             }
-            Instruction::StackPop{amount} => {
+            Instruction::StackPop{amount, ..} => {
+
                 let amount=amount as usize;
                 self.stack_pop_amount(amount)?;
                 self.gc_scope.remove_norefs();
             }
-            Instruction::StackSwap => {
+            Instruction::StackSwap{ ..} => {
+
                 self.stack_swap()?;
             }
-            Instruction::StackRotRight => {
+            Instruction::StackRotRight{ ..} => {
+
                 self.stack_rot_right()?;
             }
-            Instruction::StackRotLeft => {
+            Instruction::StackRotLeft{ ..} => {
+
                 self.stack_rot_left()?;
             }
-            Instruction::SetStackVar{ stack_offset, allow_void } => {
+            Instruction::SetStackVar{ stack_offset, allow_void, ..} => {
+
                 let stack_offset=stack_offset as usize;
                 // let result_val=self.result_val();
 
@@ -524,7 +538,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                 self.set_stack_offset_val(stack_offset, v)?;
             }
-            Instruction::GetStackVar{ stack_offset, allow_undefined } => {
+            Instruction::GetStackVar{ stack_offset, allow_undefined, ..} => {
+
                 let stack_offset=stack_offset as usize;
                 let v = self.get_stack_offset_val(stack_offset)?;
 
@@ -534,13 +549,15 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                 self.set_result_val(&v);
             }
-            Instruction::MakeStackVarRef{ stack_offset} => {
+            Instruction::MakeStackVarRef{ stack_offset, ..} => {
+
                 let stack_offset=stack_offset as usize;
                 let v = self.copy_val(self.get_stack_offset_val(stack_offset)?)?.clone_leaf(); //why copy?
                 let v2=Value::custom_managed_mut(v, self.gc_scope);
                 self.set_stack_offset_val(stack_offset, v2)?;
             }
-            Instruction::SetStackVarDeref{ stack_offset, init, allow_void } => {
+            Instruction::SetStackVarDeref{ stack_offset, init, allow_void, ..} => {
+
                 let stack_offset=stack_offset as usize;
                 // let result_val=self.result_val();
 
@@ -568,7 +585,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     }
                 })?;
             }
-            Instruction::GetStackVarDeref{ stack_offset, allow_undefined } => {
+            Instruction::GetStackVarDeref{ stack_offset, allow_undefined, ..} => {
+
                 let stack_offset=stack_offset as usize;
                 let custom=self.get_stack_offset_val(stack_offset)?.as_custom();
 
@@ -584,7 +602,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 })?;
             }
 
-            Instruction::GetConst{symbol_ind,} => {
+            Instruction::GetConst{symbol_ind, ..} => {
+
                 let symbol_ind=symbol_ind as usize;
                 let cur_build = self.cur_build.as_ref().unwrap();
                 let symbol=&cur_build.symbols[symbol_ind];
@@ -595,7 +614,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     return Err(MachineError::from_machine(self, MachineErrorType::GlobalOrConstNotFound(symbol.to_string()) ));
                 }
             }
-            Instruction::Include { include_ind } => { //google says so
+            Instruction::Include { include_ind, ..} => { //google says so
+
                 let include_ind = include_ind as usize;
                 let include_path = self.cur_build.as_ref().unwrap().include_path(include_ind).unwrap();
 
@@ -661,6 +681,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 is_tail,
                 is_try,
                 symbol_ind,
+                ..
             } => {
 
                 //
@@ -711,6 +732,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 // call_name,
                 is_tail,
                 call_name_ind,
+                ..
             }
             => {
                 let call_name = call_name_ind.map(|ind| {
@@ -1111,6 +1133,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             //     continue;
             // }
 
+            let loc = frame_build.and_then(|b| b.instr_loc(frame_instr_pos));
+
             match &frame.info {
                 FrameInfo::BuildFunc {
                     call_name,
@@ -1158,7 +1182,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                         .map(|f| (frame_instr_pos.saturating_sub(f.instruct_start_pos as usize), f.instruct_len))
                         .unwrap_or((frame_instr_pos, build.instructions.len() as InstrPos));
 
-                    let loc = build.instr_locs.get(&(frame_instr_pos as InstrPos)).copied();
+                    // let loc = build.instr_locs.get(&(frame_instr_pos as InstrPos)).copied();
+
 
                     eprint!(
                         "\tBuildFunc({path:?},{func_ind},{instr_rel_ind}/{instr_rel_len}) :: {func_display}({params}){captures}"
@@ -1182,7 +1207,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                         .as_ref()
                         .map(|x| x.to_string_lossy().into_owned())
                         .unwrap_or_else(|| "_".to_string());
-                    let loc = build.instr_locs.get( &(frame_instr_pos as InstrPos)).copied();
+                    // let loc = build.instr_locs.get( &(frame_instr_pos as InstrPos)).copied();
 
                     eprint!(
                         "\tInclude({path:?},{}/{})",
@@ -1203,7 +1228,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 FrameInfo::Main { build } => {
                     let b = frame_build.unwrap_or(build);
                     let path = b.path.as_ref().map(|x| x.to_string_lossy().into_owned());
-                    let loc = b.instr_locs.get( &(frame_instr_pos as InstrPos)).copied();
+                    // let loc = b.instr_locs.get( &(frame_instr_pos as InstrPos)).copied();
 
                     eprint!("\tMain({path:?},{}/{})", frame_instr_pos, b.main_instruct_len);
 

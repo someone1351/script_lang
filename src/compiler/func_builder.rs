@@ -1,6 +1,6 @@
 use std::{fmt::Debug, path::Path};
 
-use crate::{ast::{error::AstCompileError, Ast}, builder::{Builder, BuilderError}, BuildT, StringVal};
+use crate::{ast::{error::AstCompileError, Ast}, builder::{Builder, BuilderError}, BuildT, Loc, StringVal};
 
 //google says so
 
@@ -18,7 +18,6 @@ pub fn compile_func_builder<'a, 'p, T, E, P, F>(
     version: usize,
     path: Option<&'p Path>,
     src: Option<StringVal>,
-    keep_locs: bool,
     build_fn: F,
     mut eval_cb: impl FnMut(&mut Builder<'a, T, E>, T) -> Result<(), BuilderError<E>> + 'a,
 ) -> Result<BuildT, FuncCompileError<E>>
@@ -29,9 +28,9 @@ where
     F: FnOnce(&mut Builder<'a, T, E>),
 {
     let mut builder = Builder::new();
-    builder.func_start(params, variadic, None);
+    builder.func_start(params, variadic, None,Loc::zero());
     build_fn(&mut builder);
-    builder.func_end(); //.end_stack_check();
+    builder.func_end(Loc::zero()); //.end_stack_check();
 
     let mut ast = Ast::new(); //true
     builder
@@ -42,7 +41,7 @@ where
     // ast.calc_labels_gotos().map_err(FuncCompileError::AstVar)?;
     // ast.mark_tail_calls();
 
-    let build = ast.compile(version, path, src, keep_locs, keep_locs).map_err(FuncCompileError::AstVar)?;
+    let build = ast.compile(version, path, src, ).map_err(FuncCompileError::AstVar)?;
     Ok(BuildT::new(build))
 }
 
@@ -58,5 +57,5 @@ where
     P: IntoIterator<Item = &'a str>,
     F: FnOnce(&mut Builder<'a, (), ()>),
 {
-    compile_func_builder(params, variadic, 0, None, None, false, build_fn, |_, _| Ok(()))
+    compile_func_builder(params, variadic, 0, None, None, build_fn, |_, _| Ok(()))
 }

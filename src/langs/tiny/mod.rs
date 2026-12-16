@@ -51,7 +51,7 @@ impl Compiler {
 
         let kept_src = keep_src.then(|| StringVal::new(src));
         let build = ast
-            .compile(version, path, kept_src, keep_src, keep_src)
+            .compile(version, path, kept_src, )
             .map_err(|e| CompileError {
                 src: Some(src),
                 path,

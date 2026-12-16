@@ -17,7 +17,7 @@ pub enum AstError {
     DeclStartNotMatching,
     // VarNotDecl,
     // AnonDeclAtRoot,
-    DuplicateFuncParam(String),
+    DuplicateFuncParam(usize,String),
 }
 
 impl std::fmt::Display for AstError {
@@ -42,6 +42,7 @@ pub enum AstCompileErrorType {
     LimitExceeded(&'static str), //google says so
     InvalidIncludePath(String), //google says so
     PushValuesNotZero(usize),
+    LocLimitReached,
 }
 
 

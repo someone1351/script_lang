@@ -1,146 +1,47 @@
-/*
 
-todo:
-* remove cede/take,
-** replace takeables with prev parsed
-** when taking prev, need to check if the group it is in needs to be removed or not if it is empty after having prev removed
-*** how to tell if group needs to be removed?
-**** it's tokens start/end are the same?
-***** what if [Always, X.opt()].and()
-****** can't be taken from, so doesn't matter
-***** what if X.opt().group()
-*** has to do with Or?
-**** only grammars in Or are saved eg Or(And(X,Y),X) ? No want the X from the And
-** still need take, might aswell keep cede for it to be used in certain circumstances
-** when doing prev, what if or(and(X,Y,Z),and(X,Y)), should X,Y from the first be stored?
-
-*/
 // // #![allow(unused_variables)]
 // #![allow(unused)]
-// mod compiler_error;
-// mod cmds;
+
 pub mod rules;
 pub mod error;
 pub mod tokens;
 pub mod format;
-
-// mod builder_error;
-
-// pub mod tokeniser;
 pub mod tokeniser2;
 
 use crate::builder::{Builder, BuilderError};
-// use crate::clike::compiler::builder_error::BuilderErrorType;
 use crate::clike1::compiler::rules::MyGroup;
-// use crate::clike::compiler::tokeniser::tokenise;
 use crate::clike1::compiler::tokeniser2::{tokenise2, MyKeyword, TokenType};
 use crate::clike1::compiler::tokens::Tokens;
 use crate::clike1::grammar::container::WalkGroupContainer;
-// use crate::clike1::grammar::utils::groups_debug_print;
 use crate::clike1::grammar::walker::GrammarWalker;
 use crate::clike1::grammar::GrammarWalkError;
-// use crate::clike::tokenizer::input::Input;
-// use crate::ccexpr_compiler::grammar::grammar_run;
-// use std::path::PathBuf;
-// use super::parser::parse;
-// use crate::clike::tokenizer::{tokenize, TokenIterContainer, TokenTypeContainer, TokenizerErrorType};
 use crate::primitive_types::StringVal;
-
 use crate::{build::*, compiler::builder};
-// use super::ccexpr_tokenizer::*;
+use crate::compiler::ast;
 
 use core::panic;
 use std::path::Path;
 
-use crate::compiler::ast;
-
-
 pub use error::*;
-
-// use super::super::builder::*;
-
-// use cmds::*;
-
-// pub type CExprBuilder<'a>=Builder<'a,PrimitiveIterContainer<'a>,BuilderErrorType>;
-// type CExprBuilderTaken<'a>=BuilderTaken<'a,PrimitiveIterContainer<'a>,BuilderErrorType>;
-
-// pub type Cmd = for<'a> fn(&mut PrimitiveIterContainer<'a>, &mut CExprBuilder<'a>) -> Result<(),BuilderError<BuilderErrorType>>;
-
-
-
-
-    // pub fn run<'a,'t,'g>(&self,
-    //     // builder:&mut CExprBuilder<'a>,
-    //     builder:&mut Builder<'a,WalkGroupContainer<'t,'g>,BuilderErrorType>,
-    //     top_group:WalkGroupContainer<'t,'g>,
-    //     next_anon_id:&mut usize,
-    // ) -> Result<(),BuilderError<BuilderErrorType>> {
-
-// type ClikeBuilder<'a,'t,'g> = Builder<'a,WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,BuilderErrorType>;
-// type ClikeBuilderResult=Result<(), BuilderError<BuilderErrorType>>;
-
 pub struct Compiler {
-    // cmds : HashMap<&'static str,Vec<Cmd>>,
-
 }
 
 impl Compiler {
-
     pub fn new() -> Self {
-
         Self {
-            // cmds
         }
     }
 
-
-
-
-
-
-
     pub fn compile<'p,'t,>(&self,src : &'t str, version:usize, path : Option<&'p Path>, keep_src : bool, ) -> Result<BuildT,CompileError<'p,'t>> {
-
-
-        // let src= StringVal::new(src);
-        // let pathbuf=path.map(|x|x.to_path_buf());
-
-
-        // let tokens= tokenise(src,path)?;
 
         // let start_time = std::time::Instant::now();
         let tokens= tokenise2(src,path)?;
         let tokens=Tokens::new(&tokens);
 
         // let time_elapsed=start_time.elapsed().as_secs_f64();
-        // println!("tokeniser2 Time elapsed: {time_elapsed:?} " ,);
-        // println!("tokens1={tokens:?}");
-        //
 
-    // let start_time = std::time::Instant::now();
+        // println!("tokenizer Time elapsed: {time_elapsed:?} " ,);
 
-
-
-    //     let tokenized=tokenize(src, rules::is_keyword );
-    // let time_elapsed=start_time.elapsed().as_secs_f64();
-
-    // println!("tokenizer Time elapsed: {time_elapsed:?} " ,);
-        // println!("tokens2={:?}",tokenized.as_ref().map(|x|x.tokens()));
-        // return Ok(BuildT::new(Build::default()));
-        //
-        // let Ok(tokenized)=tokenized else {
-        //     let e=tokenized.err().unwrap();
-
-        //     match e.error_type {
-        //         TokenizerErrorType::Unexpected => {
-        //             panic!("TokenizerErrorType::Unexpected");
-        //         }
-        //         _ => {
-        //             // return Err(ParserError { loc: e.loc, error_type: ParserErrorType::Tokenizer(e.error_type) });
-        //             return Err(CompileError{path:pathbuf,src,loc:e.loc,error_type:CompileErrorType::Tokenizer(e.error_type)});
-        //         }
-        //     }
-        // };
 
         // //
         let mut walker=GrammarWalker::new(tokens, rules::get_non_term,);
@@ -152,10 +53,6 @@ impl Compiler {
 
         //
         if let Err(e)=result {
-
-
-            // println!("Time elapsed: {time_elapsed:?} {}" ,walker.step_count());
-
             match e {
                 GrammarWalkError::FailedParse => {
                     let expecteds=walker.expects_string();
@@ -165,231 +62,76 @@ impl Compiler {
                     } else {
                         CompileErrorType::ParserExpected(expecteds)
                     };
-                    // let error_type=CompileErrorType::ParserExpected(expecteds);
 
-                    return Err(CompileError{path,src:Some(src),loc:
-                        // walker.last_loc()
-                        walker.remaining_tokens().start_loc()
-                        ,error_type});
-
-                    // return Err(CompileError{path:pathbuf,src,loc:walker.last_loc(),error_type:CompileErrorType::ParserExpected(walker.expects_string())});
+                    return Err(CompileError{path,src:Some(src),loc:walker.remaining_tokens().start_loc(),error_type});
                 }
-                // GrammarWalkError::Unfinished => todo!(),
-                // GrammarWalkError::RecursiveNonTerm(_) => todo!(),
-                // GrammarWalkError::MissingNonTerm(_) => todo!(),
                 _ => {
-                    // println!("{:?} {:?}",walker.expecteds_string(),walker.last_loc());
                     panic!("{e:?}");
                 }
             }
         }
 
-        // //
-        // println!("-----------------");
-        // // if true {
-
-        // //     let walk2=walker.get_walk1(false);
-
-        // //     let mut stk: Vec<(WalkGroupContainer<'_, MyGroup<'_>, TokenIterContainer<'_>>, usize)>=vec![(walk2.root(),0)];
-
-        // //     while let Some((cur,depth))=stk.pop() {
-        // //         let indent="    ".repeat(depth);
-        // //         // let xx= cur.tokens().map(|x|format!("{x:?}")).collect::<Vec<_>>().join(", ");
-        // //         // println!("{indent}group: {:?} : [{}]",cur.name2(),xx);
-        // //         if let Some(name)=cur.name2() {
-        // //             // let xx= cur.tokens().map(|x|format!("{x:?}")).collect::<Vec<_>>().join(", ");
-        // //             println!("{indent}group: {name:?}",);
-        // //             stk.extend(cur.children().rev().map(|c|(c,depth+1)));
-
-        // //             if cur.child_num()==0 {
-        // //                 for t in cur.tokens() {
-        // //                     println!("{indent}    {t:?}");
-        // //                 }
-        // //             }
-        // //         } else  {
-        // //             for t in cur.tokens() {
-        // //                 println!("{indent}{t:?}");
-        // //             }
-
-        // //         }
-        // //     }
-
-        // //     println!("1_____");
-        // //     for (i,g) in walk2.groups.iter().enumerate() {
-        // //         println!("{i}: {:?} : {:?} : {:?}",g.name,g.children,g.tokens);
-        // //     }
-        // // }
 
         let walk=walker.get_walk2();
         super::grammar::utils::groups_debug_print(walk.root(),false);
 
-        // // //     println!("2_____");
-        // // //     for (i,g) in walk.groups.iter().enumerate() {
-        // // //         println!("{i}: {:?} : {:?} : {:?}",g.name,g.children,g.tokens);
-        // // //     }
-        // // // println!("===---===2a");
-        // // // println!("{}",walk.root());
-        // // println!("===---===2b");
-        // groups_debug_print(walk.root(),true);
-
-
-        // println!("===---===1");
-        // {
-        //     let walk=walker.get_walk1();
-        //     groups_debug_print(walk.root(),false);
-
-        // }
-        // // {
-        // //     enum Thing<'g,TS>
-        // //     where
-        // //         TS:Clone+TokenIterTrait,
-        // //     {
-        // //         Tokens(TS),
-        // //         Group(WalkGroupContainer<'g,TS>),
-        // //     }
-        // //     let mut stk= vec![(Thing::Group(walk.root()),0)];
-
-        // //     while let Some((cur,depth))=stk.pop() {
-        // //         let indent="    ".repeat(depth);
-
-        // //         // println!()
-
-        // //         match cur {
-        // //             Thing::Tokens(_) => {
-
-        // //             }
-        // //             Thing::Group(group) => {
-        // //                 if !group.children().is_empty() {
-        // //                     let betweens=group.between_tokens();
-
-        // //                     // for i in 0..betweens.len
-        // //                 }
-
-        // //                 stk.extend(group.children().map(|g|(Thing::Group(g),depth+1)));
-
-        // //             }
-        // //         }
-
-        // //     }
-        // // }
-
-        // println!("Time elapsed: {time_elapsed:?} {}" ,walker.step_count());
-
-        // return Ok(BuildT::new(Build::default()));
-
-        // let start_time = std::time::Instant::now();
         // //
         let mut builder = builder::Builder::new();
-        // // // // // builder.eval(parsed.root_block_primitive().get_block().unwrap().primitives());
         for g in walk.root().children() {
-            // println!("={:?}",g.name());
-
             builder.eval(g);
         }
 
         //
-        // builder.end_stack_check();
-
-        // // builder
-        // //     .block_start(None)
-        // //     .result_int(4)
-        // //     .param_push()
-        // //     .param_push()
-        // //     .param_push()
-        // //     .to_block_end(JmpCond::Nil, 0)
-        // //     .param_push()
-        // //     .block_end()
-        // //     // .result_nil()
-        // //     .param_push()
-        // //     ;
-
-        // //builder needs to be passed a primitive_iter instead of primitive?
-
-        //
         let mut ast = ast::Ast::new(); //true
-// .map_err(|e|{
-//                 let ee=CompileError{
-//                 src:Option(src),
-//                 path,
-//                 error_type: CompileErrorType::Builder(e.error_type),
-//                 loc: e.loc,
-//             };
-//             e
-//             })
+
         if let Err(e)=builder.generate_ast(&mut ast,|builder,group|{
             self.run(builder, group,)
         }) {
             return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::Builder(e.error_type)});
         }
 
-        // if let Err(e)=ast.calc_vars() { //false
-        //     return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
-        // }
-
-        // if let Err(e)=ast.calc_labels_gotos() {
-        //     return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
-        // }
-
-        // ast.mark_tail_calls();
-
-        // // //
-        // let time_elapsed=start_time.elapsed().as_secs_f64();
-        // println!("Time elapsed2: {time_elapsed:?}" ,);
-        // //
-        // // if print_ast { ast.print(); }
-        // // ast.print();
-
         // //
         let kept_src=if keep_src {Some(StringVal::new(src))} else {None};
-        let build = match ast.compile(version, path, kept_src,true,true) {
+        let build = match ast.compile(version, path, kept_src,) {
             Ok(x) => x,
             Err(e) => {
                 return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
             }
         };
 
-
         Ok(BuildT::new(build))
-
-        // //
-        // Ok(BuildT::new(Build::default()))
     }
 
 
     pub fn run<'a,'p,'t,'g>(&self,
-        // builder:&mut CExprBuilder<'a>,
-        // path : Option<&'p Path>,
         builder:&mut Builder<'a,WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,BuilderErrorType>,
         top_group:WalkGroupContainer<'g,MyGroup<'g>,Tokens<'t>>,
-        // next_anon_id:&mut usize,
     ) -> Result<(),
         BuilderError<BuilderErrorType>
-        // CompileError<'p,'t>
         > {
-        // println!("{:?}:",top_group_name.0);
-
-        // *next_anon_id+=1;
-        // builder.set_anon_scope(*next_anon_id);
 
         let Some(top_group_name)=&top_group.name2() else {panic!("");};
 
         match top_group_name.0 {
             "primitive" => {
                 if let Some(p)=top_group.tokens().first() {
-                    builder.loc(p.start_loc);
+                    let loc=p.start_loc;
+                    // builder.loc(p.start_loc);
                     //println!("\t{:?}",p.token_type());
 
                     match &p.token_type {
                         &TokenType::Float(x) => { builder.result_float(x); },
                         &TokenType::Int(x) => { builder.result_int(x); },
-                        TokenType::String(x,_) => { builder.result_string(x); },
-                        &TokenType::Identifier(x) => { builder.get_var(x); },
+                        TokenType::String(x,_) => { builder.result_string(x,loc); },
+                        &TokenType::Identifier(x) => { builder.get_var(x,loc); },
                         TokenType::Keyword(MyKeyword::True) => { builder.result_bool(true); },
                         TokenType::Keyword(MyKeyword::False) => { builder.result_bool(false); },
                         TokenType::Keyword(MyKeyword::Nil) => { builder.result_nil(); },
                         TokenType::Keyword(MyKeyword::Void) => { builder.result_void(); },
                         _ => {panic!("");}
                     }
+
+                    self.prev_loc=loc;
                 }
             }
             "expr" => {
@@ -397,34 +139,40 @@ impl Compiler {
             }
             "or"|"and" => {
                 let cond=if top_group_name.0=="or" {JmpCond::True}else{JmpCond::False};
+                let loc=top_group.tokens().start_loc();
 
-                builder.block_start(None);
+                builder.block_start(None,loc);
 
                 for c in top_group.children() {
+                    let loc=c.tokens().start_loc();
                     builder
                         // .loc(c.tokens().start_loc()) //google
                         .eval(c)
-                        .to_block_end(cond,0)
+                        .to_block_end(cond,0,loc)
                         ;
                 }
 
-                builder.block_end();
+                let loc=top_group.tokens().end_loc();
+                builder.block_end(loc);
             }
             "bit_and"|"bit_xor"|"bit_or" => {
                 let func=top_group_name.0;
                 let mut cs=top_group.children();
 
-                builder.eval(cs.next().unwrap());
+                let c=cs.next().unwrap();
+                let mut prev_loc=c.tokens().start_loc();
+                builder.eval(c);
 
                 while let Some((infix,c))=cs.next().map(|infix|(infix,cs.next().unwrap())) {
                     builder
-                        .param_push()
+                        .param_push(prev_loc)
                         .eval(c)
-                        .param_push()
-                        .swap()
-                        .loc(infix.tokens().start_loc()) //google
-                        .call_method(func, 2)
+                        .param_push(c.tokens().start_loc())
+                        .swap(c.tokens().start_loc())
+                        .call_method(func, 2, infix.tokens().start_loc())
                         ;
+
+                    prev_loc=c.tokens().start_loc();
                 }
             }
 
@@ -443,18 +191,18 @@ impl Compiler {
                 };
                 builder
                     .eval(rhs)
-                    .param_push()
+                    .param_push(rhs.tokens().start_loc())
                     .eval(lhs)
-                    .param_push()
-                    .loc(op.tokens().start_loc()) //google
-                    .call_method(func,2)
+                    .param_push(lhs.tokens().start_loc())
+                    .call_method(func,2,op.tokens().start_loc())
                     ;
             }
             "factor"|"term" => {
                 let mut cs=top_group.children();
-                builder
-                    .eval(cs.next().unwrap())
-                    ;
+                let c=cs.next().unwrap();
+                let mut prev_loc=c.tokens().start_loc();
+
+                builder.eval(c);
 
                 while let  Some(op)= cs.next() {
                     // let op=cs.next().unwrap();
@@ -467,14 +215,17 @@ impl Compiler {
                         _ => {panic!("");}
                     };
 
+                    let c=cs.next().unwrap();
+
                     builder
-                        .param_push()
-                        .eval(cs.next().unwrap())
-                        .param_push()
-                        .swap()
-                        .loc(op.tokens().start_loc())
-                        .call_method(func, 2)
+                        .param_push(prev_loc)
+                        .eval(c)
+                        .param_push(c.tokens().start_loc())
+                        .swap(c.tokens().start_loc())
+                        .call_method(func, 2, op.tokens().start_loc())
                         ;
+
+                    prev_loc=c.tokens().start_loc();
                 }
             }
 
@@ -487,9 +238,8 @@ impl Compiler {
                 };
 
                 builder
-                    .param_push()
-                    .loc(top_group.tokens().start_loc()) //google
-                    .call_method(func, 1);
+                    .param_push(self.prev_loc)
+                    .call_method(func, 1, top_group.tokens().start_loc());
             }
 
             "prefixes" => {
@@ -823,27 +573,6 @@ impl Compiler {
                     .block_end() //todo remove
                     ;
             }
-            // "call_path_field" => { //google says so
-            //     let field = top_group.child(0).unwrap();
-            //     let field_name = field.tokens().identifier().unwrap();
-            //     let params = top_group.child(1).unwrap();
-
-            //     builder
-            //         .param_push() //self
-            //         .eval(field)
-            //         .param_push() //field
-            //         .swap()
-            //         .loc(top_group.tokens().start_loc())
-            //         .call_method("_field", 2)
-
-            //         .block_start(None)
-            //             .decl_anon_var("callee") //field_val
-            //             .eval(params) //call params
-            //             .get_anon_var("callee")
-            //             .loc(top_group.tokens().start_loc())
-            //             .call_result(params.child_num(), Some(field_name))
-            //         .block_end();
-            // }
 
             "call_func" => {
                 let name= top_group.child(0).unwrap().tokens();
@@ -1099,8 +828,6 @@ impl Compiler {
                     .func_end();
             }
 
-
-
             "array" => {
                 let elements= top_group.children();
                 let d_var=builder.new_anon_id();
@@ -1202,13 +929,8 @@ impl Compiler {
 
             }
 
-
             "format" => {
                 use crate::clike1::compiler::format;
-
-                // if top_group.child_num()==0 {
-                //     return Ok(());
-                // }
 
                 //
 
@@ -1388,26 +1110,18 @@ impl Compiler {
             }
             "label" => {
                 let name = top_group.child(0).unwrap().tokens();
-                builder
-                    .loc(name.start_loc())
-                    .label(name.identifier().unwrap());
+                builder.label(name.identifier().unwrap(), name.start_loc());
             }
             "goto" => {
                 let name = top_group.child(0).unwrap().tokens();
-                builder
-                    .loc(name.start_loc())
-                    .goto(JmpCond::None, name.identifier().unwrap());
+                builder.goto(JmpCond::None, name.identifier().unwrap(), name.start_loc());
             }
             _ => {
                 panic!("{}",top_group_name.0);
-                // builder.eval(primitive)
-                // top_group.children()
-
             }
         }
 
         //
-
         Ok(())
     }
 

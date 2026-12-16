@@ -124,85 +124,87 @@ impl GcTraversable for Array {
 pub fn build_array_map() -> Result<BuildT, FuncCompileError<()>> {
     use crate::build::*;
     compile_func(["arr", "f"], false, |b| {
-        b.block_start(None)
+        let loc=Loc::zero();
+
+        b.block_start(None,loc)
             // var out = array();
-            .call_method("array", 0)
-            .decl_var("out")
+            .call_method("array", 0,loc)
+            .decl_var("out",loc)
 
             // var i = 0;
             .result_int(0)
-            .decl_var("i")
+            .decl_var("i",loc)
 
             // var n = arr.len();
-            .get_var("arr")
-            .param_push()
-            .call_method("len", 1)
-            .decl_var("n")
+            .get_var("arr",loc)
+            .param_push(loc)
+            .call_method("len", 1,loc)
+            .decl_var("n",loc)
 
             // var res = nil; (declared outside `"loop"` so `to_block_start` doesn't re-allocate stack slots)
             .result_nil()
-            .decl_var("res")
+            .decl_var("res",loc)
 
             // while i < n
-            .block_start(Some("loop"))
-                .get_var("n")
-                .param_push()
-                .get_var("i")
-                .param_push()
-                .call_method("lt", 2)
-                .to_block_end(JmpCond::False, 0)
+            .block_start(Some("loop"),loc)
+                .get_var("n",loc)
+                .param_push(loc)
+                .get_var("i",loc)
+                .param_push(loc)
+                .call_method("lt", 2,loc)
+                .to_block_end(JmpCond::False, 0,loc)
 
                 // res = f(arr[i], i); (push args in reverse: i, then arr[i])
-                .get_var("i")
-                .param_push()
+                .get_var("i",loc)
+                .param_push(loc)
 
-                .get_var("i")
-                .param_push()
-                .get_var("arr")
-                .param_push()
-                .call_method("_index", 2)
-                .param_push()
+                .get_var("i",loc)
+                .param_push(loc)
+                .get_var("arr",loc)
+                .param_push(loc)
+                .call_method("_index", 2,loc)
+                .param_push(loc)
 
-                .get_var("f")
-                .call_result(2, None)
-                .set_var("res")
+                .get_var("f",loc)
+                .call_result(2, None,loc)
+                .set_var("res",loc)
 
                 // if type(res) == "void" { res = nil; }
-                .block_start(None)
-                    .result_string("void")
-                    .param_push()
-                    .get_var("res")
-                    .param_push()
-                    .call_method("type", 1)
-                    .param_push()
-                    .call_method("eq", 2)
-                    .to_block_end(JmpCond::False, 0)
+                .block_start(None,loc)
+                    .result_string("void",loc)
+                    .param_push(loc)
+                    .get_var("res",loc)
+                    .param_push(loc)
+                    .call_method("type", 1,loc)
+                    .param_push(loc)
+                    .call_method("eq", 2,loc)
+                    .to_block_end(JmpCond::False, 0,loc)
 
                     .result_nil()
-                    .set_var("res")
-                .block_end()
+                    .set_var("res",loc)
+                .block_end(loc)
 
                 // out.push(res) (push args in reverse: res, then out)
-                .get_var("res")
-                .param_push()
-                .get_var("out")
-                .param_push()
-                .call_method("push", 2)
+                .get_var("res",loc)
+                .param_push(loc)
+                .get_var("out",loc)
+                .param_push(loc)
+                .call_method("push", 2,loc)
 
                 // i = i + 1
                 .result_int(1)
-                .param_push()
-                .get_var("i")
-                .param_push()
-                .call_method("add", 2)
-                .set_var("i")
+                .param_push(loc)
+                .get_var("i",loc)
+                .param_push(loc)
+                .call_method("add", 2,loc)
+                .set_var("i",loc)
 
-                .to_block_start(JmpCond::None, 0)
-            .block_end()
+                .to_block_start(JmpCond::None, 0,loc)
+            .block_end(loc)
 
             // return out
-            .get_var("out")
-        .block_end();
+            .get_var("out",loc)
+        .block_end(loc);
     })
 }
 

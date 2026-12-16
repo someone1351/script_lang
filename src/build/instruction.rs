@@ -70,9 +70,9 @@ pub type InstrPos = u32;
 
 #[derive(Debug,Clone, Copy)]
 pub enum Instruction {
-    Include{include_ind:IncludeInd},
+    Include{include_ind:IncludeInd,loc_ind:u32,},
 
-    Jmp{ cond:JmpCond, instr_pos:InstrPos , },
+    Jmp{ cond:JmpCond, instr_pos:InstrPos,loc_ind:u32,},
 
     ResultSymbol(SymbolInd),
     ResultInt(i64), //IntVal
@@ -84,22 +84,22 @@ pub enum Instruction {
     ResultUndefined,
     ResultFunc{lambda_ind:u16,captures_num:u16},
 
-    MakeStackVarRef{stack_offset:u16,},
-    SetStackVarDeref{stack_offset:u16,init:bool,allow_void:bool},
-    GetStackVarDeref{stack_offset:u16,allow_undefined:bool,},
+    MakeStackVarRef{stack_offset:u16,loc_ind:u32,},
+    SetStackVarDeref{stack_offset:u16,init:bool,allow_void:bool,loc_ind:u32,},
+    GetStackVarDeref{stack_offset:u16,allow_undefined:bool,loc_ind:u32,},
 
-    SetStackVar{stack_offset:u16,allow_void:bool},
-    GetStackVar{stack_offset:u16,allow_undefined:bool,},
+    SetStackVar{stack_offset:u16,allow_void:bool,loc_ind:u32,},
+    GetStackVar{stack_offset:u16,allow_undefined:bool,loc_ind:u32,},
 
-    StackPush,
-    StackLocals{amount:u16},
-    StackPop{amount:u16}, //doesn't put popped val on result ...
-    StackSwap,
-    StackRotRight,
-    StackRotLeft,
-    StackDup,
+    StackPush{loc_ind:u32,},
+    StackLocals{amount:u16,loc_ind:u32,},
+    StackPop{amount:u16,loc_ind:u32,}, //doesn't put popped val on result ...
+    StackSwap{loc_ind:u32,},
+    StackRotRight{loc_ind:u32,},
+    StackRotLeft{loc_ind:u32,},
+    StackDup{loc_ind:u32,},
 
-    GetConst{symbol_ind: SymbolInd },
+    GetConst{symbol_ind: SymbolInd,loc_ind:u32, },
 
     CallMethod {
         symbol_ind: SymbolInd,
@@ -107,11 +107,13 @@ pub enum Instruction {
         const_fallback: bool,
         is_tail: bool,
         is_try: bool,
+        loc_ind:u32,
     },
     CallResult {
         params_num: u16,
         call_name_ind: Option<SymbolInd>,
         is_tail: bool,
+        loc_ind:u32,
     },
 
 

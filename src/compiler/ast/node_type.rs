@@ -8,7 +8,7 @@ use super::misc::*;
 #[derive(Debug,Clone,Copy)]
 pub enum AstNodeType<'a> {
     Root,
-    Block {label:Option<&'a str>},
+    Block {label:Option<&'a str>,loc:Loc,},
 
     Function{
         func_ind:usize,
@@ -17,6 +17,7 @@ pub enum AstNodeType<'a> {
         // params:Vec<&'a str>,
         // captured_params:BTreeSet<usize>, //param_inds
         // variadic:bool,
+        loc: Loc,
     },
 
     // FunctionInstance{func_node_ind:usize,captures_num:usize}, //lambda_ast_node_ind,captures_num
@@ -26,12 +27,14 @@ pub enum AstNodeType<'a> {
         cond:JmpCond,
         block_node_ind:usize,
         // pop_params:usize,
+        loc: Loc,
     },
     ToBlockEnd{
         // cond:Option<bool>,
         cond:JmpCond,
         block_node_ind:usize,
         // pop_params:usize,
+        loc: Loc,
     },
 
     // GotoVar{go_var_ind:usize,anon_id:Option<usize>},
@@ -39,12 +42,14 @@ pub enum AstNodeType<'a> {
         // label:&'a str,anon_id:Option<usize>,
         name:SymbolId<'a>,
         cond:JmpCond,label_node_ind:Option<usize>,
+        loc: Loc,
     },
     // GotoUp{label:&'a str,anon:bool,},
     // GotoDown{label:&'a str,anon:bool,},
     Label{
         // label:&'a str,anon_id:Option<usize>,
         name:SymbolId<'a>,
+        loc: Loc,
     },
 
     ResultNil,
@@ -52,17 +57,20 @@ pub enum AstNodeType<'a> {
     ResultFloat(f64), //FloatVal
     ResultInt(i64), //IntVal
     ResultBool(bool),
-    ResultString(&'a str),
+    ResultString{
+        val:&'a str,
+        loc: Loc,
+    },
     ResultVararg,
 
 
     //
-    StackSwap,
-    StackRotRight,
-    StackRotLeft,
-    StackPush,
-    StackDup,
-    StackPop(usize),
+    StackSwap{loc: Loc,},
+    StackRotRight{loc: Loc,},
+    StackRotLeft{loc: Loc,},
+    StackPush{loc: Loc,},
+    StackDup{loc: Loc,},
+    StackPop{amount:usize,loc: Loc,},
 
     // GetStackVar{stack_var:AstStackVar, deref_on_ref:bool, name:Option<&'a str>}, //var,deref_on_ref
 
@@ -73,10 +81,12 @@ pub enum AstNodeType<'a> {
     CallMethod{
         name:&'a str,params_num:usize,
         is_tail: bool, //gooogle says so
+        loc: Loc,
     },
     TryCallMethod{
         name:&'a str,params_num:usize,
         is_tail: bool, //gooogle says so
+        loc: Loc,
     },
     // CallMethodOrResult{name:&'a str,params_num:usize},
     // CallField{params_num:usize, },
@@ -84,10 +94,14 @@ pub enum AstNodeType<'a> {
     CallResult{
         params_num:usize, call_name: Option<&'a str>,
         is_tail: bool, //gooogle says so
+        loc: Loc,
     },
 
     //
-    Include(&'a str),
+    Include{
+        name:&'a str,
+        loc: Loc,
+    },
 
 
     // DeclGlobalVar{name:&'a str},
@@ -119,6 +133,7 @@ pub enum AstNodeType<'a> {
         // name:&'a str,anon_id:Option<usize>,
         name:SymbolId<'a>,
         var:AstAccessVar,allow_undefined:bool,
+        loc: Loc,
     }, //,no_deref:bool
     SetVar{
         // name:&'a str,anon_id:Option<usize>,
@@ -127,18 +142,21 @@ pub enum AstNodeType<'a> {
         is_init:bool, //google // from decl init
         ignore_const:bool,
         is_writeback:bool, //google
+        loc: Loc,
     },
     CallVarOrMethod{
         name:&'a str,
         // anon_id:Option<usize>,
         params_num:usize,var:AstAccessVar,
         is_tail: bool, //gooogle says so
+        loc: Loc,
     },
 
     GetVarOrCallMethod{
         name:&'a str,
         var:AstAccessVar,
         is_tail: bool, //gooogle says so
+        loc: Loc,
     },
     //
     //for dynamic scoping ...

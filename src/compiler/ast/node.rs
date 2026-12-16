@@ -1,6 +1,6 @@
 
 
-use super::super::super::build::*;
+// use super::super::super::build::*;
 use super::node_type::*;
 use super::misc::*;
 
@@ -30,18 +30,21 @@ pub struct AstNode<'a> {
 
 
     pub depth : usize,
-    pub loc : Loc,
+    // pub loc : Loc,
 }
 
 impl<'a> AstNode<'a> {
-    pub fn new(node_type:AstNodeType<'a>, parent:Option<usize>, child_ind:usize, loc : Loc, depth:usize) -> Self {
+    pub fn new(node_type:AstNodeType<'a>, parent:Option<usize>, child_ind:usize,
+        // loc : Loc,
+        depth:usize) -> Self
+    {
         Self {
             node_type,
             parent,
             child_ind,
             // next_sibling : None,
             depth,
-            loc,
+            // loc,
 
             children : Vec::new(),
 
