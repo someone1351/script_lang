@@ -75,8 +75,22 @@ def parse_config(config_path: Path):
 
         left, right = line.split("=>", 1)
         out_name = right.strip()
-        # Normalize '\' to '/' so Windows & Unix paths deduplicate cleanly
-        targets = list(dict.fromkeys(p.replace("\\", "/") for p in left.split()))
+
+        raw_targets = []
+        normal_targets = []
+        for token in left.split():
+            if token.startswith("raw:"):
+                clean_path = token[4:].replace("\\", "/")
+                if clean_path:
+                    raw_targets.append((clean_path, True))
+            else:
+                clean_path = token.replace("\\", "/")
+                if clean_path:
+                    normal_targets.append((clean_path, False))
+
+        # Place raw: targets first so they always win over broader directory matches,
+        # while preserving relative order and deduplicating identical entries.
+        targets = list(dict.fromkeys(raw_targets + normal_targets))
         if targets and out_name:
             jobs.append((targets, out_name))
 
@@ -215,12 +229,12 @@ def clean_code(text: str, options: dict) -> str:
     return text
 
 
-def build_bundle(root: Path, targets: list[str], out_name: str, options: dict):
+def build_bundle(root: Path, targets: list[tuple[str, bool]], out_name: str, options: dict):
     out_path = root / out_name
     entries = []
     seen_files = set()
 
-    def add_file(file_path: Path):
+    def add_file(file_path: Path, is_raw: bool):
         resolved = file_path.resolve()
         if resolved in seen_files:
             return
@@ -233,22 +247,26 @@ def build_bundle(root: Path, targets: list[str], out_name: str, options: dict):
             return
 
         seen_files.add(resolved)
-        content = clean_code(content, options)
+        if is_raw:
+            content = content.replace("\r\n", "\n").replace("\r", "\n")
+        else:
+            content = clean_code(content, options)
+
         try:
             rel_path = file_path.relative_to(root).as_posix()
         except ValueError:
             rel_path = file_path.as_posix()
         line_count = len(content.splitlines())
-        entries.append((rel_path, content, line_count))
+        entries.append((rel_path, content, line_count, is_raw))
 
-    for target in targets:
+    for target, is_raw in targets:
         target_path = root / target
         if target_path.is_file():
-            add_file(target_path)
+            add_file(target_path, is_raw)
         elif target_path.is_dir():
             for file_path in sorted(target_path.rglob("*")):
                 if file_path.is_file():
-                    add_file(file_path)
+                    add_file(file_path, is_raw)
         else:
             print(f"  [Warning] Path not found: {target}")
 
@@ -256,18 +274,21 @@ def build_bundle(root: Path, targets: list[str], out_name: str, options: dict):
         toc_title = f"===== FILE INDEX: {out_name} ({len(entries)} files) ====="
         toc_bar = "=" * len(toc_title)
         writer.write(f"{toc_bar}\n{toc_title}\n{toc_bar}\n")
-        for idx, (rel_path, _, line_count) in enumerate(entries, start=1):
-            writer.write(f"{idx:>3}. {rel_path} ({line_count} lines)\n")
+        for idx, (rel_path, _, line_count, is_raw) in enumerate(entries, start=1):
+            raw_tag = " [UNSTRIPPED]" if is_raw else ""
+            writer.write(f"{idx:>3}. {rel_path} ({line_count} lines){raw_tag}\n")
         writer.write(f"{toc_bar}\n")
 
-        for rel_path, content, _ in entries:
-            mid = f"===== {rel_path} ======="
+        for rel_path, content, _, is_raw in entries:
+            raw_tag = " [UNSTRIPPED]" if is_raw else ""
+            mid = f"===== {rel_path}{raw_tag} ======="
             bar = "=" * len(mid)
             header = f"\n{bar}\n{mid}\n{bar}\n"
             writer.write(header + content + "\n")
 
     size_kb = out_path.stat().st_size / 1024
     print(f"Created {out_name} ({len(entries)} files, {size_kb:.1f} KB)")
+
 
 def main():
     root = Path(__file__).resolve().parent
