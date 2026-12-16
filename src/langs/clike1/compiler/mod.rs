@@ -463,9 +463,9 @@ impl Compiler {
                         }
                     }
                 }
+
                 //
-                builder
-                .anon_label(wb_end_label, op_loc);
+                builder.anon_label(wb_end_label, op_loc);
             }
             "call_val" => {
                 let params=top_group.child(0).unwrap();
@@ -476,16 +476,16 @@ impl Compiler {
                 builder
                     .block_start(None, loc) //todo remove
 
-                    .decl_anon_var(self_var, loc) //todo remove
+                        .decl_anon_var(self_var, loc) //todo remove
 
-                    //
-                    .eval(params)
+                        //
+                        .eval(params)
 
-                    //
-                    .get_anon_var(self_var, loc) //todo remove, replace with push above it's decl?
+                        //
+                        .get_anon_var(self_var, loc) //todo remove, replace with push above it's decl?
 
-                    //
-                    .call_result(params.child_num(), None, loc)
+                        //
+                        .call_result(params.child_num(), None, loc)
 
                     .block_end(end_loc) //todo remove
                     ;
@@ -501,33 +501,33 @@ impl Compiler {
                 builder
                     .block_start(None, loc) //todo remove
 
-                    .decl_anon_var(self_var, loc) //todo remove
+                        .decl_anon_var(self_var, loc) //todo remove
 
-                    //
-                    .block_start(None, loc)
-                    //
-                    .eval(params)
+                        //
+                        .block_start(None, loc)
+                            //
+                            .eval(params)
 
-                    //
-                    .get_anon_var(self_var, loc) //todo remove, replace with push above it's decl?
-                    .param_push(loc) //self
+                            //
+                            .get_anon_var(self_var, loc) //todo remove, replace with push above it's decl?
+                            .param_push(loc) //self
 
-                    //
-                    .try_call_method(field_name, params.child_num()+1, loc)
+                            //
+                            .try_call_method(field_name, params.child_num()+1, loc)
 
-                    .to_block_end(JmpCond::NotUndefined, 0, loc)
+                            .to_block_end(JmpCond::NotUndefined, 0, loc)
 
-                    .eval(field) //field_name
-                    .param_push(loc) //field
-                    .swap(loc)
+                            .eval(field) //field_name
+                            .param_push(loc) //field
+                            .swap(loc)
 
-                    .call_method("_field", 2, loc)
+                            .call_method("_field", 2, loc)
 
-                    .call_result(params.child_num(), //+1,
-                        Some(field_name),
-                        loc,
-                    )
-                    .block_end(end_loc)
+                            .call_result(params.child_num(), //+1,
+                                Some(field_name),
+                                loc,
+                            )
+                        .block_end(end_loc)
 
                     .block_end(end_loc) //todo remove
                     ;
