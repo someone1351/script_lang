@@ -55,24 +55,21 @@ fn lower_step<'a>(
             ast.result_string(name, *loc);
             ast.stack_param_push(*loc);
             ast.stack_swap(*loc);
-            ast.call_method("_field", 2, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("_field", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
         }
         AccessStep::FieldIndex(idx, loc) => {
             ast.stack_param_push(*loc);
             ast.result_int(*idx);
             ast.stack_param_push(*loc);
             ast.stack_swap(*loc);
-            ast.call_method("_field", 2, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("_field", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
         }
         AccessStep::Index(idx_expr, loc) => {
             ast.stack_param_push(*loc);
             lower_expr(idx_expr, ast, ctx)?;
             ast.stack_param_push(*loc);
             ast.stack_swap(*loc);
-            ast.call_method("_index", 2, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("_index", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
         }
         AccessStep::Call(args, loc) => {
             let self_var = ctx.anon_gen.next_id();
@@ -83,8 +80,7 @@ fn lower_step<'a>(
                 ast.stack_param_push(*loc);
             }
             ast.get_anon_var(self_var, *loc);
-            ast.call_result(args.len(), None, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_result(args.len(), None, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
         }
         AccessStep::CallField(field_name, args, loc) => {
@@ -98,17 +94,13 @@ fn lower_step<'a>(
             }
             ast.get_anon_var(self_var, *loc);
             ast.stack_param_push(*loc);
-            ast.try_call_method(field_name, args.len() + 1, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
-            ast.to_block_end(JmpCond::NotUndefined, 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.try_call_method(field_name, args.len() + 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.to_block_end(JmpCond::NotUndefined, 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.result_string(field_name, *loc);
             ast.stack_param_push(*loc);
             ast.stack_swap(*loc);
-            ast.call_method("_field", 2, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
-            ast.call_result(args.len(), Some(field_name), *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("_field", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_result(args.len(), Some(field_name), *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
         }
@@ -172,8 +164,7 @@ fn lower_expr<'a>(
         HirExpr::Unary { op, expr, loc } => {
             lower_expr(expr, ast, ctx)?;
             ast.stack_param_push(*loc);
-            ast.call_method(op, 1, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method(op, 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
         }
         HirExpr::Binary { op, lhs, rhs, loc } => {
             lower_expr(lhs, ast, ctx)?;
@@ -181,8 +172,7 @@ fn lower_expr<'a>(
             lower_expr(rhs, ast, ctx)?;
             ast.stack_param_push(*loc);
             ast.stack_swap(*loc);
-            ast.call_method(op, 2, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method(op, 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
         }
         HirExpr::ShortCircuit { is_or, terms, loc } => {
             let cond = if *is_or {
@@ -194,8 +184,7 @@ fn lower_expr<'a>(
             if let Some((last, init)) = terms.split_last() {
                 for term in init {
                     lower_expr(term, ast, ctx)?;
-                    ast.to_block_end(cond, 0, *loc)
-                        .map_err(|e| HirError::from_ast(*loc, e))?;
+                    ast.to_block_end(cond, 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
                 }
                 lower_expr(last, ast, ctx)?;
             }
@@ -242,8 +231,7 @@ fn lower_expr<'a>(
                 ast.stack_param_push(step_loc);
                 ast.stack_param_push(step_loc);
                 ast.stack_rot_left(step_loc);
-                ast.call_method(func, 2, step_loc)
-                    .map_err(|e| HirError::from_ast(step_loc, e))?;
+                ast.call_method(func, 2, step_loc).map_err(|e| HirError::from_ast(step_loc, e))?;
             }
 
             // Evaluate final target key, optional compound op, and RHS
@@ -255,11 +243,10 @@ fn lower_expr<'a>(
             let end_field_func = if is_field { "_field" } else { "_index" };
             ast.stack_param_push(target_loc);
 
-            if let Some(op_method) = compound_op {
+            if compound_op.is_some() {
                 ast.stack_param_push(target_loc);
                 ast.stack_rot_left(target_loc);
-                ast.call_method(end_field_func, 2, target_loc)
-                    .map_err(|e| HirError::from_ast(target_loc, e))?;
+                ast.call_method(end_field_func, 2, target_loc).map_err(|e| HirError::from_ast(target_loc, e))?;
                 ast.stack_param_push(target_loc);
             }
 
@@ -268,15 +255,13 @@ fn lower_expr<'a>(
             if let Some(op_method) = compound_op {
                 ast.stack_param_push(*op_loc);
                 ast.stack_swap(*op_loc);
-                ast.call_method(op_method, 2, *op_loc)
-                    .map_err(|e| HirError::from_ast(*op_loc, e))?;
+                ast.call_method(op_method, 2, *op_loc).map_err(|e| HirError::from_ast(*op_loc, e))?;
             }
 
             ast.stack_param_push(target_loc);
             ast.stack_swap(target_loc);
             ast.stack_rot_left(target_loc);
-            ast.call_method(end_field_func, 3, target_loc)
-                .map_err(|e| HirError::from_ast(target_loc, e))?;
+            ast.call_method(end_field_func, 3, target_loc).map_err(|e| HirError::from_ast(target_loc, e))?;
 
             // Write back modified copies up the chain; stop early if a setter mutates in-place (returns Void)
             let wb_end_label = ctx.anon_gen.next_id();
@@ -291,8 +276,7 @@ fn lower_expr<'a>(
                 ast.stack_param_push(field_loc);
                 ast.stack_swap(field_loc);
                 ast.stack_rot_left(field_loc);
-                ast.call_method(func, 3, field_loc)
-                    .map_err(|e| HirError::from_ast(field_loc, e))?;
+                ast.call_method(func, 3, field_loc).map_err(|e| HirError::from_ast(field_loc, e))?;
             }
 
             if last_call_chain_ind.is_none() {
@@ -315,8 +299,7 @@ fn lower_expr<'a>(
                 ast.result_nil();
             }
             ast.decl_var_start_ext(name, no_writeback);
-            ast.decl_var_end(*loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.decl_var_end(*loc).map_err(|e| HirError::from_ast(*loc, e))?;
         }
         HirExpr::SetVar {
             name,
@@ -330,8 +313,7 @@ fn lower_expr<'a>(
                 ast.stack_param_push(*op_loc);
                 ast.get_var(name, false, *name_loc);
                 ast.stack_param_push(*name_loc);
-                ast.call_method(func, 2, *op_loc)
-                    .map_err(|e| HirError::from_ast(*op_loc, e))?;
+                ast.call_method(func, 2, *op_loc).map_err(|e| HirError::from_ast(*op_loc, e))?;
             }
             ast.set_var(name, *name_loc);
         }
@@ -349,11 +331,9 @@ fn lower_expr<'a>(
             for (cond, body) in branches {
                 ast.block_start(None, *loc);
                 lower_expr(cond, ast, ctx)?;
-                ast.to_block_end(JmpCond::False, 0, *loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.to_block_end(JmpCond::False, 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
                 lower_seq(body, ast, ctx)?;
-                ast.to_block_end(JmpCond::None, 1, *loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.to_block_end(JmpCond::None, 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
                 ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
             }
             if let Some(else_stmts) = else_body {
@@ -374,17 +354,14 @@ fn lower_expr<'a>(
             ctx.in_loop_cond_depth -= 1;
             cond_res?;
             ast.stack_param_push(*loc);
-            ast.call_method("not", 1, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
-            ast.to_block_end(JmpCond::True, 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("not", 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.to_block_end(JmpCond::True, 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_start(Some("continue"), *loc);
             ast.result_void();
             lower_seq(body, ast, ctx)?;
             ast.set_anon_var(r_val, *loc);
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
-            ast.to_block_start(JmpCond::None, 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.to_block_start(JmpCond::None, 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
             ast.get_anon_var(r_val, *loc);
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
@@ -401,8 +378,7 @@ fn lower_expr<'a>(
             lower_seq(body, ast, ctx)?;
             ast.set_anon_var(r_val, *loc);
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
-            ast.to_block_start(JmpCond::None, 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.to_block_start(JmpCond::None, 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
             ast.get_anon_var(r_val, *loc);
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
@@ -426,18 +402,15 @@ fn lower_expr<'a>(
             ast.result_void();
             ast.decl_anon_var(r_val, *loc);
             lower_expr(from, ast, ctx)?;
-            ast.decl_var_end(*loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.decl_var_end(*loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_start(Some("loop"), *loc);
             ast.block_start(Some("continue"), *loc);
             ast.get_anon_var(n_val, *loc);
             ast.stack_param_push(*loc);
             ast.get_var(var, false, *loc);
             ast.stack_param_push(*loc);
-            ast.call_method(cmp_func, 2, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
-            ast.to_block_end(JmpCond::False, 1, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method(cmp_func, 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.to_block_end(JmpCond::False, 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.result_void();
             lower_seq(body, ast, ctx)?;
             ast.set_anon_var(r_val, *loc);
@@ -446,11 +419,9 @@ fn lower_expr<'a>(
             ast.stack_param_push(*loc);
             ast.get_var(var, false, *loc);
             ast.stack_param_push(*loc);
-            ast.call_method("add", 2, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("add", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.set_var(var, *loc);
-            ast.to_block_start(JmpCond::None, 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.to_block_start(JmpCond::None, 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
             ast.get_anon_var(r_val, *loc);
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
@@ -458,16 +429,14 @@ fn lower_expr<'a>(
         HirExpr::Break(loc) => {
             let skip = usize::from(ctx.in_loop_cond_depth > 0);
             let found = ast
-                .to_label_block_end(JmpCond::None, "loop", skip, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+                .to_label_block_end(JmpCond::None, "loop", skip, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             if !found {
                 return Err(HirError::new(*loc, HirErrorType::BreakNotInLoop));
             }
         }
         HirExpr::Continue(loc) => {
             let found = ast
-                .to_label_block_end(JmpCond::None, "continue", 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+                .to_label_block_end(JmpCond::None, "continue", 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             if !found {
                 return Err(HirError::new(*loc, HirErrorType::ContinueNotInLoop));
             }
@@ -479,8 +448,7 @@ fn lower_expr<'a>(
                 ast.result_void();
             }
             let found = ast
-                .to_label_block_end(JmpCond::None, "func", 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+                .to_label_block_end(JmpCond::None, "func", 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             if !found {
                 return Err(HirError::new(*loc, HirErrorType::ReturnNotInFunc));
             }
@@ -498,16 +466,14 @@ fn lower_expr<'a>(
             body,
             loc,
         } => {
-            ast.func_start(params.clone(), *variadic, *name, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.func_start(params.clone(), *variadic, *name, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_start(Some("func"), *loc);
             lower_seq(body, ast, ctx)?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
             ast.func_end().map_err(|e| HirError::from_ast(*loc, e))?;
             if let Some(fn_name) = name {
                 ast.decl_var_start(fn_name);
-                ast.decl_var_end(*loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.decl_var_end(*loc).map_err(|e| HirError::from_ast(*loc, e))?;
             }
         }
         HirExpr::CallFunc { name, args, loc } => {
@@ -515,8 +481,7 @@ fn lower_expr<'a>(
                 lower_expr(arg, ast, ctx)?;
                 ast.stack_param_push(*loc);
             }
-            ast.call_var_or_method(name, args.len(), *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_var_or_method(name, args.len(), *loc).map_err(|e| HirError::from_ast(*loc, e))?;
         }
         HirExpr::CallVal { callee, args, loc } => {
             let self_var = ctx.anon_gen.next_id();
@@ -528,23 +493,20 @@ fn lower_expr<'a>(
                 ast.stack_param_push(*loc);
             }
             ast.get_anon_var(self_var, *loc);
-            ast.call_result(args.len(), None, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_result(args.len(), None, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
         }
         HirExpr::Array(elems, loc) => {
             let d_var = ctx.anon_gen.next_id();
             ast.block_start(None, *loc);
-            ast.call_method("array", 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("array", 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.decl_anon_var(d_var, *loc);
             for elem in elems {
                 lower_expr(elem, ast, ctx)?;
                 ast.stack_param_push(*loc);
                 ast.get_anon_var(d_var, *loc);
                 ast.stack_param_push(*loc);
-                ast.call_method("push", 2, *loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.call_method("push", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             }
             ast.get_anon_var(d_var, *loc);
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
@@ -552,8 +514,7 @@ fn lower_expr<'a>(
         HirExpr::Dict(entries, loc) => {
             let d_var = ctx.anon_gen.next_id();
             ast.block_start(None, *loc);
-            ast.call_method("dict", 0, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("dict", 0, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             ast.decl_anon_var(d_var, *loc);
             for (key, val) in entries {
                 lower_expr(val, ast, ctx)?;
@@ -562,8 +523,7 @@ fn lower_expr<'a>(
                 ast.stack_param_push(*loc);
                 ast.get_anon_var(d_var, *loc);
                 ast.stack_param_push(*loc);
-                ast.call_method("insert", 3, *loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.call_method("insert", 3, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             }
             ast.get_anon_var(d_var, *loc);
             ast.block_end().map_err(|e| HirError::from_ast(*loc, e))?;
@@ -582,19 +542,16 @@ fn lower_expr<'a>(
                         ast.result_string(t, *loc);
                         ast.stack_param_push(*loc);
                         ast.stack_swap(*loc);
-                        ast.call_method("add", 2, *loc)
-                            .map_err(|e| HirError::from_ast(*loc, e))?;
+                        ast.call_method("add", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
                     }
                     FormatArg::Positional { expr, loc: ploc } => {
                         ast.stack_param_push(*ploc);
                         lower_expr(expr, ast, ctx)?;
                         ast.stack_param_push(*ploc);
-                        ast.call_method("string", 1, *ploc)
-                            .map_err(|e| HirError::from_ast(*ploc, e))?;
+                        ast.call_method("string", 1, *ploc).map_err(|e| HirError::from_ast(*ploc, e))?;
                         ast.stack_param_push(*ploc);
                         ast.stack_swap(*ploc);
-                        ast.call_method("add", 2, *ploc)
-                            .map_err(|e| HirError::from_ast(*ploc, e))?;
+                        ast.call_method("add", 2, *ploc).map_err(|e| HirError::from_ast(*ploc, e))?;
                     }
                     FormatArg::Var {
                         name,
@@ -607,13 +564,10 @@ fn lower_expr<'a>(
                         if chain.is_empty() {
                             ast.block_start(None, *vloc);
                                 ast.block_start(None, *vloc);
-                                    ast.to_block_end(JmpCond::Undefined, 0, *vloc)
-                                        .map_err(|e| HirError::from_ast(*vloc, e))?;
+                                    ast.to_block_end(JmpCond::Undefined, 0, *vloc).map_err(|e| HirError::from_ast(*vloc, e))?;
                                     ast.stack_param_push(*vloc);
-                                    ast.call_method("string", 1, *vloc)
-                                        .map_err(|e| HirError::from_ast(*vloc, e))?;
-                                    ast.to_block_end(JmpCond::None, 1, *vloc)
-                                        .map_err(|e| HirError::from_ast(*vloc, e))?;
+                                    ast.call_method("string", 1, *vloc).map_err(|e| HirError::from_ast(*vloc, e))?;
+                                    ast.to_block_end(JmpCond::None, 1, *vloc).map_err(|e| HirError::from_ast(*vloc, e))?;
                                 ast.block_end().map_err(|e| HirError::from_ast(*vloc, e))?;
                                 ast.result_string("undefined", *vloc);
                             ast.block_end().map_err(|e| HirError::from_ast(*vloc, e))?;
@@ -628,27 +582,23 @@ fn lower_expr<'a>(
                                         }
                                         ast.stack_param_push(*floc);
                                         ast.stack_swap(*floc);
-                                        ast.call_method("_field", 2, *floc)
-                                            .map_err(|e| HirError::from_ast(*floc, e))?;
+                                        ast.call_method("_field", 2, *floc).map_err(|e| HirError::from_ast(*floc, e))?;
                                     }
                                     FormatAccess::Index(x, iloc) => {
                                         ast.stack_param_push(*iloc);
                                         ast.result_int(*x);
                                         ast.stack_param_push(*iloc);
                                         ast.stack_swap(*iloc);
-                                        ast.call_method("_index", 2, *iloc)
-                                            .map_err(|e| HirError::from_ast(*iloc, e))?;
+                                        ast.call_method("_index", 2, *iloc).map_err(|e| HirError::from_ast(*iloc, e))?;
                                     }
                                 }
                             }
                             ast.stack_param_push(*vloc);
-                            ast.call_method("string", 1, *vloc)
-                                .map_err(|e| HirError::from_ast(*vloc, e))?;
+                            ast.call_method("string", 1, *vloc).map_err(|e| HirError::from_ast(*vloc, e))?;
                         }
                         ast.stack_param_push(*vloc);
                         ast.stack_swap(*vloc);
-                        ast.call_method("add", 2, *vloc)
-                            .map_err(|e| HirError::from_ast(*vloc, e))?;
+                        ast.call_method("add", 2, *vloc).map_err(|e| HirError::from_ast(*vloc, e))?;
                     }
                 }
             }
@@ -658,30 +608,25 @@ fn lower_expr<'a>(
                     ast.result_string(" ", *loc);
                     ast.stack_param_push(*loc);
                     ast.stack_swap(*loc);
-                    ast.call_method("add", 2, *loc)
-                        .map_err(|e| HirError::from_ast(*loc, e))?;
+                    ast.call_method("add", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
                 }
                 ast.stack_param_push(*loc);
                 lower_expr(arg, ast, ctx)?;
                 ast.stack_param_push(*loc);
-                ast.call_method("string", 1, *loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.call_method("string", 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
                 ast.stack_param_push(*loc);
                 ast.stack_swap(*loc);
-                ast.call_method("add", 2, *loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.call_method("add", 2, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             }
         }
         HirExpr::Print { expr, newline, loc } => {
             lower_expr(expr, ast, ctx)?;
             ast.stack_param_push(*loc);
-            ast.call_method("stdout", 1, *loc)
-                .map_err(|e| HirError::from_ast(*loc, e))?;
+            ast.call_method("stdout", 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             if *newline {
                 ast.result_string("\n", *loc);
                 ast.stack_param_push(*loc);
-                ast.call_method("stdout", 1, *loc)
-                    .map_err(|e| HirError::from_ast(*loc, e))?;
+                ast.call_method("stdout", 1, *loc).map_err(|e| HirError::from_ast(*loc, e))?;
             }
         }
     }
