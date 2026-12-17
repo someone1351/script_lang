@@ -71,7 +71,7 @@ impl Compiler {
         }
 
         let walk=walker.get_walk2();
-        super::grammar::utils::groups_debug_print(walk.root(),false);
+        // super::grammar::utils::groups_debug_print(walk.root(),false);
 
         // //
         let mut builder = builder::Builder::new();
