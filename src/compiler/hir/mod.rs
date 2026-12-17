@@ -606,16 +606,16 @@ fn lower_expr<'a>(
 
                         if chain.is_empty() {
                             ast.block_start(None, *vloc);
-                            ast.block_start(None, *vloc);
-                            ast.to_block_end(JmpCond::Undefined, 0, *vloc)
-                                .map_err(|e| HirError::from_ast(*vloc, e))?;
-                            ast.stack_param_push(*vloc);
-                            ast.call_method("string", 1, *vloc)
-                                .map_err(|e| HirError::from_ast(*vloc, e))?;
-                            ast.to_block_end(JmpCond::None, 1, *vloc)
-                                .map_err(|e| HirError::from_ast(*vloc, e))?;
-                            ast.block_end().map_err(|e| HirError::from_ast(*vloc, e))?;
-                            ast.result_string("undefined", *vloc);
+                                ast.block_start(None, *vloc);
+                                    ast.to_block_end(JmpCond::Undefined, 0, *vloc)
+                                        .map_err(|e| HirError::from_ast(*vloc, e))?;
+                                    ast.stack_param_push(*vloc);
+                                    ast.call_method("string", 1, *vloc)
+                                        .map_err(|e| HirError::from_ast(*vloc, e))?;
+                                    ast.to_block_end(JmpCond::None, 1, *vloc)
+                                        .map_err(|e| HirError::from_ast(*vloc, e))?;
+                                ast.block_end().map_err(|e| HirError::from_ast(*vloc, e))?;
+                                ast.result_string("undefined", *vloc);
                             ast.block_end().map_err(|e| HirError::from_ast(*vloc, e))?;
                         } else {
                             for a in chain {

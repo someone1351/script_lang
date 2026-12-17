@@ -293,6 +293,8 @@ impl Compiler {
                     "mul" => "mul",
                     "div" => "div",
                     "mod" => "mod",
+                    "and" => "and",
+                    "or" => "or",
                     "bit_and" => "bit_and",
                     "bit_or" => "bit_or",
                     "bit_xor" => "bit_xor",
@@ -303,23 +305,20 @@ impl Compiler {
                 let op_loc = op.tokens().start_loc();
 
                 //
-                builder
-                    .eval(val);
+                builder.eval(val);
 
                 //
                 if !func.is_empty() {
                     builder
                         .param_push(op_loc)
                         .get_var(name.identifier().unwrap(), name_loc)
-                        .param_push(name_loc)
+                        .param_push(op_loc)
                         .call_method(func, 2, op_loc)
                         ;
                 }
 
                 //
-                builder
-                    .set_var(name.identifier().unwrap(), name_loc)
-                    ;
+                builder.set_var(name.identifier().unwrap(), name_loc);
             }
 
             "set_field"|"set_index" => {
@@ -683,7 +682,7 @@ impl Compiler {
             }
             "break" => {
                 let loc = top_group.tokens().start_loc();
-                let e=BuilderError::new(loc, BuilderErrorType::ContinueNotInLoop);
+                let e=BuilderError::new(loc, BuilderErrorType::BreakNotInLoop);
                 let skip=builder.get_flag("in_loop_cond").is_some();
                 let skip = if skip {1} else {0};
                 builder
