@@ -11,3 +11,4 @@ Cargo.lock
 git_run.bat
 git.sh
 rust-toolchain.toml
+guidelines.txt

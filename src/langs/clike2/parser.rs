@@ -264,9 +264,9 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             TokenType::Symbol(MySymbol::SetMul) => Some("mul"),
             TokenType::Symbol(MySymbol::SetDiv) => Some("div"),
             TokenType::Symbol(MySymbol::SetMod) => Some("mod"),
-            TokenType::Symbol(MySymbol::SetBitAnd) => Some("and"),
-            TokenType::Symbol(MySymbol::SetBitOr) => Some("or"),
-            TokenType::Symbol(MySymbol::SetBitXor) => Some("xor"),
+            TokenType::Symbol(MySymbol::SetBitAnd) => Some("bit_and"),
+            TokenType::Symbol(MySymbol::SetBitOr) => Some("bit_or"),
+            TokenType::Symbol(MySymbol::SetBitXor) => Some("bit_xor"),
             TokenType::Symbol(MySymbol::SetAnd) => Some("and"),
             TokenType::Symbol(MySymbol::SetOr) => Some("or"),
             _ => return None,
@@ -276,41 +276,47 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
     }
 
     fn parse_set_or_expr_stmt(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
-        let lhs = self.parse_expr()?;
-        let Some((compound_op, op_loc)) = self.parse_set_op() else {
-            return Ok(lhs);
-        };
-        let rhs = Box::new(self.parse_expr()?);
-        match lhs {
-            HirExpr::Var(name, loc) => Ok(HirExpr::SetVar {
-                name,
-                compound_op,
-                rhs,
-                name_loc:loc,
-                op_loc,
+        let started_with_paren = self.check_symbol(MySymbol::LParen);
+        let expr = self.parse_expr()?;
 
-            }),
-            HirExpr::GetChain { base, chain }
-                if matches!(
-                    chain.last(),
-                    Some(
-                        AccessStep::FieldName(_, _)
-                            | AccessStep::FieldIndex(_, _)
-                            | AccessStep::Index(_, _)
-                    )
-                ) =>
-            {
-                Ok(HirExpr::SetChain {
-                    base,
-                    chain,
-                    compound_op,
-                    rhs,
-                    op_loc,
-                })
+        if let Some((compound_op, op_loc)) = self.parse_set_op() {
+            match expr {
+                HirExpr::Var(name, name_loc) if !started_with_paren => {
+                    let rhs = self.parse_expr()?;
+                    Ok(HirExpr::SetVar {
+                        name,
+                        compound_op,
+                        rhs: Box::new(rhs),
+                        name_loc,
+                        op_loc,
+                    })
+                }
+                HirExpr::GetChain { base, chain }
+                    if matches!(
+                        chain.last(),
+                        Some(
+                            AccessStep::FieldName(_, _)
+                                | AccessStep::FieldIndex(_, _)
+                                | AccessStep::Index(_, _)
+                        )
+                    ) =>
+                {
+                    let rhs = self.parse_expr()?;
+                    Ok(HirExpr::SetChain {
+                        base,
+                        chain,
+                        compound_op,
+                        rhs: Box::new(rhs),
+                        op_loc,
+                    })
+                }
+                _ => Err(self.err(op_loc, CompileErrorType::ParserUnexpected)),
             }
-            _ => Err(self.err(op_loc, CompileErrorType::ParserUnexpected)),
+        } else {
+            Ok(expr)
         }
     }
+
 
     fn parse_for(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
         let loc = self.advance().unwrap().start_loc;
@@ -368,7 +374,8 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             && matches!(
                 self.peek().map(|t| &t.token_type),
                 Some(TokenType::Identifier(_))
-            ) {
+            )
+        {
             let (n, _) = self.expect_ident("identifier")?;
             Some(n)
         } else {
@@ -380,14 +387,16 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         if !self.check_symbol(MySymbol::RParen) {
             let (first, _) = self.expect_ident("param")?;
             params.push(first);
+            let mut had_trailing_comma = false;
             while self.eat_symbol(MySymbol::Comma).is_some() {
                 if self.check_symbol(MySymbol::RParen) {
+                    had_trailing_comma = true;
                     break;
                 }
                 let (p, _) = self.expect_ident("param")?;
                 params.push(p);
             }
-            if self.eat_symbol(MySymbol::Variadic).is_some() {
+            if !had_trailing_comma && self.eat_symbol(MySymbol::Variadic).is_some() {
                 variadic = true;
             }
         }
@@ -401,6 +410,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             loc,
         })
     }
+
     fn parse_block_stmts(&mut self) -> PResult<'p, 't, Vec<HirExpr<'a>>> {
         self.expect_symbol(MySymbol::LBrace, "block")?;
         let stmts = self.parse_stmts()?;
@@ -439,7 +449,74 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         if self.eat_symbol(MySymbol::RParen).is_some() {
             return Ok(HirExpr::String("", loc));
         }
+
+        let mut items_out = Vec::new();
         let mut args = Vec::new();
+        let has_prefix;
+
+        if let Some(tok) = self.peek() {
+            if let TokenType::String(decoded, raw) = &tok.token_type {
+                let decoded = decoded.as_str();
+                let raw = *raw;
+                let str_loc = tok.start_loc;
+                self.advance();
+
+                has_prefix = true;
+                while self.eat_symbol(MySymbol::Comma).is_some() {
+                    if self.check_symbol(MySymbol::RParen) {
+                        break;
+                    }
+                    args.push(self.parse_expr()?);
+                }
+                self.expect_symbol(MySymbol::RParen, "closing bracket")?;
+
+                let mut raw_loc = str_loc;
+                raw_loc.calc("\"");
+                let parsed = format_parse(decoded, raw, raw_loc).map_err(|e| CompileError {
+                    path: self.path,
+                    src: self.src,
+                    loc: e.loc,
+                    error_type: CompileErrorType::Format(e.error_type),
+                })?;
+
+                let mut arg_idx = 0usize;
+                for item in parsed {
+                    match item {
+                        FormatItem::Text(t) => items_out.push(FormatArg::Text(t)),
+                        FormatItem::Placeholder(placeholder) => match placeholder {
+                            FormatPlaceholder::Positional(ploc) => {
+                                if arg_idx < args.len() {
+                                    let expr =
+                                        std::mem::replace(&mut args[arg_idx], HirExpr::Nil(ploc));
+                                    items_out.push(FormatArg::Positional { expr, loc: ploc });
+                                    arg_idx += 1;
+                                }
+                            }
+                            FormatPlaceholder::Var {
+                                name,
+                                loc: vloc,
+                                chain,
+                            } => {
+                                items_out.push(FormatArg::Var {
+                                    name,
+                                    loc: vloc,
+                                    chain,
+                                });
+                            }
+                        },
+                    }
+                }
+                let extra_args = args.into_iter().skip(arg_idx).collect();
+                return Ok(HirExpr::Format {
+                    has_prefix,
+                    items: items_out,
+                    extra_args,
+                    loc,
+                });
+            }
+        }
+
+        has_prefix = false;
         args.push(self.parse_expr()?);
         while self.eat_symbol(MySymbol::Comma).is_some() {
             if self.check_symbol(MySymbol::RParen) {
@@ -448,63 +525,15 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             args.push(self.parse_expr()?);
         }
         self.expect_symbol(MySymbol::RParen, "closing bracket")?;
-        let mut items_out = Vec::new();
-        let mut arg_idx = 0usize;
-        let has_prefix = matches!(args.first(), Some(HirExpr::String(_, _)));
-        if let Some(HirExpr::String(decoded, str_loc)) = args.first() {
-            let raw = self
-                .tokens
-                .iter()
-                .find(|t| t.start_loc == *str_loc)
-                .and_then(|t| match &t.token_type {
-                    TokenType::String(_, raw) => Some(*raw),
-                    _ => None,
-                })
-                .unwrap_or(decoded);
-            let mut raw_loc = *str_loc;
-            raw_loc.calc("\"");
-            let parsed = format_parse(decoded, raw, raw_loc).map_err(|e| CompileError {
-                path: self.path,
-                src: self.src,
-                loc: e.loc,
-                error_type: CompileErrorType::Format(e.error_type),
-            })?;
-            arg_idx = 1;
-            for item in parsed {
-                match item {
-                    FormatItem::Text(t) => items_out.push(FormatArg::Text(t)),
-                    FormatItem::Placeholder(placeholder) => match placeholder {
-                        FormatPlaceholder::Positional(ploc) => {
-                            if arg_idx < args.len() {
-                                let expr =
-                                    std::mem::replace(&mut args[arg_idx], HirExpr::Nil(ploc));
-                                items_out.push(FormatArg::Positional { expr, loc: ploc });
-                                arg_idx += 1;
-                            }
-                        }
-                        FormatPlaceholder::Var {
-                            name,
-                            loc: vloc,
-                            chain,
-                        } => {
-                            items_out.push(FormatArg::Var {
-                                name,
-                                loc: vloc,
-                                chain,
-                            });
-                        }
-                    },
-                }
-            }
-        }
-        let extra_args = args.into_iter().skip(arg_idx).collect();
+
         Ok(HirExpr::Format {
             has_prefix,
             items: items_out,
-            extra_args,
+            extra_args: args,
             loc,
         })
     }
+
     pub fn parse_expr(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
         self.parse_or()
     }

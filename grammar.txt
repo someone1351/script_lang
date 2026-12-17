@@ -1,4 +1,4 @@
-clike grammar:
+clike grammar definition:
 
 (* ==================== Program & Statements ==================== *)
 
@@ -113,7 +113,7 @@ Label       = ( "label" Identifier @name !expect("label name") ":" !expect("colo
 
 Goto        = ( "goto" Identifier @name !expect("label name") ) @goto ;
 
-Include     = "include" String @include ;
+Include     = "include" "(" String @include ")" ;
 
 Block       = ( "{" !expect("block")
                 ( Stmts "}" ) !expect("closing brace")
@@ -246,3 +246,4 @@ Quick Notes for Future Parser Generation
 	• Identifier at statement start can be SetVar (id = ...), SetField / SetIndex (id.x[0] = ...), call_func (id(...)), or a bare expression (id, id + 1, id.x()).
 	• { at statement start is always a Block (Stmt checks Expr, and inside Val, Dict comes before Block—Wait: in Val, Dict is tried before Block! So {} or { a: 1 } parses as Dict, while { stmt... } falls back to Block).
 3. Unary +: In Prefixes, + is matched without a group tag (a no-op), while - (@neg), ! (@not), and ~ (@bit_not) emit unary calls in right-to-left order.
+4. Newline (Eol) trimming: Outside of `End`, `Eol` tokens are treated as insignificant whitespace and skipped automatically between tokens (e.g., inside `if ... { ... } \n else { ... }`, binary expressions, call arguments, arrays, and dicts). `Eol` is only significant as a statement separator in `End`.
