@@ -293,9 +293,9 @@ impl Compiler {
                     "mul" => "mul",
                     "div" => "div",
                     "mod" => "mod",
-                    "and" => "and",
-                    "or" => "or",
-                    "xor" => "xor",
+                    "bit_and" => "bit_and",
+                    "bit_or" => "bit_or",
+                    "bit_xor" => "bit_xor",
                     "eq" => "",
                     _ => {panic!("");}
                     };

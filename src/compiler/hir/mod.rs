@@ -603,6 +603,7 @@ fn lower_expr<'a>(
                     } => {
                         ast.stack_param_push(*vloc);
                         ast.get_var(name, chain.is_empty(), *vloc);
+
                         if chain.is_empty() {
                             ast.block_start(None, *vloc);
                             ast.block_start(None, *vloc);

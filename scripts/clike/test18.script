@@ -1,12 +1,7 @@
-var x = 1;
 
-{
-    fn f() {
-        return x;
-    }
+fn abc() {
+    println("'x is {x}'",1)
 
-    var x = 2; // declared in this block *after* `f`, shadowing the outer `x`
-
-    println(f()); // prints 1
-    println(x);   // prints 2
 }
+abc()
+var x;

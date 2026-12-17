@@ -347,11 +347,16 @@ fn main() {
     let path=PathBuf::from("scripts/clike/test_suite.script");
     println!("\n======= old compiler ======= ");
     test_script3(&path,false,false);
-    // // println!("\n======= new compiler ======= ");
-    // // test_script3(&path,false,true);
-    // println!("");
+    println!("\n======= new compiler ======= ");
+    test_script3(&path,false,true);
+    println!("");
 
-    // test_script3("scripts/clike/test18.script",false,false);
+    let path=PathBuf::from("scripts/clike/test18.script");
+    println!("\n======= old compiler ======= ");
+    test_script3(&path,false,false);
+    println!("\n======= new compiler ======= ");
+    test_script3(&path,false,true);
+    println!("");
 
     // test_methods();
     // test_closure_optimizations();
