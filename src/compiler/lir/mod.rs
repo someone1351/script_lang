@@ -388,15 +388,15 @@ impl<'a> Lir<'a> {
             name,
         });
 
-        if variadic {
-            if let Some(&name)=in_params.last() {
-                self.decl_var_start(name,); //None,false,
-                self.add_next(LirNodeType::ResultVararg);
-                self.decl_var_end(loc).unwrap();
-                // self.add_next(LirNodeType::ResultVararg);
-                // self.set_var(name,None).unwrap();
-            }
-        }
+        // if variadic {
+        //     if let Some(&name)=in_params.last() {
+        //         self.decl_var_start(name,); //None,false,
+        //         self.add_next(LirNodeType::ResultVararg);
+        //         self.decl_var_end(loc).unwrap();
+        //         // self.add_next(LirNodeType::ResultVararg);
+        //         // self.set_var(name,None).unwrap();
+        //     }
+        // }
 
         self.result_void();
 
@@ -708,22 +708,87 @@ impl<'a> Lir<'a> {
     pub fn result_nil(&mut self) {
         self.add_next(LirNodeType::ResultNil);
     }
+    pub fn result_vararg(&mut self) {
+        self.add_next(LirNodeType::ResultVararg);
+    }
 
-    //why start and end for decls?
-    // ir was so you could declare a func eg var f = fn(){} where f can't be seen inside the func
-    // eg decl_var_start, lambda, decl_var_end, set_var
-    fn inner_decl_var_start(&mut self,
-        // name:&'a str,
-        name:SymbolId<'a>,
-        no_writeback: bool, //google
-    ) { //anon_id:Option<usize>
-        // let var_name = VarName { name, anon_id };
-        // let node_ind = self.body_node_ind;
+    // //why start and end for decls?
+    // // ir was so you could declare a func eg var f = fn(){} where f can't be seen inside the func
+    // // eg decl_var_start, lambda, decl_var_end, set_var
+    // fn inner_decl_var_start(&mut self,
+    //     // name:&'a str,
+    //     name:SymbolId<'a>,
+    //     no_writeback: bool, //google
+    // ) { //anon_id:Option<usize>
+    //     // let var_name = VarName { name, anon_id };
+    //     // let node_ind = self.body_node_ind;
+    //     let local_ind = self.body_node().local_decls.len();
+    //     // let decl=LirDeclVar::Local { node_ind, local_ind, };
+
+    //     self.body_node_mut().local_decls.push(LirLocalDecl {
+    //         name,
+    //         captured: false, stack_ind: 0,
+    //         modified: false,
+    //         no_writeback,
+    //         has_writeback: false, //google
+    //     });
+    //     self.add_next(LirNodeType::DeclVarStart {
+    //         // name, decl, anon_id,
+    //         local_ind,
+    //     });
+    //     self.decls_starts.push(local_ind);
+    // }
+
+    // pub fn decl_var_start(&mut self,name:&'a str, ) {
+    //     self.inner_decl_var_start(SymbolId::Named(name),false)
+    // }
+
+    // //google
+    // pub fn decl_var_start_ext(&mut self,name:&'a str, no_writeback: bool) {
+    //     self.inner_decl_var_start(SymbolId::Named(name),no_writeback)
+    // }
+
+    // pub fn decl_var_end(&mut self, loc: Loc) -> Result<(),LirError> {
+    //     if let Some(local_ind)=self.decls_starts.pop() { //init_nil
+    //         let name = self.body_node().local_decls[local_ind].name;
+
+    //         self.add_next(LirNodeType::DeclVarEnd {
+    //             // name:var_name.name,decl,anon_id:var_name.anon_id,
+    //             local_ind,
+    //         });
+
+    //         // if init_nil {
+    //         //     self.result_nil();
+    //         //     self.set_var(name.name,name.anon_id).unwrap();
+    //         // }
+
+    //         // self.set_var(var_name.name, var_name.anon_id).unwrap();
+
+    //         self.add_next(LirNodeType::SetVar{
+    //             // name:var_name.name, anon_id:var_name.anon_id,
+    //             name,
+    //             var:LirAccessVar::None,
+    //             is_init: true, ignore_const: false,
+    //             is_writeback: false, //google
+    //             loc,
+    //         });
+
+    //         Ok(())
+    //     } else {
+    //         Err(LirError::DeclStartNotMatching)
+    //     }
+    // }
+
+    pub fn decl_anon_var(&mut self, id: AnonId, loc: Loc) {
+        self.decl_anon_var_ext(id,false,loc);
+    }
+    pub fn decl_anon_var_ext(&mut self, id: AnonId, no_writeback: bool, loc: Loc) {
+        // self.inner_decl_var_start(SymbolId::Anon(id),no_writeback);
         let local_ind = self.body_node().local_decls.len();
         // let decl=LirDeclVar::Local { node_ind, local_ind, };
 
         self.body_node_mut().local_decls.push(LirLocalDecl {
-            name,
+            name:SymbolId::Anon(id),
             captured: false, stack_ind: 0,
             modified: false,
             no_writeback,
@@ -734,18 +799,8 @@ impl<'a> Lir<'a> {
             local_ind,
         });
         self.decls_starts.push(local_ind);
-    }
 
-    pub fn decl_var_start(&mut self,name:&'a str, ) {
-        self.inner_decl_var_start(SymbolId::Named(name),false)
-    }
 
-    //google
-    pub fn decl_var_start_ext(&mut self,name:&'a str, no_writeback: bool) {
-        self.inner_decl_var_start(SymbolId::Named(name),no_writeback)
-    }
-
-    pub fn decl_var_end(&mut self, loc: Loc) -> Result<(),LirError> {
         if let Some(local_ind)=self.decls_starts.pop() { //init_nil
             let name = self.body_node().local_decls[local_ind].name;
 
@@ -770,24 +825,15 @@ impl<'a> Lir<'a> {
                 loc,
             });
 
-            Ok(())
-        } else {
-            Err(LirError::DeclStartNotMatching)
+        //     Ok(())
+        // } else {
+        //     Err(LirError::DeclStartNotMatching)
         }
     }
-
-    pub fn decl_anon_var(&mut self, id: AnonId, loc: Loc) {
-        self.inner_decl_var_start(SymbolId::Anon(id),false);
-        self.decl_var_end(loc).unwrap();
-    }
-    pub fn decl_anon_var_ext(&mut self, id: AnonId, no_writeback: bool, loc: Loc) {
-        self.inner_decl_var_start(SymbolId::Anon(id),no_writeback);
-        self.decl_var_end(loc).unwrap();
-    }
-    pub fn decl_anon_named_var(&mut self, id: AnonId, name: &'a str, loc: Loc) {
-        self.inner_decl_var_start(SymbolId::AnonNamed(id,name),false);
-        self.decl_var_end(loc).unwrap();
-    }
+    // pub fn decl_anon_named_var(&mut self, id: AnonId, name: &'a str, loc: Loc) {
+    //     self.inner_decl_var_start(SymbolId::AnonNamed(id,name),false);
+    //     self.decl_var_end(loc).unwrap();
+    // }
 
     pub fn set_var(&mut self,
         name:&'a str,
@@ -851,22 +897,22 @@ impl<'a> Lir<'a> {
     pub fn get_anon_named_var(&mut self, id: AnonId, name: &'a str,loc: Loc,) {
         self.add_next(LirNodeType::GetVar{name:SymbolId::AnonNamed(id,name),var:LirAccessVar::None, allow_undefined:true,loc,});
     }
-    pub fn call_var_or_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),LirError> {
-        //don't need anon_id? since when would you want to call an anon var or a method?
+    // pub fn call_var_or_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),LirError> {
+    //     //don't need anon_id? since when would you want to call an anon var or a method?
 
-        //uses and pops off params_num amount off stack
+    //     //uses and pops off params_num amount off stack
 
-        // if self.last_node().stack_pushed_num < params_num {
-        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    //     // if self.last_node().stack_pushed_num < params_num {
+    //     if self.body_stack_pushed_num(self.body_node_ind) < params_num {
+    //         return Err(LirError::NotEnoughParamsOnStack);
+    //     }
 
-        self.add_next(LirNodeType::CallVarOrMethod{name,params_num,var:LirAccessVar::None,  is_tail: false,loc,});
+    //     self.add_next(LirNodeType::CallVarOrMethod{name,params_num,var:LirAccessVar::None,  is_tail: false,loc,});
 
-        self.last_node_mut().stack_pushed_num-=params_num;
+    //     self.last_node_mut().stack_pushed_num-=params_num;
 
-        Ok(())
-    }
+    //     Ok(())
+    // }
 
     // pub fn call_var(&mut self,name:&'a str,params_num:usize, anon_id:Option<usize>) -> Result<(),LirError> {
     //     //uses and pops off params_num amount off stack
@@ -882,11 +928,11 @@ impl<'a> Lir<'a> {
     //     Ok(())
     // }
 
-    pub fn get_var_or_call_method(&mut self,name:&'a str,loc: Loc) -> Result<(),LirError> {
-        self.add_next(LirNodeType::GetVarOrCallMethod { name, var: LirAccessVar::None, is_tail: false,loc, });
+    // pub fn get_var_or_call_method(&mut self,name:&'a str,loc: Loc) -> Result<(),LirError> {
+    //     self.add_next(LirNodeType::GetVarOrCallMethod { name, var: LirAccessVar::None, is_tail: false,loc, });
 
-        Ok(())
-    }
+    //     Ok(())
+    // }
     // pub fn set_field(&mut self,is_field_symbol:bool,is_last: bool)-> Result<(),LirError> {
     //     if self.last_node().stack_pushed_num < 3 {
     //         return Err(LirError::NotEnoughParamsOnStack);

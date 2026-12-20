@@ -5,3 +5,9 @@ fn abc() {
 }
 abc()
 var x;
+
+fn def(a ...) {
+    println(a)
+}
+
+def(1,2,3,4,555)

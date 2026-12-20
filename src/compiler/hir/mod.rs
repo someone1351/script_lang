@@ -1137,21 +1137,28 @@ fn lower_hir_expr<'a>(
                 loc,
             } => {
                 let param_names: Vec<&'a str> = params.iter().map(|(_, n)| *n).collect();
-                lir.func_start(param_names, *variadic, *name, *loc)
-                    .map_err(|e| HirError::from_lir(*loc, e))?;
+                lir.func_start(param_names, *variadic, *name, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
                 lir.block_start(Some("func"), *loc);
-                for (pid, pname) in params {
+
+                for (i, (pid, pname)) in params.iter().enumerate() {
                     let anon = ctx.var_anon(*pid);
-                    lir.get_var(pname, false, *loc);
-                    // lir.decl_anon_named_var(anon, pname, *loc);
+
+                    if *variadic && i + 1 == params.len() {
+                        lir.result_vararg();
+                    } else {
+                        lir.get_var(pname, false, *loc);
+                    }
+
                     lir.decl_anon_var(anon, *loc);
                 }
+
                 lower_hir_seq(body, lir, ctx)?;
+
                 lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
                 lir.func_end().map_err(|e| HirError::from_lir(*loc, e))?;
+
                 if let Some(vid) = var_id {
                     let anon = ctx.var_anon(*vid);
-                    // lir.decl_anon_named_var(anon, name.unwrap_or(""), *loc);
                     lir.decl_anon_var(anon, *loc);
                 }
             }
