@@ -1,6 +1,6 @@
-use crate::ast::AnonIdGen;
+use crate::lir::AnonIdGen;
 use crate::build::{JmpCond, Loc};
-use crate::compiler::ast::Ast;
+use crate::compiler::lir::Ast;
 mod error;
 mod format;
 mod node;
@@ -222,8 +222,10 @@ fn lower_expr<'a>(expr: &HirExpr<'a>, ast: &mut Ast<'a>, ctx: &mut LowerCtx,) ->
 
             let wb_start = last_call_chain_ind.map(|i| i + 1).unwrap_or(0);
 
+            //self
             lower_expr(base, ast, ctx)?;
 
+            //gets/calls up to last call
             for step in &prefix_steps[..wb_start] {
                 lower_step(step, ast, ctx)?;
             }
@@ -238,48 +240,56 @@ fn lower_expr<'a>(expr: &HirExpr<'a>, ast: &mut Ast<'a>, ctx: &mut LowerCtx,) ->
 
                 let func = if is_field { "_field" } else { "_index" };
 
-                ast.stack_param_push(step_loc);
-                ast.stack_param_push(step_loc);
+                ast.stack_param_push(step_loc); //container (for writeback)
+                ast.stack_param_push(step_loc); //container (for get)
 
-                lower_step_key(step, ast, ctx)?;
+                lower_step_key(step, ast, ctx)?; //key
 
-                ast.stack_param_push(step_loc);
-                ast.stack_param_push(step_loc);
+                ast.stack_param_push(step_loc); //key (for writeback)
+                ast.stack_param_push(step_loc); //key (for get)
                 ast.stack_rot_left(step_loc);
-                ast.call_method(func, 2, step_loc).map_err(|e| HirError::from_ast(step_loc, e))?;
+
+                //(container, key)
+                ast.call_method(func, 2, step_loc).map_err(|e| HirError::from_ast(step_loc, e))?; //get, result = next container
             }
 
             // Evaluate final target key, optional compound op, and RHS
-            ast.stack_param_push(*op_loc);
+            ast.stack_param_push(*op_loc); // target container (for set)
 
             if compound_op.is_some() {
-                ast.stack_param_push(*op_loc);
+                ast.stack_param_push(*op_loc); // target container dup (for get)
             }
 
-            let (target_loc, is_field) = lower_step_key(target_step, ast, ctx)?;
+            let (target_loc, is_field) = lower_step_key(target_step, ast, ctx)?; //target key
             let end_field_func = if is_field { "_field" } else { "_index" };
 
-            ast.stack_param_push(target_loc);
+            ast.stack_param_push(target_loc); //target key (for set)
 
             if compound_op.is_some() {
-                ast.stack_param_push(target_loc);
+                ast.stack_param_push(target_loc); //target key (for get)
                 ast.stack_rot_left(target_loc);
-                ast.call_method(end_field_func, 2, target_loc).map_err(|e| HirError::from_ast(target_loc, e))?;
-                ast.stack_param_push(target_loc);
+
+                //(target_container, target_key)
+                ast.call_method(end_field_func, 2, target_loc).map_err(|e| HirError::from_ast(target_loc, e))?; //result = cur_val
+                ast.stack_param_push(target_loc); //cur_val (for compound op)
             }
 
-            lower_expr(rhs, ast, ctx)?;
+            lower_expr(rhs, ast, ctx)?; //eval rhs
 
             if let Some(op_method) = compound_op {
-                ast.stack_param_push(*op_loc);
+                ast.stack_param_push(*op_loc); //rhs (for compound op)
                 ast.stack_swap(*op_loc);
-                ast.call_method(op_method, 2, *op_loc).map_err(|e| HirError::from_ast(*op_loc, e))?;
+
+                //(current_value, rhs_value)
+                ast.call_method(op_method, 2, *op_loc).map_err(|e| HirError::from_ast(*op_loc, e))?; //op(cur_val,rhs)
             }
 
-            ast.stack_param_push(target_loc);
+            ast.stack_param_push(target_loc); //cur_val or op(cur_val,rhs)
             ast.stack_swap(target_loc);
             ast.stack_rot_left(target_loc);
-            ast.call_method(end_field_func, 3, target_loc).map_err(|e| HirError::from_ast(target_loc, e))?;
+
+            //(target_container, target_key, new_value)
+            ast.call_method(end_field_func, 3, target_loc).map_err(|e| HirError::from_ast(target_loc, e))?; //set target container, returnss void (stop) or updated target container
 
             // Write back modified copies up the chain; stop early if a setter mutates in-place (returns Void)
             let wb_end_label = ctx.anon_gen.next_id();
@@ -294,16 +304,18 @@ fn lower_expr<'a>(expr: &HirExpr<'a>, ast: &mut Ast<'a>, ctx: &mut LowerCtx,) ->
                 let func = if is_field { "_field" } else { "_index" };
 
                 ast.anon_goto(JmpCond::Void, wb_end_label, field_loc);
-                ast.stack_param_push(field_loc);
+                ast.stack_param_push(field_loc); //updated target container
                 ast.stack_swap(field_loc);
                 ast.stack_rot_left(field_loc);
-                ast.call_method(func, 3, field_loc).map_err(|e| HirError::from_ast(field_loc, e))?;
+
+                //(parent_container, step_key, updated_child_container)
+                ast.call_method(func, 3, field_loc).map_err(|e| HirError::from_ast(field_loc, e))?; //result = updated_container or void(stop)
             }
 
             if last_call_chain_ind.is_none() {
                 if let HirExpr::Var(root_name, root_loc) = base.as_ref() {
                     ast.anon_goto(JmpCond::Void, wb_end_label, *root_loc);
-                    ast.set_var_ext(root_name, true, true, *root_loc);
+                    ast.set_var_ext(root_name, true, true, *root_loc); //set root
                 }
             }
 

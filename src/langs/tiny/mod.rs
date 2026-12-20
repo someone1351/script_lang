@@ -7,7 +7,7 @@ pub use error::{CompileError, CompileErrorType};
 
 use std::path::Path;
 use crate::build::BuildT;
-use crate::compiler::ast::Ast;
+use crate::compiler::lir::Ast;
 use crate::compiler::builder::Builder;
 use crate::primitive_types::StringVal;
 use codegen::{compile_expr, MiniBuilder, Node};

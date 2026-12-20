@@ -2,7 +2,7 @@ use std::{fmt::Debug, path::Path};
 
 use crate::builder::BuilderErrorTypeWrapper;
 use crate::clike1::compiler::format::FormatErrorType;
-use crate::{ast, clike1::compiler::tokeniser2::TokenizerErrorType2, error_msg, Loc };
+use crate::{lir, clike1::compiler::tokeniser2::TokenizerErrorType2, error_msg, Loc };
 // use super::super::tokenizer::TokenizerErrorType;
 
 
@@ -46,7 +46,7 @@ pub enum CompileErrorType {
     ParserExpected(String),
     ParserUnexpected,
     Builder(BuilderErrorTypeWrapper<BuilderErrorType>),
-    AstVar(ast::error::AstCompileErrorType),
+    AstVar(lir::error::AstCompileErrorType),
 }
 
 

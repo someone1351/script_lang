@@ -16,7 +16,7 @@ use crate::clike1::grammar::walker::GrammarWalker;
 use crate::clike1::grammar::GrammarWalkError;
 use crate::primitive_types::StringVal;
 use crate::{build::*, compiler::builder};
-use crate::compiler::ast;
+use crate::compiler::lir;
 
 use core::panic;
 use std::path::Path;
@@ -80,7 +80,7 @@ impl Compiler {
         }
 
         //
-        let mut ast = ast::Ast::new(); //true
+        let mut ast = lir::Ast::new(); //true
 
         if let Err(e)=builder.generate_ast(&mut ast,|builder,group|{
             self.run(builder, group,)

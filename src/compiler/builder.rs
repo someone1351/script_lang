@@ -18,12 +18,12 @@ use std::collections::HashMap;
 
 // use error::AstError;
 
-use crate::ast::error::AstError;
+use crate::lir::error::AstError;
 
 // use super::super::common::{*,instruction::JmpCond};
 use super::super::build::*;
 // use super::parser::*;
-use super::super::ast::*;
+use super::super::lir::*;
 // use error::*;
 // use cmd_scope::*;
 // use node::*;

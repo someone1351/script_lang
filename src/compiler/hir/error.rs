@@ -1,5 +1,5 @@
 
-use crate::ast::error::AstError;
+use crate::lir::error::AstError;
 use crate::Loc;
 
 #[derive(Debug, Clone)]

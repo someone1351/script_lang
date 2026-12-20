@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::Path;
 use crate::build::Loc;
 // use crate::compiler::ast::AstCompileError;
-use crate::compiler::ast::error::AstCompileError;
+use crate::compiler::lir::error::AstCompileError;
 use crate::compiler::builder::BuilderError;
 
 #[derive(Debug, Clone)]

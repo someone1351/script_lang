@@ -1,7 +1,7 @@
 // use std::path::{Path, PathBuf};
 
 
-pub mod ast;
+pub mod lir;
 pub mod builder;
 pub mod func_builder;
 pub mod hir;

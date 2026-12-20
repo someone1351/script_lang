@@ -2,7 +2,7 @@
 use std::{fmt::Debug, path::Path};
 use crate::clike2::format_error::FormatErrorType;
 use crate::hir::*;
-use crate::{ast, clike2::tokeniser2::TokenizerErrorType2, error_msg, Loc };
+use crate::{lir, clike2::tokeniser2::TokenizerErrorType2, error_msg, Loc };
 
 #[derive(Debug,Clone)]
 pub enum  TokeniserErrorType {
@@ -18,7 +18,7 @@ pub enum CompileErrorType {
     Format(FormatErrorType),
     ParserExpected(String),
     ParserUnexpected,
-    AstCompile(ast::error::AstCompileErrorType),
+    AstCompile(lir::error::AstCompileErrorType),
     Hir(HirErrorType),
 }
 

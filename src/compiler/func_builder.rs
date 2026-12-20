@@ -1,6 +1,6 @@
 use std::{fmt::Debug, path::Path};
 
-use crate::{ast::{error::AstCompileError, Ast}, builder::{Builder, BuilderError}, BuildT, Loc, StringVal};
+use crate::{lir::{error::AstCompileError, Ast}, builder::{Builder, BuilderError}, BuildT, Loc, StringVal};
 
 //google says so
 
