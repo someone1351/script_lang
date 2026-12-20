@@ -1,5 +1,5 @@
 use std::{collections::HashMap, path::{Component, Path, PathBuf}, sync::Arc};
-use crate::{lir::error::{LirCompileError, LirCompileErrorType}, IncludeInd, Loc};
+use crate::{compiler::lir::error::{LirCompileError, LirCompileErrorType}, IncludeInd, Loc};
 
 
 pub fn normalize_rel_path(path: &Path) -> Option<PathBuf> {

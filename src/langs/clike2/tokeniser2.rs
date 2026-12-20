@@ -1,6 +1,6 @@
 use core::panic;
 use std::{fmt::Debug, num::{ParseFloatError, ParseIntError}, path::Path};
-use crate::{clike2::{char_input::Input2, error::CompileError, CompileErrorType}, Loc};
+use crate::{langs::clike2::{char_input::Input2, error::CompileError, CompileErrorType}, Loc};
 
 #[derive(Debug,Clone)]
 pub enum  TokenizerErrorType2 {

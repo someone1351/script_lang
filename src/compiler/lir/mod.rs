@@ -799,8 +799,15 @@ impl<'a> Lir<'a> {
     }
 
     pub fn set_anon_var(&mut self,id: AnonId, loc: Loc)   {
-        self.add_next(LirNodeType::SetVar{name:SymbolId::Anon(id),var:LirAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,loc});
+        self.add_next(LirNodeType::SetVar{
+            name:SymbolId::Anon(id),var:LirAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,loc,
+        });
 
+    }
+    pub fn set_anon_var_ext(&mut self, id: AnonId, ignore_const: bool, is_writeback: bool, loc: Loc) {
+        self.add_next(LirNodeType::SetVar{
+            name:SymbolId::Anon(id),var:LirAccessVar::None, is_init: false, ignore_const,is_writeback,loc,
+        });
     }
     pub fn set_anon_named_var(&mut self, id: AnonId, name: &'a str, loc: Loc) {
         self.add_next(LirNodeType::SetVar{name:SymbolId::AnonNamed(id,name),var:LirAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,loc});

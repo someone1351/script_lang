@@ -1,7 +1,7 @@
 //google says so (all)
 
+use crate::langs::clike2::char_input::Input2;
 use crate::Loc;
-use crate::clike2::char_input::Input2;
 
 use crate::compiler::ast::*;
 use super::format_error::*;

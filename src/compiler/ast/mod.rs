@@ -1,4 +1,4 @@
-use crate::lir::AnonIdGen;
+use crate::compiler::lir::AnonIdGen;
 use crate::build::{JmpCond, Loc};
 use crate::compiler::lir::Lir;
 mod error;

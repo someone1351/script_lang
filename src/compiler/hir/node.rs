@@ -1,0 +1,121 @@
+use std::borrow::Cow;
+
+use crate::Loc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct VarId(pub usize);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LabelId(pub usize);
+
+#[derive(Debug, Clone)]
+pub enum HirAccessStep<'a> {
+    FieldName(&'a str, Loc),
+    FieldIndex(i64, Loc),
+    Index(HirExpr<'a>, Loc),
+    Call(Vec<HirExpr<'a>>, Loc),
+    CallField(&'a str, Vec<HirExpr<'a>>, Loc),
+}
+
+#[derive(Debug, Clone)]
+pub enum HirExpr<'a> {
+    // Literals
+    Nil(Loc),
+    Void(Loc),
+    Bool(bool, Loc),
+    Int(i64, Loc),
+    Float(f64, Loc),
+    String(Cow<'a, str>, Loc),
+    Include(&'a str, Loc),
+
+    // Resolved Variables (No shadowing, no string lookups)
+    LocalVar(VarId, Loc),
+    GlobalConst(&'a str, bool, Loc),
+    VarDecl {
+        id: VarId,
+        name: &'a str,
+        init: Option<Box<HirExpr<'a>>>,
+        no_writeback: bool,
+        loc: Loc,
+    },
+    SetLocal {
+        id: VarId,
+        rhs: Box<HirExpr<'a>>,
+        loc: Loc,
+    },
+
+    // Operations & Disambiguated Calls
+    Unary {
+        op: &'static str,
+        expr: Box<HirExpr<'a>>,
+        loc: Loc,
+    },
+    Binary {
+        op: &'static str,
+        lhs: Box<HirExpr<'a>>,
+        rhs: Box<HirExpr<'a>>,
+        loc: Loc,
+    },
+    ShortCircuit {
+        is_or: bool,
+        terms: Vec<HirExpr<'a>>,
+        loc: Loc,
+    },
+    ToString(Box<HirExpr<'a>>, Loc),
+    CallMethod {
+        name: &'a str,
+        args: Vec<HirExpr<'a>>,
+        loc: Loc,
+    },
+    CallVal {
+        callee: Box<HirExpr<'a>>,
+        call_name: Option<&'a str>,
+        args: Vec<HirExpr<'a>>,
+        loc: Loc,
+    },
+
+    // Containers & Chains
+    Array(Vec<HirExpr<'a>>, Loc),
+    Dict(Vec<(HirExpr<'a>, HirExpr<'a>)>, Loc),
+    GetChain {
+        base: Box<HirExpr<'a>>,
+        chain: Vec<HirAccessStep<'a>>,
+    },
+    SetChain {
+        base: Box<HirExpr<'a>>,
+        chain: Vec<HirAccessStep<'a>>,
+        compound_op: Option<&'static str>,
+        rhs: Box<HirExpr<'a>>,
+        op_loc: Loc,
+    },
+
+    // Canonical Control Flow (ForRange & While desugared into Loop + IfChain + Break)
+    Block(Vec<HirExpr<'a>>, Loc),
+    IfChain {
+        branches: Vec<(HirExpr<'a>, Vec<HirExpr<'a>>)>,
+        else_body: Option<Vec<HirExpr<'a>>>,
+        loc: Loc,
+    },
+    Loop {
+        body: Vec<HirExpr<'a>>,
+        step: Option<Vec<HirExpr<'a>>>,
+        loc: Loc,
+    },
+    Break(Loc),
+    Continue(Loc),
+    Return(Option<Box<HirExpr<'a>>>, Loc),
+
+    // Resolved Labels & Gotos
+    Label(LabelId, &'a str, Loc),
+    Goto(LabelId, Loc),
+
+    // Functions
+    Func {
+        var_id: Option<VarId>,
+        name: Option<&'a str>,
+        params: Vec<(VarId, &'a str)>,
+        variadic: bool,
+        body: Vec<HirExpr<'a>>,
+        loc: Loc,
+    },
+}

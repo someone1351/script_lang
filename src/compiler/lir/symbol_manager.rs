@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{lir::error::{LirCompileError, LirCompileErrorType}, Loc, StringVal};
+use crate::{compiler::lir::error::{LirCompileError, LirCompileErrorType}, Loc, StringVal};
 
 // use super::super::super::common::*;
 // use crate::primitive_data::{IntVal,FloatVal};

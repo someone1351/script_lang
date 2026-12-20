@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{lir::error::{LirCompileError, LirCompileErrorType}, Loc};
+use crate::{compiler::lir::error::{LirCompileError, LirCompileErrorType}, Loc};
 
 pub struct LocManager {
     inds: HashMap<Loc, u32>,

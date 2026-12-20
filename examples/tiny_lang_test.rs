@@ -19,9 +19,8 @@ pub fn test_script<P:AsRef<Path>>(path:P,debug_compile:bool,) {
     let path = path.as_ref();
     let src = std::fs::read_to_string(path).unwrap();
 
-    let compiler=Compiler::new();
 
-    let build = compiler.compile(src.as_str(), 0, Some(path), true, );
+    let build = compile(src.as_str(), 0, Some(path), true, );
 
 
     let lib_scope=LibScope::<()>::new_full();

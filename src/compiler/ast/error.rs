@@ -1,5 +1,5 @@
 
-use crate::lir::error::LirError;
+use crate::compiler::lir::error::LirError;
 use crate::Loc;
 
 #[derive(Debug, Clone)]

@@ -1,6 +1,6 @@
 use crate::{
     build::Loc,
-    clike2::{
+    langs::clike2::{
         error::CompileErrorType,
         format::format_parse,
         tokeniser2::{MyKeyword, MySymbol, Token, TokenType},
