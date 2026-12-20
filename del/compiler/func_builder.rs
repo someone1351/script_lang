@@ -1,13 +1,13 @@
 use std::{fmt::Debug, path::Path};
 
-use crate::{lir::{error::AstCompileError, Ast}, builder::{Builder, BuilderError}, BuildT, Loc, StringVal};
+use crate::{lir::{error::LirCompileError, Lir}, builder::{Builder, BuilderError}, BuildT, Loc, StringVal};
 
 //google says so
 
 #[derive(Debug, Clone)]
 pub enum FuncCompileError<E: Clone + Debug> {
     Builder(BuilderError<E>),
-    AstVar(AstCompileError),
+    LirVar(LirCompileError),
 }
 
 //google says so
@@ -32,16 +32,16 @@ where
     build_fn(&mut builder);
     builder.func_end(Loc::zero()); //.end_stack_check();
 
-    let mut ast = Ast::new(); //true
+    let mut lir = Lir::new(); //true
     builder
-        .generate_ast(&mut ast, move|b, p| eval_cb(b, p))
+        .generate_lir(&mut lir, move|b, p| eval_cb(b, p))
         .map_err(FuncCompileError::Builder)?;
-    // ast.calc_vars() //false
-    //     .map_err(FuncCompileError::AstVar)?;
-    // ast.calc_labels_gotos().map_err(FuncCompileError::AstVar)?;
-    // ast.mark_tail_calls();
+    // lir.calc_vars() //false
+    //     .map_err(FuncCompileError::LirVar)?;
+    // lir.calc_labels_gotos().map_err(FuncCompileError::LirVar)?;
+    // lir.mark_tail_calls();
 
-    let build = ast.compile(version, path, src, ).map_err(FuncCompileError::AstVar)?;
+    let build = lir.compile(version, path, src, ).map_err(FuncCompileError::LirVar)?;
     Ok(BuildT::new(build))
 }
 

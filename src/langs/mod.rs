@@ -1,6 +1,6 @@
 
 
-pub mod clike1;
+// pub mod clike1;
 pub mod clike2;
 // pub mod sexpr;
 // pub mod texpr;

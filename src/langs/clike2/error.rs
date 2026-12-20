@@ -18,7 +18,7 @@ pub enum CompileErrorType {
     Format(FormatErrorType),
     ParserExpected(String),
     ParserUnexpected,
-    AstCompile(lir::error::AstCompileErrorType),
+    LirCompile(lir::error::LirCompileErrorType),
     Hir(HirErrorType),
 }
 

@@ -6,7 +6,7 @@ use super::misc::*;
 // use crate::primitive_types::{IntVal,FloatVal};
 
 #[derive(Debug,Clone,Copy)]
-pub enum AstNodeType<'a> {
+pub enum LirNodeType<'a> {
     Root,
     Block {label:Option<&'a str>,loc:Loc,},
 
@@ -20,7 +20,7 @@ pub enum AstNodeType<'a> {
         loc: Loc,
     },
 
-    // FunctionInstance{func_node_ind:usize,captures_num:usize}, //lambda_ast_node_ind,captures_num
+    // FunctionInstance{func_node_ind:usize,captures_num:usize}, //lambda_lir_node_ind,captures_num
 
     ToBlockStart{
         // cond:Option<bool>,
@@ -72,7 +72,7 @@ pub enum AstNodeType<'a> {
     StackDup{loc: Loc,},
     StackPop{amount:usize,loc: Loc,},
 
-    // GetStackVar{stack_var:AstStackVar, deref_on_ref:bool, name:Option<&'a str>}, //var,deref_on_ref
+    // GetStackVar{stack_var:LirStackVar, deref_on_ref:bool, name:Option<&'a str>}, //var,deref_on_ref
 
     //
     // GetGlobalVarRef{name:&'a str},
@@ -108,13 +108,13 @@ pub enum AstNodeType<'a> {
     // DeclLocalVar{name:&'a str, local_ind:usize}, //, captured:bool
     // DeclLocalVararg{name:&'a str, local_ind:usize}, //, captured:bool
 
-    // GetStackVar{stack_var:AstStackVar, deref_on_ref:bool, name:&'a str}, //var,deref_on_ref
+    // GetStackVar{stack_var:LirStackVar, deref_on_ref:bool, name:&'a str}, //var,deref_on_ref
     // GetGlobalVar(&'a str),
 
-    // SetStackVar{stack_var:AstStackVar, name:&'a str},
+    // SetStackVar{stack_var:LirStackVar, name:&'a str},
     // SetGlobalVar(&'a str),
 
-    // CallStackVar{stack_var:AstStackVar,params_num:usize, name:&'a str},
+    // CallStackVar{stack_var:LirStackVar,params_num:usize, name:&'a str},
     // CallGlobal{name:&'a str,params_num:usize},
 
     // DeclGlobalVar{name:&'a str,},
@@ -122,23 +122,23 @@ pub enum AstNodeType<'a> {
     // Local{local_ind:usize,},
 
     DeclVarStart{
-        // name:&'a str,decl:AstDeclVar,anon_id:Option<usize>
+        // name:&'a str,decl:LirDeclVar,anon_id:Option<usize>
         local_ind: usize,
     }, //the anon_id is actually an id for each "cmd" used,
     DeclVarEnd{
-        // name:&'a str,decl:AstDeclVar,anon_id:Option<usize>
+        // name:&'a str,decl:LirDeclVar,anon_id:Option<usize>
         local_ind: usize,
     },
     GetVar{
         // name:&'a str,anon_id:Option<usize>,
         name:SymbolId<'a>,
-        var:AstAccessVar,allow_undefined:bool,
+        var:LirAccessVar,allow_undefined:bool,
         loc: Loc,
     }, //,no_deref:bool
     SetVar{
         // name:&'a str,anon_id:Option<usize>,
         name:SymbolId<'a>,
-        var:AstAccessVar,
+        var:LirAccessVar,
         is_init:bool, //google // from decl init
         ignore_const:bool,
         is_writeback:bool, //google
@@ -147,14 +147,14 @@ pub enum AstNodeType<'a> {
     CallVarOrMethod{
         name:&'a str,
         // anon_id:Option<usize>,
-        params_num:usize,var:AstAccessVar,
+        params_num:usize,var:LirAccessVar,
         is_tail: bool, //gooogle says so
         loc: Loc,
     },
 
     GetVarOrCallMethod{
         name:&'a str,
-        var:AstAccessVar,
+        var:LirAccessVar,
         is_tail: bool, //gooogle says so
         loc: Loc,
     },

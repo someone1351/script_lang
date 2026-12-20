@@ -24,7 +24,7 @@ pub fn compile_file1(
     script_dir: &Path,
     rel_path: &Path,
     debug_compile: bool,
-    use_new_compiler: bool,
+    // use_new_compiler: bool,
 ) -> Option<BuildT> {
     let disk_path = script_dir.join(rel_path);
     let src = match std::fs::read_to_string(&disk_path) {
@@ -35,21 +35,22 @@ pub fn compile_file1(
         }
     };
 
-    if !use_new_compiler {
-        let compiler = langs::clike1::compiler::Compiler::new();
-        match compiler.compile(src.as_str(), 0, Some(rel_path), true) {
-            Ok(b) => {
-                if debug_compile {
-                    b.print();
-                }
-                Some(b)
-            }
-            Err(e) => {
-                eprintln!("In {rel_path:?}, {}", e.msg());
-                None
-            }
-        }
-    } else {
+    // if !use_new_compiler {
+    //     let compiler = langs::clike1::compiler::Compiler::new();
+    //     match compiler.compile(src.as_str(), 0, Some(rel_path), true) {
+    //         Ok(b) => {
+    //             if debug_compile {
+    //                 b.print();
+    //             }
+    //             Some(b)
+    //         }
+    //         Err(e) => {
+    //             eprintln!("In {rel_path:?}, {}", e.msg());
+    //             None
+    //         }
+    //     }
+    // } else
+    {
         match langs::clike2::compile(src.as_str(), Some(rel_path)) {
             Ok(b) => {
                 if debug_compile {
@@ -69,12 +70,12 @@ pub fn compile_file_all1<P: AsRef<Path>, Q: AsRef<Path>>(
     script_dir: P,
     entry_rel_path: Q,
     debug_compile: bool,
-    use_new_compiler: bool,
+    // use_new_compiler: bool,
 ) -> Option<Builds> {
     let script_dir = script_dir.as_ref();
     let entry_rel = entry_rel_path.as_ref();
 
-    let main = compile_file1(script_dir, entry_rel, debug_compile, use_new_compiler)?;
+    let main = compile_file1(script_dir, entry_rel, debug_compile,  )?;
     let main_rel = main.path.clone().unwrap_or_else(|| entry_rel.to_path_buf());
 
     let mut includes: HashMap<PathBuf, BuildT> = HashMap::new();
@@ -88,7 +89,7 @@ pub fn compile_file_all1<P: AsRef<Path>, Q: AsRef<Path>>(
             }
 
             let inc_build =
-                compile_file1(script_dir, inc_rel.as_path(), debug_compile, use_new_compiler)?;
+                compile_file1(script_dir, inc_rel.as_path(), debug_compile,  )?;
             includes.insert(inc_rel.as_ref().clone(), inc_build.clone());
             queue.push_back(inc_build);
         }
@@ -100,23 +101,23 @@ pub fn compile_file_all1<P: AsRef<Path>, Q: AsRef<Path>>(
 pub fn compile_path1<P: AsRef<Path>>(
     path: P,
     debug_compile: bool,
-    use_new_compiler: bool,
+    // use_new_compiler: bool,
 ) -> Option<Builds> {
     let path = path.as_ref();
     let script_dir = path.parent().unwrap_or_else(|| Path::new(""));
     let entry_rel_path = path.file_name()?;
 
     let start_time = std::time::Instant::now();
-    let res=compile_file_all1(script_dir, entry_rel_path, debug_compile, use_new_compiler);
+    let res=compile_file_all1(script_dir, entry_rel_path, debug_compile,  );
     let elapsed_time=start_time.elapsed().as_secs_f64();
-    if res.is_some() { println!("compile time [{use_new_compiler}]: {elapsed_time:?}" ,); }
+    if res.is_some() { println!("compile time: {elapsed_time:?}" ,); }
     res
 }
 
 
-pub fn test_script3<P: AsRef<Path> >(path: P,debug_compile: bool, use_new_compiler:bool,) {
+pub fn test_script3<P: AsRef<Path> >(path: P,debug_compile: bool,  ) {
 
-    let Some(builds)=compile_path1(path,debug_compile,use_new_compiler) else {return;};
+    let Some(builds)=compile_path1(path,debug_compile,) else {return;};
     let mut gc_scope = GcScope::new();
     let lib_scope = LibScope::new_full();
 
@@ -290,8 +291,9 @@ pub fn test_closure_optimizations() {
         }
     "#;
 
-    let compiler = langs::clike1::compiler::Compiler::new();
-    let build = compiler.compile(src, 0, None, true).expect("compile failed");
+    // let compiler = langs::clike1::compiler::Compiler::new();
+    // let build = compiler.compile(src, 0, None, true).expect("compile failed");
+    let build=langs::clike2::compile(src, None).expect("compile failed");
     build.print();
 
     let ref_count = build
@@ -344,18 +346,18 @@ pub fn test_closure_optimizations() {
 
 fn main() {
 
-    let path=PathBuf::from("scripts/clike/test_suite.script");
-    println!("\n======= old compiler ======= ");
-    test_script3(&path,false,false);
-    println!("\n======= new compiler ======= ");
-    test_script3(&path,false,true);
+    // let path=PathBuf::from("scripts/clike/test_suite.script");
+    // println!("\n======= old compiler ======= ");
+    // test_script3(&path,false,false);
+    // println!("\n======= new compiler ======= ");
+    test_script3("scripts/clike/test_suite.script",false,);
     println!("");
 
-    let path=PathBuf::from("scripts/clike/test18.script");
-    println!("\n======= old compiler ======= ");
-    test_script3(&path,false,false);
-    println!("\n======= new compiler ======= ");
-    test_script3(&path,false,true);
+    // let path=PathBuf::from("scripts/clike/test18.script");
+    // println!("\n======= old compiler ======= ");
+    // test_script3(&path,false,false);
+    // println!("\n======= new compiler ======= ");
+    test_script3("scripts/clike/test18.script",false,);
     println!("");
 
     // test_methods();

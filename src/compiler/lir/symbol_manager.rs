@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{lir::error::{AstCompileError, AstCompileErrorType}, Loc, StringVal};
+use crate::{lir::error::{LirCompileError, LirCompileErrorType}, Loc, StringVal};
 
 // use super::super::super::common::*;
 // use crate::primitive_data::{IntVal,FloatVal};
@@ -70,12 +70,12 @@ impl SymbolManager {
         }
     }
 
-    pub fn get(&mut self, symbol: &str,loc:&Loc) -> Result<u16, AstCompileError> {
+    pub fn get(&mut self, symbol: &str,loc:&Loc) -> Result<u16, LirCompileError> {
         if let Some(&ind) = self.inds.get(symbol) {
             return Ok(ind);
         }
         if self.symbols.len() >= u16::MAX as usize {
-            return Err(AstCompileError{loc:*loc,error_type:AstCompileErrorType::SymbolLimitReached});
+            return Err(LirCompileError{loc:*loc,error_type:LirCompileErrorType::SymbolLimitReached});
         }
         let ind = self.symbols.len() as u16;
         self.symbols.push(StringVal::new(symbol));

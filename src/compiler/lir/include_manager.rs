@@ -1,5 +1,5 @@
 use std::{collections::HashMap, path::{Component, Path, PathBuf}, sync::Arc};
-use crate::{lir::error::{AstCompileError, AstCompileErrorType}, IncludeInd, Loc};
+use crate::{lir::error::{LirCompileError, LirCompileErrorType}, IncludeInd, Loc};
 
 
 pub fn normalize_rel_path(path: &Path) -> Option<PathBuf> {
@@ -37,7 +37,7 @@ impl IncludeManager {
         }
     }
 
-    pub fn get(&mut self, symbol: &str, loc: &Loc) -> Result<IncludeInd, AstCompileError> {
+    pub fn get(&mut self, symbol: &str, loc: &Loc) -> Result<IncludeInd, LirCompileError> {
         let raw_path = Path::new(symbol);
         let joined = match &self.base_dir {
             Some(dir) => dir.join(raw_path),
@@ -45,14 +45,14 @@ impl IncludeManager {
         };
 
         let resolved = normalize_rel_path(&joined)
-            .ok_or_else(|| AstCompileError { loc: *loc, error_type: AstCompileErrorType::InvalidIncludePath(symbol.to_string()) })?;
+            .ok_or_else(|| LirCompileError { loc: *loc, error_type: LirCompileErrorType::InvalidIncludePath(symbol.to_string()) })?;
 
         if let Some(&ind) = self.inds.get(&resolved) {
             return Ok(ind);
         }
 
         if self.includes.len() >= IncludeInd::MAX as usize {
-            return Err(AstCompileError { loc: *loc, error_type: AstCompileErrorType::LimitExceeded("include_paths") });
+            return Err(LirCompileError { loc: *loc, error_type: LirCompileErrorType::LimitExceeded("include_paths") });
         }
 
         let ind = self.includes.len() as IncludeInd;

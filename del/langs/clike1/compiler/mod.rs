@@ -80,9 +80,9 @@ impl Compiler {
         }
 
         //
-        let mut ast = lir::Ast::new(); //true
+        let mut lir = lir::Lir::new(); //true
 
-        if let Err(e)=builder.generate_ast(&mut ast,|builder,group|{
+        if let Err(e)=builder.generate_lir(&mut lir,|builder,group|{
             self.run(builder, group,)
         }) {
             return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::Builder(e.error_type)});
@@ -90,10 +90,10 @@ impl Compiler {
 
         // //
         let kept_src=if keep_src {Some(StringVal::new(src))} else {None};
-        let build = match ast.compile(version, path, kept_src,) {
+        let build = match lir.compile(version, path, kept_src,) {
             Ok(x) => x,
             Err(e) => {
-                return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::AstVar(e.error_type)});
+                return Err(CompileError{path,src:Some(src),loc:e.loc,error_type:CompileErrorType::LirVar(e.error_type)});
             }
         };
 

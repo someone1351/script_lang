@@ -6,7 +6,7 @@ pub mod tokeniser2;
 pub mod parser;
 pub mod format_error;
 
-use crate::lir::Ast;
+use crate::lir::Lir;
 use crate::clike2::tokeniser2::{tokenise2, Token};
 use crate::compiler::hir;
 use crate::primitive_types::StringVal;
@@ -28,16 +28,16 @@ pub use error::*;
 pub fn compile<'t,'p>(src:&'t str,path:Option<&'p Path>,) -> Result<BuildT,CompileError<'p, 't>> {
     let tokens: Vec<Token<'t>> = tokenise2(src, path)?;
 
-    let mut ast = Ast::new();
+    let mut lir = Lir::new();
     let mut parser = parser::Parser::new(&tokens, Some(src), path);
     let hir= parser.parse_program()?;
 
-    hir::lower_to_ast(&hir, &mut ast).map_err(|e|CompileError{
+    hir::lower_to_lir(&hir, &mut lir).map_err(|e|CompileError{
         src: Some(src), path, loc: e.loc, error_type:CompileErrorType::Hir(e.error_type)
     })?;
 
-    let build=ast.compile(0, path, Some(StringVal::new(src)), ).map_err(|e|CompileError{
-        src:Some(src), path, loc: e.loc, error_type: CompileErrorType::AstCompile(e.error_type),
+    let build=lir.compile(0, path, Some(StringVal::new(src)), ).map_err(|e|CompileError{
+        src:Some(src), path, loc: e.loc, error_type: CompileErrorType::LirCompile(e.error_type),
     })?;
 
     Ok(BuildT::new(build))

@@ -3,9 +3,9 @@
 // use crate::Custom;
 // use crate::GcTraversable;
 
-use crate::func_builder::compile_func;
-use crate::func_builder::FuncCompileError;
-use crate::BuildT;
+// use crate::func_builder::compile_func;
+// use crate::func_builder::FuncCompileError;
+// use crate::BuildT;
 use crate::CoreType;
 
 // pub use crate::custom_type::*;
@@ -121,92 +121,92 @@ impl GcTraversable for Array {
 //     Ok(Value::Void)
 // }
 
-pub fn build_array_map() -> Result<BuildT, FuncCompileError<()>> {
-    use crate::build::*;
-    compile_func(["arr", "f"], false, |b| {
-        let loc=Loc::zero();
+// pub fn build_array_map() -> Result<BuildT, FuncCompileError<()>> {
+//     use crate::build::*;
+//     compile_func(["arr", "f"], false, |b| {
+//         let loc=Loc::zero();
 
-        b.block_start(None,loc)
-            // var out = array();
-            .call_method("array", 0,loc)
-            .decl_var("out",loc)
+//         b.block_start(None,loc)
+//             // var out = array();
+//             .call_method("array", 0,loc)
+//             .decl_var("out",loc)
 
-            // var i = 0;
-            .result_int(0)
-            .decl_var("i",loc)
+//             // var i = 0;
+//             .result_int(0)
+//             .decl_var("i",loc)
 
-            // var n = arr.len();
-            .get_var("arr",loc)
-            .param_push(loc)
-            .call_method("len", 1,loc)
-            .decl_var("n",loc)
+//             // var n = arr.len();
+//             .get_var("arr",loc)
+//             .param_push(loc)
+//             .call_method("len", 1,loc)
+//             .decl_var("n",loc)
 
-            // var res = nil; (declared outside `"loop"` so `to_block_start` doesn't re-allocate stack slots)
-            .result_nil()
-            .decl_var("res",loc)
+//             // var res = nil; (declared outside `"loop"` so `to_block_start` doesn't re-allocate stack slots)
+//             .result_nil()
+//             .decl_var("res",loc)
 
-            // while i < n
-            .block_start(Some("loop"),loc)
-                .get_var("n",loc)
-                .param_push(loc)
-                .get_var("i",loc)
-                .param_push(loc)
-                .call_method("lt", 2,loc)
-                .to_block_end(JmpCond::False, 0,loc)
+//             // while i < n
+//             .block_start(Some("loop"),loc)
+//                 .get_var("n",loc)
+//                 .param_push(loc)
+//                 .get_var("i",loc)
+//                 .param_push(loc)
+//                 .call_method("lt", 2,loc)
+//                 .to_block_end(JmpCond::False, 0,loc)
 
-                // res = f(arr[i], i); (push args in reverse: i, then arr[i])
-                .get_var("i",loc)
-                .param_push(loc)
+//                 // res = f(arr[i], i); (push args in reverse: i, then arr[i])
+//                 .get_var("i",loc)
+//                 .param_push(loc)
 
-                .get_var("i",loc)
-                .param_push(loc)
-                .get_var("arr",loc)
-                .param_push(loc)
-                .call_method("_index", 2,loc)
-                .param_push(loc)
+//                 .get_var("i",loc)
+//                 .param_push(loc)
+//                 .get_var("arr",loc)
+//                 .param_push(loc)
+//                 .call_method("_index", 2,loc)
+//                 .param_push(loc)
 
-                .get_var("f",loc)
-                .call_result(2, None,loc)
-                .set_var("res",loc)
+//                 .get_var("f",loc)
+//                 .call_result(2, None,loc)
+//                 .set_var("res",loc)
 
-                // if type(res) == "void" { res = nil; }
-                .block_start(None,loc)
-                    .result_string("void",loc)
-                    .param_push(loc)
-                    .get_var("res",loc)
-                    .param_push(loc)
-                    .call_method("type", 1,loc)
-                    .param_push(loc)
-                    .call_method("eq", 2,loc)
-                    .to_block_end(JmpCond::False, 0,loc)
+//                 // if type(res) == "void" { res = nil; }
+//                 .block_start(None,loc)
+//                     .result_string("void",loc)
+//                     .param_push(loc)
+//                     .get_var("res",loc)
+//                     .param_push(loc)
+//                     .call_method("type", 1,loc)
+//                     .param_push(loc)
+//                     .call_method("eq", 2,loc)
+//                     .to_block_end(JmpCond::False, 0,loc)
 
-                    .result_nil()
-                    .set_var("res",loc)
-                .block_end(loc)
+//                     .result_nil()
+//                     .set_var("res",loc)
+//                 .block_end(loc)
 
-                // out.push(res) (push args in reverse: res, then out)
-                .get_var("res",loc)
-                .param_push(loc)
-                .get_var("out",loc)
-                .param_push(loc)
-                .call_method("push", 2,loc)
+//                 // out.push(res) (push args in reverse: res, then out)
+//                 .get_var("res",loc)
+//                 .param_push(loc)
+//                 .get_var("out",loc)
+//                 .param_push(loc)
+//                 .call_method("push", 2,loc)
 
-                // i = i + 1
-                .result_int(1)
-                .param_push(loc)
-                .get_var("i",loc)
-                .param_push(loc)
-                .call_method("add", 2,loc)
-                .set_var("i",loc)
+//                 // i = i + 1
+//                 .result_int(1)
+//                 .param_push(loc)
+//                 .get_var("i",loc)
+//                 .param_push(loc)
+//                 .call_method("add", 2,loc)
+//                 .set_var("i",loc)
 
-                .to_block_start(JmpCond::None, 0,loc)
-            .block_end(loc)
+//                 .to_block_start(JmpCond::None, 0,loc)
+//             .block_end(loc)
 
-            // return out
-            .get_var("out",loc)
-        .block_end(loc);
-    })
-}
+//             // return out
+//             .get_var("out",loc)
+//         .block_end(loc);
+//     })
+// }
 
 
 
@@ -387,11 +387,11 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //     .func()
     //     .end();
 
-// build_array_map().unwrap().print();
-    lib_scope.method_build("map", build_array_map().unwrap())
-        .custom_ref::<Array>()
-        .func()
-        .end();
+// // build_array_map().unwrap().print();
+//     lib_scope.method_build("map", build_array_map().unwrap())
+//         .custom_ref::<Array>()
+//         .func()
+//         .end();
 
     // lib_scope.method("map", |context|{
     //     Ok(Value::int(3))

@@ -1,15 +1,15 @@
 
 #[derive(Debug,Clone)]
-pub struct AstCapture<'a> {
+pub struct LirCapture<'a> {
     // pub name : &'a str,
     pub name : SymbolId<'a>,
-    pub var : AstAccessVar, //<'a>,
+    pub var : LirAccessVar, //<'a>,
     pub stack_ind : usize,
     pub is_ref: bool, //google
 }
 
 #[derive(Debug,Clone)]
-pub struct AstFuncParam<'a> {
+pub struct LirFuncParam<'a> {
     pub name : &'a str,
     pub captured : bool,
     pub stack_ind : usize,
@@ -17,17 +17,17 @@ pub struct AstFuncParam<'a> {
 }
 
 #[derive(Debug,Clone)]
-pub struct AstFunc<'a> {
-    pub params:Vec<AstFuncParam<'a>>,
+pub struct LirFunc<'a> {
+    pub params:Vec<LirFuncParam<'a>>,
     pub variadic:bool,
-    pub captures : Vec<AstCapture<'a>>,
+    pub captures : Vec<LirCapture<'a>>,
     pub node_ind:usize,
     pub name: Option<&'a str>,
 }
 
 
 // #[derive(Debug,Clone,Copy)]
-// pub enum AstDeclVar {
+// pub enum LirDeclVar {
 //     // Uninit,
 
 //     //only used for global decls ie ones predefined outside cur script aren't going to be recognised at compile time
@@ -45,7 +45,7 @@ pub struct AstFunc<'a> {
 // }
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum AstAccessVar { //<'a>
+pub enum LirAccessVar { //<'a>
     None,
     // // OuterGlobal,
     // Global, //{name:&'a str}, //in env
@@ -81,7 +81,7 @@ pub enum AstAccessVar { //<'a>
 // }
 
 #[derive(Debug,Clone)]
-pub struct AstLocalDecl<'a> {
+pub struct LirLocalDecl<'a> {
     // pub name : &'a str,
     // pub anon : bool,
     // pub name : VarName<'a>,

@@ -2,7 +2,7 @@ use super::super::super::build::Loc;
 
 //for errors made by builder (eg macros)
 #[derive(Debug,Clone)]
-pub enum AstError {
+pub enum LirError {
     // LocalVarDeclPushSizeNotZero,
     NotEnoughParamsOnStack,
     StackSizeAlreadyZero,
@@ -20,21 +20,21 @@ pub enum AstError {
     DuplicateFuncParam(usize,String),
 }
 
-impl std::fmt::Display for AstError {
+impl std::fmt::Display for LirError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f,"{:?}",self)
     }
 }
 
-impl std::error::Error for AstError {
+impl std::error::Error for LirError {
     fn description(&self) -> &str {
-        "scriptlang ast error"
+        "scriptlang lir error"
     }
 }
 
 
 #[derive(Debug,Clone)]
-pub enum AstCompileErrorType {
+pub enum LirCompileErrorType {
     VarNotDecl(String),
     LabelDupl(String),
     LabelNotFound(String),
@@ -48,22 +48,22 @@ pub enum AstCompileErrorType {
 
 //compile errors, need better name
 #[derive(Debug,Clone)]
-pub struct AstCompileError {
+pub struct LirCompileError {
     pub loc:Loc,
-    pub error_type:AstCompileErrorType,
+    pub error_type:LirCompileErrorType,
 
 }
 
 
 
-impl std::fmt::Display for AstCompileError {
+impl std::fmt::Display for LirCompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         write!(f,"{:?}",self)
     }
 }
 
-impl std::error::Error for AstCompileError {
+impl std::error::Error for LirCompileError {
     fn description(&self) -> &str {
-        "scriptlang ast var error"
+        "scriptlang lir var error"
     }
 }

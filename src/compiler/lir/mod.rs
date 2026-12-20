@@ -1,7 +1,7 @@
-//todo put lcos on ast instrs, instead of using set_loc
+//todo put lcos on lir instrs, instead of using set_loc
 
 
-// mod ast;
+// mod lir;
 pub mod error;
 mod node;
 mod node_type;
@@ -16,8 +16,8 @@ pub use misc::{AnonId,AnonIdGen,};
 
 // pub use super::common;
 
-// pub use ast::*;
-// pub use ast::Ast;
+// pub use lir::*;
+// pub use lir::Lir;
 
 /*
 TODO
@@ -173,28 +173,28 @@ use loc_manager::*;
 
 
 #[derive(Debug,Clone)]
-pub struct Ast<'a> {
-    pub nodes:Vec<AstNode<'a>>,
+pub struct Lir<'a> {
+    pub nodes:Vec<LirNode<'a>>,
     pub body_node_ind : usize,
     pub last_node_ind : usize,
-    pub funcs : Vec<AstFunc<'a>>,
+    pub funcs : Vec<LirFunc<'a>>,
     // pub cur_loc : Loc,
     // pub reuse_local_decls:bool,
     // pub must_decl_globals:bool,
 
-    pub decls_starts : Vec<usize>, //(VarName<'a>,AstDeclVar,) //bool
+    pub decls_starts : Vec<usize>, //(VarName<'a>,LirDeclVar,) //bool
 
     // pub anon_var_decls : Vec<HashSet<VarName<'a>>>,
 
 }
 
-impl<'a> Ast<'a> {
+impl<'a> Lir<'a> {
     pub fn new(
         // reuse_local_decls:bool,
         // must_decl_globals:bool
     ) -> Self {
         Self {
-            nodes:vec![AstNode::new(AstNodeType::Root, None,0,0)],
+            nodes:vec![LirNode::new(LirNodeType::Root, None,0,0)],
             body_node_ind:0,
             last_node_ind:0,
             funcs:Vec::new(),
@@ -211,46 +211,46 @@ impl<'a> Ast<'a> {
     // pub fn get_loc(&self) -> Loc {
     //     self.cur_loc
     // }
-    fn body_node_mut(&mut self) -> &mut AstNode<'a> {
+    fn body_node_mut(&mut self) -> &mut LirNode<'a> {
         self.nodes.get_mut(self.body_node_ind).unwrap()
     }
-    fn body_node(&self) -> &AstNode<'a> {
+    fn body_node(&self) -> &LirNode<'a> {
         self.nodes.get(self.body_node_ind).unwrap()
     }
-    // fn last_sibling_node(&self) -> Option<&AstNode<'a>> {
+    // fn last_sibling_node(&self) -> Option<&LirNode<'a>> {
     //     self.body_node().children.last().and_then(|&child_node_ind|Some(self.get_node(child_node_ind)))
     // }
-    fn last_node_mut(&mut self) -> &mut AstNode<'a> {
+    fn last_node_mut(&mut self) -> &mut LirNode<'a> {
         self.nodes.get_mut(self.last_node_ind).unwrap()
     }
 
     //not used
-    // fn last_node(&self) -> &AstNode<'a> {
+    // fn last_node(&self) -> &LirNode<'a> {
     //     self.nodes.get(self.last_node_ind).unwrap()
     // }
 
     //
-    // // fn get_parent_node(&self,node_ind:usize) -> Option<&AstNode<'a>> { //never used
+    // // fn get_parent_node(&self,node_ind:usize) -> Option<&LirNode<'a>> { //never used
     // //     self.get_node(node_ind).parent.and_then(|parent_node_ind|self.nodes.get(parent_node_ind))
     // // }
-    fn get_node(&self,node_ind:usize) -> &AstNode<'a> {
+    fn get_node(&self,node_ind:usize) -> &LirNode<'a> {
         self.nodes.get(node_ind).unwrap()
     }
-    fn get_node_mut(&mut self,node_ind:usize) -> &mut AstNode<'a> {
+    fn get_node_mut(&mut self,node_ind:usize) -> &mut LirNode<'a> {
         self.nodes.get_mut(node_ind).unwrap()
     }
 
-    fn add_next(&mut self,node_type:AstNodeType<'a>) {
+    fn add_next(&mut self,node_type:LirNodeType<'a>) {
         let mut stack_pushed_num=0;
 
         // let mut last_sibling_node_ind=None;
 
-        if let AstNodeType::Function{..}=&node_type {
+        if let LirNodeType::Function{..}=&node_type {
         } else {
             for child_ind in (0 .. self.body_node().children.len()).rev() {
                 let &child_node_ind=self.body_node().children.get(child_ind).unwrap();
 
-                if let AstNodeType::Function{..}=self.get_node(child_node_ind).node_type {
+                if let LirNodeType::Function{..}=self.get_node(child_node_ind).node_type {
                 } else {
                     stack_pushed_num=self.get_node(child_node_ind).stack_pushed_num;
                     // last_sibling_node_ind=Some(child_node_ind);
@@ -265,7 +265,7 @@ impl<'a> Ast<'a> {
         //
         let child_ind=self.body_node().children.len();
 
-        let mut node=AstNode::new(node_type, Some(self.body_node_ind), child_ind, self.body_node().depth+1);
+        let mut node=LirNode::new(node_type, Some(self.body_node_ind), child_ind, self.body_node().depth+1);
         node.stack_pushed_num=stack_pushed_num;
 
         //
@@ -277,7 +277,7 @@ impl<'a> Ast<'a> {
         self.last_node_ind=node_ind;
     }
 
-    fn add_body(&mut self,node_type:AstNodeType<'a>,
+    fn add_body(&mut self,node_type:LirNodeType<'a>,
         // from_last:bool
     ) {
         self.add_next(node_type);
@@ -287,13 +287,13 @@ impl<'a> Ast<'a> {
         self.body_node_ind=self.last_node_ind;
     }
 
-    fn end_body(&mut self) -> Result<(),AstError> {
+    fn end_body(&mut self) -> Result<(),LirError> {
         //why was this commented out?
         if let Some(&child_node_ind) = self.body_node().children.last() {
             let stack_pushed_num=self.get_node(child_node_ind).stack_pushed_num;
 
             if stack_pushed_num!=0 {
-                return Err(AstError::PushValuesNotZero(stack_pushed_num));
+                return Err(LirError::PushValuesNotZero(stack_pushed_num));
             }
         }
 
@@ -309,12 +309,12 @@ impl<'a> Ast<'a> {
     /////////////////
 
     pub fn block_start(&mut self,block_label:Option<&'a str>,loc: Loc) {
-        self.add_body(AstNodeType::Block{label:block_label, loc }); //,true
+        self.add_body(LirNodeType::Block{label:block_label, loc }); //,true
     }
 
-    pub fn block_end(&mut self) -> Result<(),AstError> {
-        let AstNodeType::Block{..} = self.body_node().node_type else {
-            return Err(AstError::ClosingBlockNotMatching);
+    pub fn block_end(&mut self) -> Result<(),LirError> {
+        let LirNodeType::Block{..} = self.body_node().node_type else {
+            return Err(LirError::ClosingBlockNotMatching);
         };
 
         self.end_body()?;
@@ -328,28 +328,28 @@ impl<'a> Ast<'a> {
         let params = self.body_stack_pushed_num(self.body_node_ind);
 
         if params > 0 {
-            self.add_next(AstNodeType::StackPop{ amount: params, loc });
+            self.add_next(LirNodeType::StackPop{ amount: params, loc });
             self.last_node_mut().stack_pushed_num=0;
         }
     }
 
-    pub fn pop_params(&mut self,params_num:usize,loc: Loc) -> Result<(), AstError> {
+    pub fn pop_params(&mut self,params_num:usize,loc: Loc) -> Result<(), LirError> {
         if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(AstError::NotEnoughParamsOnStack);
+            return Err(LirError::NotEnoughParamsOnStack);
         }
 
         if params_num != 0 {
-            self.add_next(AstNodeType::StackPop{ amount: params_num, loc });
+            self.add_next(LirNodeType::StackPop{ amount: params_num, loc });
             self.last_node_mut().stack_pushed_num-=params_num;
         }
 
         Ok(())
     }
     pub fn func_start(&mut self,in_params:Vec<&'a str>,variadic:bool,
-        name: Option<&'a str>, loc: Loc) -> Result<(), AstError> {
+        name: Option<&'a str>, loc: Loc) -> Result<(), LirError> {
         if variadic && in_params.len()==0 {
-            // panic!("scriptlang, ast, funcstart, params 0 and variadic");
-            return Err(AstError::FuncParamsZeroAndVariadic);
+            // panic!("scriptlang, lir, funcstart, params 0 and variadic");
+            return Err(LirError::FuncParamsZeroAndVariadic);
         }
 
         //google says so
@@ -357,7 +357,7 @@ impl<'a> Ast<'a> {
         let mut seen_params = HashSet::with_capacity(in_params.len());
         for (i,&param) in in_params.iter().enumerate() {
             if !seen_params.insert(param) {
-                return Err(AstError::DuplicateFuncParam(i,param.to_string()));
+                return Err(LirError::DuplicateFuncParam(i,param.to_string()));
             }
         }
 
@@ -369,10 +369,10 @@ impl<'a> Ast<'a> {
 
         let func_ind=self.funcs.len();
 
-        self.add_body(AstNodeType::Function {func_ind,loc}); //, false
+        self.add_body(LirNodeType::Function {func_ind,loc}); //, false
 
         let func_params = in_params.iter().enumerate()
-            .filter_map(|(i,&name)|(!variadic || i!=in_params.len()-1).then_some(AstFuncParam{
+            .filter_map(|(i,&name)|(!variadic || i!=in_params.len()-1).then_some(LirFuncParam{
                 name,
                 captured:false,
                 stack_ind:0,
@@ -380,7 +380,7 @@ impl<'a> Ast<'a> {
             }))
             .collect::<_>(); //params minus the variadic
 
-        self.funcs.push(AstFunc {
+        self.funcs.push(LirFunc {
             params:func_params,
             captures: Vec::new(),
             variadic,
@@ -391,9 +391,9 @@ impl<'a> Ast<'a> {
         if variadic {
             if let Some(&name)=in_params.last() {
                 self.decl_var_start(name,); //None,false,
-                self.add_next(AstNodeType::ResultVararg);
+                self.add_next(LirNodeType::ResultVararg);
                 self.decl_var_end(loc).unwrap();
-                // self.add_next(AstNodeType::ResultVararg);
+                // self.add_next(LirNodeType::ResultVararg);
                 // self.set_var(name,None).unwrap();
             }
         }
@@ -403,11 +403,11 @@ impl<'a> Ast<'a> {
         Ok(())
     }
 
-    pub fn func_end(&mut self) -> Result<(),AstError> {
-        let &AstNodeType::Function{
+    pub fn func_end(&mut self) -> Result<(),LirError> {
+        let &LirNodeType::Function{
             // func_ind,
         ..}= &self.body_node().node_type else {
-            return Err(AstError::ClosingFunctionNotMatching);
+            return Err(LirError::ClosingFunctionNotMatching);
         };
 
         self.end_body()?;
@@ -415,11 +415,11 @@ impl<'a> Ast<'a> {
         Ok(())
     }
 
-    pub fn to_block_start(&mut self, cond:JmpCond, block_offset:usize, loc: Loc) -> Result<(),AstError> { //Result<bool,AstError>
+    pub fn to_block_start(&mut self, cond:JmpCond, block_offset:usize, loc: Loc) -> Result<(),LirError> { //Result<bool,LirError>
         // let stack_pushed_num=self.last_sibling_node().and_then(|x|Some(x.stack_pushed_num)).unwrap_or(0);
 
         // if stack_pushed_num!=0 {
-        //     return Err(AstError::LocalPushValuesNotZero(stack_pushed_num));
+        //     return Err(LirError::LocalPushValuesNotZero(stack_pushed_num));
         // }
 
         // //
@@ -427,7 +427,7 @@ impl<'a> Ast<'a> {
         //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
         //     if self.last_node().stack_pushed_num != 0 {
-        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //         return Err(LirError::PushValuesNotZero(stack_pushed_num));
         //     }
         // }
 
@@ -435,16 +435,16 @@ impl<'a> Ast<'a> {
         let mut cur_node_ind = self.body_node_ind;
         let mut i =0;
 
-        // while let AstNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type
+        // while let LirNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type
 
         loop {
             //node is the child block being stepped out of,
             let node=self.nodes.get(cur_node_ind).unwrap();
-            let AstNodeType::Block{..} = node.node_type else {break;};
+            let LirNodeType::Block{..} = node.node_type else {break;};
 
             //
             if i==block_offset {
-                self.add_next(AstNodeType::ToBlockStart{
+                self.add_next(LirNodeType::ToBlockStart{
                     cond,
                     block_node_ind:cur_node_ind,
                     // pop_params:stack_pushed_num
@@ -456,7 +456,7 @@ impl<'a> Ast<'a> {
 
             //check pushed params in the enclosing parent block (node.parent)
             if node.stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
             }
 
             //
@@ -465,14 +465,14 @@ impl<'a> Ast<'a> {
         }
 
         // Ok(false)
-        Err(AstError::BlockOffsetNotFound(block_offset))
+        Err(LirError::BlockOffsetNotFound(block_offset))
     }
 
-    pub fn to_block_end(&mut self, cond:JmpCond, block_offset:usize, loc: Loc) -> Result<(),AstError> {
+    pub fn to_block_end(&mut self, cond:JmpCond, block_offset:usize, loc: Loc) -> Result<(),LirError> {
         // let stack_pushed_num=self.last_sibling_node().and_then(|x|Some(x.stack_pushed_num)).unwrap_or(0);
 
         // if stack_pushed_num!=0 {
-        //     return Err(AstError::LocalPushValuesNotZero(stack_pushed_num));
+        //     return Err(LirError::LocalPushValuesNotZero(stack_pushed_num));
         // }
         //
 
@@ -481,7 +481,7 @@ impl<'a> Ast<'a> {
         //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
         //     if self.last_node().stack_pushed_num != 0 {
-        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //         return Err(LirError::PushValuesNotZero(stack_pushed_num));
         //     }
         // }
 
@@ -489,16 +489,16 @@ impl<'a> Ast<'a> {
         let mut cur_node_ind = self.body_node_ind;
         let mut i =0;
 
-        // while let AstNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type
+        // while let LirNodeType::Block{..} = self.nodes.get(cur_node_ind).unwrap().node_type
 
         loop {
             //node is the child block being stepped out of,
             let node=self.nodes.get(cur_node_ind).unwrap();
-            let AstNodeType::Block{..} = node.node_type else {break;};
+            let LirNodeType::Block{..} = node.node_type else {break;};
 
             //
             if i==block_offset {
-                self.add_next(AstNodeType::ToBlockEnd{
+                self.add_next(LirNodeType::ToBlockEnd{
                     cond,block_node_ind:cur_node_ind,
                     // pop_params:stack_pushed_num
                     loc,
@@ -509,7 +509,7 @@ impl<'a> Ast<'a> {
 
             //check pushed params in the enclosing parent block (node.parent)
             if node.stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
             }
 
             //
@@ -519,14 +519,14 @@ impl<'a> Ast<'a> {
         }
 
         // Ok(false)
-        Err(AstError::BlockOffsetNotFound(block_offset))
+        Err(LirError::BlockOffsetNotFound(block_offset))
     }
 
-    pub fn to_label_block_start(&mut self, cond:JmpCond, block_label:&'a str, skip:usize, loc: Loc) -> Result<bool,AstError> {
+    pub fn to_label_block_start(&mut self, cond:JmpCond, block_label:&'a str, skip:usize, loc: Loc) -> Result<bool,LirError> {
         // let stack_pushed_num=self.last_sibling_node().and_then(|x|Some(x.stack_pushed_num)).unwrap_or(0);
 
         // if stack_pushed_num!=0 {
-        //     return Err(AstError::LocalPushValuesNotZero(stack_pushed_num));
+        //     return Err(LirError::LocalPushValuesNotZero(stack_pushed_num));
         // }
 
         //
@@ -534,7 +534,7 @@ impl<'a> Ast<'a> {
         //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
         //     if self.last_node().stack_pushed_num != 0 {
-        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //         return Err(LirError::PushValuesNotZero(stack_pushed_num));
         //     }
         // }
 
@@ -543,17 +543,17 @@ impl<'a> Ast<'a> {
         let mut cur_node_ind = self.body_node_ind;
         let mut i=0;
 
-        // while let AstNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type
+        // while let LirNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type
 
         loop {
             let node=self.nodes.get(cur_node_ind).unwrap();
-            let AstNodeType::Block{label,..} = node.node_type else {break;};
+            let LirNodeType::Block{label,..} = node.node_type else {break;};
 
             //
             if let Some(label)=label {
                 if block_label==label {
                     if i==skip {
-                        self.add_next(AstNodeType::ToBlockStart{
+                        self.add_next(LirNodeType::ToBlockStart{
                             cond,
                             block_node_ind:cur_node_ind,
                             // pop_params:stack_pushed_num
@@ -569,7 +569,7 @@ impl<'a> Ast<'a> {
 
             //check pushed params in the enclosing parent block (node.parent)
             if node.stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
             }
 
             //
@@ -577,13 +577,13 @@ impl<'a> Ast<'a> {
         }
 
         // //should ret err on block not found?
-        // return Err(AstError::BlockLabelNotFound(block_label.to_string(), skip));
+        // return Err(LirError::BlockLabelNotFound(block_label.to_string(), skip));
 
         //false so custom err can be used
         Ok(false)
     }
 
-    pub fn to_label_block_end(&mut self, cond:JmpCond, block_label:&'a str, skip:usize, loc: Loc) -> Result<bool,AstError> {
+    pub fn to_label_block_end(&mut self, cond:JmpCond, block_label:&'a str, skip:usize, loc: Loc) -> Result<bool,LirError> {
         //skip was to solve a problem, eg
         // while true { while {break} {body ...} }
         //without skip, it would break out of the inner while, instead of the outer
@@ -592,7 +592,7 @@ impl<'a> Ast<'a> {
         // let stack_pushed_num=self.last_sibling_node().and_then(|x|Some(x.stack_pushed_num)).unwrap_or(0);
 
         // if stack_pushed_num!=0 {
-        //     return Err(AstError::LocalPushValuesNotZero(stack_pushed_num));
+        //     return Err(LirError::LocalPushValuesNotZero(stack_pushed_num));
         // }
 
         //
@@ -600,7 +600,7 @@ impl<'a> Ast<'a> {
         //     let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
         //     if self.last_node().stack_pushed_num != 0 {
-        //         return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //         return Err(LirError::PushValuesNotZero(stack_pushed_num));
         //     }
         // }
 
@@ -608,17 +608,17 @@ impl<'a> Ast<'a> {
         let mut cur_node_ind = self.body_node_ind;
         let mut i=0;
 
-        // while let AstNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type
+        // while let LirNodeType::Block{label} = self.nodes.get(cur_node_ind).unwrap().node_type
 
         loop {
             let node=self.nodes.get(cur_node_ind).unwrap();
-            let AstNodeType::Block{label,..} = node.node_type else {break;};
+            let LirNodeType::Block{label,..} = node.node_type else {break;};
 
             //
             if let Some(label)=label {
                 if block_label==label {
                     if i==skip {
-                        self.add_next(AstNodeType::ToBlockEnd{
+                        self.add_next(LirNodeType::ToBlockEnd{
                             cond,
                             block_node_ind:cur_node_ind,
                             // pop_params:stack_pushed_num
@@ -633,7 +633,7 @@ impl<'a> Ast<'a> {
 
             //check pushed params in the enclosing parent block (node.parent)
             if node.stack_pushed_num != 0 {
-                return Err(AstError::PushValuesNotZero(node.stack_pushed_num));
+                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
             }
 
             //
@@ -641,7 +641,7 @@ impl<'a> Ast<'a> {
         }
 
         // //should ret err on block not found?
-        // return Err(AstError::BlockLabelNotFound(block_label.to_string(), skip));
+        // return Err(LirError::BlockLabelNotFound(block_label.to_string(), skip));
 
         //false so custom err can be used
         Ok(false)
@@ -651,62 +651,62 @@ impl<'a> Ast<'a> {
         //todo check stack size? return err?
 
         //swap two top values on stack
-        self.add_next(AstNodeType::StackSwap{loc});
+        self.add_next(LirNodeType::StackSwap{loc});
     }
     pub fn stack_rot_right(&mut self, loc: Loc) {
         //todo check stack size? return err?
 
-        self.add_next(AstNodeType::StackRotRight{loc});
+        self.add_next(LirNodeType::StackRotRight{loc});
     }
     pub fn stack_rot_left(&mut self, loc: Loc) {
         //todo check stack size? return err?
 
-        self.add_next(AstNodeType::StackRotLeft{loc});
+        self.add_next(LirNodeType::StackRotLeft{loc});
     }
     pub fn stack_dup(&mut self, loc: Loc) {
         //todo check stack size? return err?
 
-        self.add_next(AstNodeType::StackDup{loc});
+        self.add_next(LirNodeType::StackDup{loc});
         self.last_node_mut().stack_pushed_num+=1;
     }
-    pub fn stack_pop(&mut self,amount:usize, loc: Loc) -> Result<(),AstError> {
+    pub fn stack_pop(&mut self,amount:usize, loc: Loc) -> Result<(),LirError> {
         let pushed = self.body_stack_pushed_num(self.body_node_ind);
         if pushed == 0 {
-            return Err(AstError::StackSizeAlreadyZero);
+            return Err(LirError::StackSizeAlreadyZero);
         }
         // if self.last_node().stack_pushed_num == 0 {
-        //     return Err(AstError::StackSizeAlreadyZero);
+        //     return Err(LirError::StackSizeAlreadyZero);
         // }
         if pushed < amount {
-            return Err(AstError::NotEnoughParamsOnStack);
+            return Err(LirError::NotEnoughParamsOnStack);
         }
-        self.add_next(AstNodeType::StackPop{amount,loc});
+        self.add_next(LirNodeType::StackPop{amount,loc});
         self.last_node_mut().stack_pushed_num-=amount;
 
         Ok(())
     }
     pub fn stack_param_push(&mut self, loc: Loc) {
         //pushes result onto stack
-        self.add_next(AstNodeType::StackPush{ loc });
+        self.add_next(LirNodeType::StackPush{ loc });
         self.last_node_mut().stack_pushed_num+=1;
     }
     pub fn result_string(&mut self,val: &'a str, loc: Loc) {
-        self.add_next(AstNodeType::ResultString{ val, loc });
+        self.add_next(LirNodeType::ResultString{ val, loc });
     }
     pub fn result_bool(&mut self,v: bool) {
-        self.add_next(AstNodeType::ResultBool(v));
+        self.add_next(LirNodeType::ResultBool(v));
     }
     pub fn result_int(&mut self,v: i64) { //IntVal
-        self.add_next(AstNodeType::ResultInt(v));
+        self.add_next(LirNodeType::ResultInt(v));
     }
     pub fn result_float(&mut self,v: f64) { //FloatVal
-        self.add_next(AstNodeType::ResultFloat(v));
+        self.add_next(LirNodeType::ResultFloat(v));
     }
     pub fn result_void(&mut self) {
-        self.add_next(AstNodeType::ResultVoid);
+        self.add_next(LirNodeType::ResultVoid);
     }
     pub fn result_nil(&mut self) {
-        self.add_next(AstNodeType::ResultNil);
+        self.add_next(LirNodeType::ResultNil);
     }
 
     //why start and end for decls?
@@ -720,16 +720,16 @@ impl<'a> Ast<'a> {
         // let var_name = VarName { name, anon_id };
         // let node_ind = self.body_node_ind;
         let local_ind = self.body_node().local_decls.len();
-        // let decl=AstDeclVar::Local { node_ind, local_ind, };
+        // let decl=LirDeclVar::Local { node_ind, local_ind, };
 
-        self.body_node_mut().local_decls.push(AstLocalDecl {
+        self.body_node_mut().local_decls.push(LirLocalDecl {
             name,
             captured: false, stack_ind: 0,
             modified: false,
             no_writeback,
             has_writeback: false, //google
         });
-        self.add_next(AstNodeType::DeclVarStart {
+        self.add_next(LirNodeType::DeclVarStart {
             // name, decl, anon_id,
             local_ind,
         });
@@ -745,11 +745,11 @@ impl<'a> Ast<'a> {
         self.inner_decl_var_start(SymbolId::Named(name),no_writeback)
     }
 
-    pub fn decl_var_end(&mut self, loc: Loc) -> Result<(),AstError> {
+    pub fn decl_var_end(&mut self, loc: Loc) -> Result<(),LirError> {
         if let Some(local_ind)=self.decls_starts.pop() { //init_nil
             let name = self.body_node().local_decls[local_ind].name;
 
-            self.add_next(AstNodeType::DeclVarEnd {
+            self.add_next(LirNodeType::DeclVarEnd {
                 // name:var_name.name,decl,anon_id:var_name.anon_id,
                 local_ind,
             });
@@ -761,10 +761,10 @@ impl<'a> Ast<'a> {
 
             // self.set_var(var_name.name, var_name.anon_id).unwrap();
 
-            self.add_next(AstNodeType::SetVar{
+            self.add_next(LirNodeType::SetVar{
                 // name:var_name.name, anon_id:var_name.anon_id,
                 name,
-                var:AstAccessVar::None,
+                var:LirAccessVar::None,
                 is_init: true, ignore_const: false,
                 is_writeback: false, //google
                 loc,
@@ -772,7 +772,7 @@ impl<'a> Ast<'a> {
 
             Ok(())
         } else {
-            Err(AstError::DeclStartNotMatching)
+            Err(LirError::DeclStartNotMatching)
         }
     }
 
@@ -799,11 +799,11 @@ impl<'a> Ast<'a> {
     }
 
     pub fn set_anon_var(&mut self,id: AnonId, loc: Loc)   {
-        self.add_next(AstNodeType::SetVar{name:SymbolId::Anon(id),var:AstAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,loc});
+        self.add_next(LirNodeType::SetVar{name:SymbolId::Anon(id),var:LirAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,loc});
 
     }
     pub fn set_anon_named_var(&mut self, id: AnonId, name: &'a str, loc: Loc) {
-        self.add_next(AstNodeType::SetVar{name:SymbolId::AnonNamed(id,name),var:AstAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,loc});
+        self.add_next(LirNodeType::SetVar{name:SymbolId::AnonNamed(id,name),var:LirAccessVar::None, is_init: false, ignore_const:false,is_writeback:false,loc});
     }
 
     pub fn set_var_ext(&mut self,
@@ -813,10 +813,10 @@ impl<'a> Ast<'a> {
         is_writeback:bool, //google
         loc: Loc,
     )   { //sets global/local var to result
-        self.add_next(AstNodeType::SetVar{
+        self.add_next(LirNodeType::SetVar{
             name:SymbolId::Named(name),
             // anon_id,
-            var:AstAccessVar::None, is_init: false, ignore_const,
+            var:LirAccessVar::None, is_init: false, ignore_const,
             is_writeback,
             loc,
         });
@@ -825,149 +825,149 @@ impl<'a> Ast<'a> {
     pub fn get_var(&mut self,name:&'a str,
         // anon_id:Option<usize>,
         allow_undefined:bool,loc: Loc,) { //gets global/local var to and stores in result
-        self.add_next(AstNodeType::GetVar{
+        self.add_next(LirNodeType::GetVar{
             name:SymbolId::Named(name),
             // anon_id,
-            var:AstAccessVar::None, allow_undefined,
+            var:LirAccessVar::None, allow_undefined,
             loc,
         });
         // Ok(())
     }
 
     pub fn get_anon_var(&mut self,id: AnonId,loc: Loc,)   {
-        self.add_next(AstNodeType::GetVar{name:SymbolId::Anon(id),var:AstAccessVar::None, allow_undefined:true,loc,});
+        self.add_next(LirNodeType::GetVar{name:SymbolId::Anon(id),var:LirAccessVar::None, allow_undefined:true,loc,});
     }
     pub fn get_anon_named_var(&mut self, id: AnonId, name: &'a str,loc: Loc,) {
-        self.add_next(AstNodeType::GetVar{name:SymbolId::AnonNamed(id,name),var:AstAccessVar::None, allow_undefined:true,loc,});
+        self.add_next(LirNodeType::GetVar{name:SymbolId::AnonNamed(id,name),var:LirAccessVar::None, allow_undefined:true,loc,});
     }
-    pub fn call_var_or_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),AstError> {
+    pub fn call_var_or_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),LirError> {
         //don't need anon_id? since when would you want to call an anon var or a method?
 
         //uses and pops off params_num amount off stack
 
         // if self.last_node().stack_pushed_num < params_num {
         if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(AstError::NotEnoughParamsOnStack);
+            return Err(LirError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::CallVarOrMethod{name,params_num,var:AstAccessVar::None,  is_tail: false,loc,});
+        self.add_next(LirNodeType::CallVarOrMethod{name,params_num,var:LirAccessVar::None,  is_tail: false,loc,});
 
         self.last_node_mut().stack_pushed_num-=params_num;
 
         Ok(())
     }
 
-    // pub fn call_var(&mut self,name:&'a str,params_num:usize, anon_id:Option<usize>) -> Result<(),AstError> {
+    // pub fn call_var(&mut self,name:&'a str,params_num:usize, anon_id:Option<usize>) -> Result<(),LirError> {
     //     //uses and pops off params_num amount off stack
 
     //     if self.last_node().stack_pushed_num < params_num {
-    //         return Err(AstError::CallNotEnoughParamsPushedOnStack);
+    //         return Err(LirError::CallNotEnoughParamsPushedOnStack);
     //     }
 
-    //     self.add_next(AstNodeType::CallVarOrMethod{name,params_num,var:AstAccessVar::None, anon_id});
+    //     self.add_next(LirNodeType::CallVarOrMethod{name,params_num,var:LirAccessVar::None, anon_id});
 
     //     self.last_node_mut().stack_pushed_num-=params_num;
 
     //     Ok(())
     // }
 
-    pub fn get_var_or_call_method(&mut self,name:&'a str,loc: Loc) -> Result<(),AstError> {
-        self.add_next(AstNodeType::GetVarOrCallMethod { name, var: AstAccessVar::None, is_tail: false,loc, });
+    pub fn get_var_or_call_method(&mut self,name:&'a str,loc: Loc) -> Result<(),LirError> {
+        self.add_next(LirNodeType::GetVarOrCallMethod { name, var: LirAccessVar::None, is_tail: false,loc, });
 
         Ok(())
     }
-    // pub fn set_field(&mut self,is_field_symbol:bool,is_last: bool)-> Result<(),AstError> {
+    // pub fn set_field(&mut self,is_field_symbol:bool,is_last: bool)-> Result<(),LirError> {
     //     if self.last_node().stack_pushed_num < 3 {
-    //         return Err(AstError::NotEnoughParamsOnStack);
+    //         return Err(LirError::NotEnoughParamsOnStack);
     //     }
 
-    //     // self.add_next(AstNodeType::CallMethod{name:"set_field",params_num:3});
-    //     self.add_next(AstNodeType::SetField{ is_field_symbol,is_last });
+    //     // self.add_next(LirNodeType::CallMethod{name:"set_field",params_num:3});
+    //     self.add_next(LirNodeType::SetField{ is_field_symbol,is_last });
     //     self.last_node_mut().stack_pushed_num-=3;
 
     //     Ok(())
     // }
-    // pub fn get_field(&mut self,is_field_symbol:bool)-> Result<(),AstError> {
+    // pub fn get_field(&mut self,is_field_symbol:bool)-> Result<(),LirError> {
     //     if self.last_node().stack_pushed_num < 2 {
-    //         return Err(AstError::NotEnoughParamsOnStack);
+    //         return Err(LirError::NotEnoughParamsOnStack);
     //     }
 
-    //     // self.add_next(AstNodeType::CallMethod{name:"get_field",params_num:2});
-    //     self.add_next(AstNodeType::GetField{ is_field_symbol, });
+    //     // self.add_next(LirNodeType::CallMethod{name:"get_field",params_num:2});
+    //     self.add_next(LirNodeType::GetField{ is_field_symbol, });
     //     self.last_node_mut().stack_pushed_num-=2;
 
     //     Ok(())
     // }
-    // pub fn call_field(&mut self,params_num:usize,) -> Result<(),AstError> {
+    // pub fn call_field(&mut self,params_num:usize,) -> Result<(),LirError> {
 
     //     if self.last_node().stack_pushed_num < params_num + 2 {
-    //         return Err(AstError::NotEnoughParamsOnStack);
+    //         return Err(LirError::NotEnoughParamsOnStack);
     //     }
 
     //     //
-    //     self.add_next(AstNodeType::CallField{params_num:params_num,});
+    //     self.add_next(LirNodeType::CallField{params_num:params_num,});
 
     //     //
     //     self.last_node_mut().stack_pushed_num-=params_num+2;
     //     Ok(())
     // }
-    pub fn call_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),AstError> {
+    pub fn call_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),LirError> {
         //uses and pops off params_num amount off stack
 
         // if self.last_node().stack_pushed_num < params_num {
         if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(AstError::NotEnoughParamsOnStack);
+            return Err(LirError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::CallMethod{name,params_num, is_tail: false,loc,});
+        self.add_next(LirNodeType::CallMethod{name,params_num, is_tail: false,loc,});
         self.last_node_mut().stack_pushed_num-=params_num;
 
         Ok(())
     }
-    pub fn try_call_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),AstError> {
+    pub fn try_call_method(&mut self,name:&'a str,params_num:usize,loc: Loc) -> Result<(),LirError> {
         // println!("---- {} < {}",self.last_node().stack_pushed_num , params_num);
 
         // if self.last_node().stack_pushed_num < params_num {
         if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(AstError::NotEnoughParamsOnStack);
+            return Err(LirError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::TryCallMethod{name,params_num, is_tail: false,loc,});
+        self.add_next(LirNodeType::TryCallMethod{name,params_num, is_tail: false,loc,});
 
         Ok(())
     }
 
-    // pub fn call_method_or_result(&mut self,name:&'a str,params_num:usize) -> Result<(),AstError> {
+    // pub fn call_method_or_result(&mut self,name:&'a str,params_num:usize) -> Result<(),LirError> {
     //     //uses and pops off params_num amount off stack
 
     //     if self.last_node().stack_pushed_num < params_num {
-    //         return Err(AstError::NotEnoughParamsOnStack);
+    //         return Err(LirError::NotEnoughParamsOnStack);
     //     }
 
-    //     self.add_next(AstNodeType::CallMethodOrResult{name,params_num});
+    //     self.add_next(LirNodeType::CallMethodOrResult{name,params_num});
 
     //     self.last_node_mut().stack_pushed_num-=params_num;
 
     //     Ok(())
     // }
-    // pub fn has_method(&mut self,name:&'a str) -> Result<(),AstError> {
+    // pub fn has_method(&mut self,name:&'a str) -> Result<(),LirError> {
     //     //checks if method exists, store bool in result?
 
-    //     self.add_next(AstNodeType::HasMethod{name,});
+    //     self.add_next(LirNodeType::HasMethod{name,});
 
 
     //     Ok(())
     // }
-    pub fn call_result(&mut self,params_num:usize, call_name: Option<&'a str>,loc: Loc) -> Result<(),AstError> {
+    pub fn call_result(&mut self,params_num:usize, call_name: Option<&'a str>,loc: Loc) -> Result<(),LirError> {
         //uses and pops off params_num amount off stack
         // println!("---- {} < {}",self.last_node().stack_pushed_num , params_num);
 
         // if self.last_node().stack_pushed_num < params_num {
         if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(AstError::NotEnoughParamsOnStack);
+            return Err(LirError::NotEnoughParamsOnStack);
         }
 
-        self.add_next(AstNodeType::CallResult{params_num,call_name, is_tail: false,loc});
+        self.add_next(LirNodeType::CallResult{params_num,call_name, is_tail: false,loc});
 
         self.last_node_mut().stack_pushed_num-=params_num;
 
@@ -975,27 +975,27 @@ impl<'a> Ast<'a> {
     }
 
     pub fn include(&mut self,name:&'a str,loc: Loc) {
-        self.add_next(AstNodeType::Include{ name, loc });
+        self.add_next(LirNodeType::Include{ name, loc });
     }
 
     pub fn label(&mut self,name:&'a str,loc: Loc) {
-        self.add_next(AstNodeType::Label{name:SymbolId::Named(name),loc,});
+        self.add_next(LirNodeType::Label{name:SymbolId::Named(name),loc,});
     }
     pub fn anon_label(&mut self,id:AnonId,loc: Loc) {
-        self.add_next(AstNodeType::Label{name:SymbolId::Anon(id), loc });
+        self.add_next(LirNodeType::Label{name:SymbolId::Anon(id), loc });
     }
     pub fn anon_named_label(&mut self, id: AnonId, name: &'a str,loc: Loc) {
-        self.add_next(AstNodeType::Label{name:SymbolId::AnonNamed(id,name), loc });
+        self.add_next(LirNodeType::Label{name:SymbolId::AnonNamed(id,name), loc });
     }
 
     pub fn goto(&mut self,cond: JmpCond, name:&'a str,loc: Loc) {
         // let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
         // if self.last_node().stack_pushed_num != 0 {
-        //     return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //     return Err(LirError::PushValuesNotZero(stack_pushed_num));
         // }
 
-        self.add_next(AstNodeType::Goto{name:SymbolId::Named(name),label_node_ind:None, cond, loc});
+        self.add_next(LirNodeType::Goto{name:SymbolId::Named(name),label_node_ind:None, cond, loc});
 
         // Ok(())
     }
@@ -1004,10 +1004,10 @@ impl<'a> Ast<'a> {
         // let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
         // if self.last_node().stack_pushed_num != 0 {
-        //     return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //     return Err(LirError::PushValuesNotZero(stack_pushed_num));
         // }
 
-        self.add_next(AstNodeType::Goto{name:SymbolId::Anon(id),label_node_ind:None, cond, loc});
+        self.add_next(LirNodeType::Goto{name:SymbolId::Anon(id),label_node_ind:None, cond, loc});
 
         // Ok(())
     }
@@ -1015,10 +1015,10 @@ impl<'a> Ast<'a> {
         // let stack_pushed_num = self.body_stack_pushed_num(self.body_node_ind);
 
         // if self.last_node().stack_pushed_num != 0 {
-        //     return Err(AstError::PushValuesNotZero(stack_pushed_num));
+        //     return Err(LirError::PushValuesNotZero(stack_pushed_num));
         // }
 
-        self.add_next(AstNodeType::Goto{name:SymbolId::AnonNamed(id,name),label_node_ind:None, cond, loc,});
+        self.add_next(LirNodeType::Goto{name:SymbolId::AnonNamed(id,name),label_node_ind:None, cond, loc,});
 
         // Ok(())
     }
@@ -1047,7 +1047,7 @@ impl<'a> Ast<'a> {
             // }
 
             // match cur_node.node_type {
-            //     AstNodeType::Function { func_ind } => {
+            //     LirNodeType::Function { func_ind } => {
             //         let param_stack_inds=self.funcs.get(func_ind).unwrap().params.iter().map(|x|x.stack_ind).collect::<Vec<_>>();
             //         let capture_stack_inds=self.funcs.get(func_ind).unwrap().captures.iter().map(|x|x.stack_ind).collect::<Vec<_>>();
 
@@ -1066,12 +1066,12 @@ impl<'a> Ast<'a> {
     // fn clear_calc_vars(&mut self) { //clear changes done by calc_vars()
     //     for node in self.nodes.iter_mut() {
     //         match &mut node.node_type {
-    //             AstNodeType::GetVar{var,..}
-    //             | AstNodeType::SetVar{var, ..}
-    //             | AstNodeType::CallVarOrMethod{var, ..}
-    //             | AstNodeType::GetVarOrCallMethod { var, .. }
+    //             LirNodeType::GetVar{var,..}
+    //             | LirNodeType::SetVar{var, ..}
+    //             | LirNodeType::CallVarOrMethod{var, ..}
+    //             | LirNodeType::GetVarOrCallMethod { var, .. }
     //             => {
-    //                 *var=AstAccessVar::None
+    //                 *var=LirAccessVar::None
     //             }
     //             _ => {}
     //         }
@@ -1096,7 +1096,7 @@ impl<'a> Ast<'a> {
     //     }
     // }
 
-    fn calc_labels_gotos(&mut self) -> Result<(),AstCompileError> {
+    fn calc_labels_gotos(&mut self) -> Result<(),LirCompileError> {
         //should allow conficts? and only check for them on gotos?
         //  only if they are in the same block? ones outside the block, the closer one is taken
         //  for goto_var, ie get_label, have it do the check then
@@ -1123,7 +1123,7 @@ impl<'a> Ast<'a> {
         //if want uninit vars to be undefined, would need to set it
         //  could set at goto loc, but can't use with goto_var
         //  could have area to init them, jmp there first, then use go_var to jump to the correct place
-        //  could have private ast.gotos that don't do that, and public one that does
+        //  could have private lir.gotos that don't do that, and public one that does
 
         //goto var,
         //  could store as inds, have map for goto_vars that list avail jump labels,
@@ -1137,17 +1137,17 @@ impl<'a> Ast<'a> {
 
         for node in &self.nodes {
             match node.node_type {
-                AstNodeType::Root | AstNodeType::Block { .. } | AstNodeType::Function { .. } => {
+                LirNodeType::Root | LirNodeType::Block { .. } | LirNodeType::Function { .. } => {
                     seen_labels.clear();
 
                     for &child_ind in &node.children {
                         let child_node = self.get_node(child_ind);
 
-                        if let AstNodeType::Label { name, loc } = child_node.node_type {
+                        if let LirNodeType::Label { name, loc } = child_node.node_type {
                             if !seen_labels.insert(name) {
-                                return Err(AstCompileError {
+                                return Err(LirCompileError {
                                     loc,
-                                    error_type: AstCompileErrorType::LabelDupl(name.to_string()),
+                                    error_type: LirCompileErrorType::LabelDupl(name.to_string()),
                                 });
                             }
                         }
@@ -1159,7 +1159,7 @@ impl<'a> Ast<'a> {
 
         // 2. Resolve each Goto by walking parent blocks and stopping at Function / Root
         for cur_node_ind in 0..self.nodes.len() {
-            let AstNodeType::Goto { name:label, loc,.. } = self.get_node(cur_node_ind).node_type else {
+            let LirNodeType::Goto { name:label, loc,.. } = self.get_node(cur_node_ind).node_type else {
                 continue;
             };
 
@@ -1172,10 +1172,10 @@ impl<'a> Ast<'a> {
                 if let Some(&label_ind) = parent_node.children.iter().find(|&&child_ind| {
                     // matches!(
                     //     self.get_node(child_ind).node_type,
-                    //     AstNodeType::Label { label: l, anon_id: a } if l == label && a == anon_id
+                    //     LirNodeType::Label { label: l, anon_id: a } if l == label && a == anon_id
                     // )
                     match self.get_node(child_ind).node_type {
-                        AstNodeType::Label { name: label2, .. }
+                        LirNodeType::Label { name: label2, .. }
                             if label2 == label //&& anon_id2 == anon_id
                             => true,
                         _ => false,
@@ -1187,24 +1187,24 @@ impl<'a> Ast<'a> {
 
                 // Stop at function or root boundary (matching to_block_start / to_block_end)
                 match parent_node.node_type {
-                    AstNodeType::Block { .. } => {
+                    LirNodeType::Block { .. } => {
                         parent_opt = parent_node.parent;
                     }
-                    AstNodeType::Function { .. } | AstNodeType::Root => break,
+                    LirNodeType::Function { .. } | LirNodeType::Root => break,
                     _ => break,
                 }
             }
 
             //
             let Some(found_ind) = found_label_node_ind else {
-                return Err(AstCompileError {
+                return Err(LirCompileError {
                     // loc: self.get_node(cur_node_ind).loc,
                     loc,
-                    error_type: AstCompileErrorType::LabelNotFound(label.to_string()),
+                    error_type: LirCompileErrorType::LabelNotFound(label.to_string()),
                 });
             };
 
-            if let AstNodeType::Goto { label_node_ind, .. } = &mut self.get_node_mut(cur_node_ind).node_type {
+            if let LirNodeType::Goto { label_node_ind, .. } = &mut self.get_node_mut(cur_node_ind).node_type {
                 *label_node_ind = Some(found_ind);
             }
         }
@@ -1215,19 +1215,19 @@ impl<'a> Ast<'a> {
     fn calc_vars(&mut self,
             // capture_undecl_globals:bool
             // , must_decl_globals:bool,
-        ) -> Result<(),AstCompileError>{
+        ) -> Result<(),LirCompileError>{
         // let must_decl_globals=self.must_decl_globals;
 
         // self.clear_calc_vars();
 
-        let mut root_after_env: HashMap<SymbolId<'a>, AstAccessVar> = HashMap::new();
-        let mut bodies_before_envs: Vec<HashMap<SymbolId<'a>, AstAccessVar>> = Vec::new(); //[body_depth][var_name]=stack_var
-        let mut funcs_after_envs: Vec<HashMap<SymbolId<'a>, AstAccessVar>> = Vec::new(); //[func_ind][var_name]=stack_var
+        let mut root_after_env: HashMap<SymbolId<'a>, LirAccessVar> = HashMap::new();
+        let mut bodies_before_envs: Vec<HashMap<SymbolId<'a>, LirAccessVar>> = Vec::new(); //[body_depth][var_name]=stack_var
+        let mut funcs_after_envs: Vec<HashMap<SymbolId<'a>, LirAccessVar>> = Vec::new(); //[func_ind][var_name]=stack_var
 
         //cant put access var in capturables, as wont know from which env they came from ie the cur on a prev
         let mut funcs_capturables: Vec<HashSet<SymbolId<'a>>> = Vec::new(); //[func_ind][capturable_name],
-        let mut funcs_captures: Vec<Vec<AstCapture>> = Vec::new(); //[func_ind]=(param? no, includes locals) captures,
-        // let mut funcs_sets: Vec<Vec<AstCapture>> = Vec::new(); //[func_ind]=(param) sets,
+        let mut funcs_captures: Vec<Vec<LirCapture>> = Vec::new(); //[func_ind]=(param? no, includes locals) captures,
+        // let mut funcs_sets: Vec<Vec<LirCapture>> = Vec::new(); //[func_ind]=(param) sets,
         let mut funcs_body_depths = Vec::<usize>::new(); //[func_ind]=body_depth,
 
         funcs_after_envs.resize(self.funcs.len(), HashMap::new());
@@ -1251,7 +1251,7 @@ impl<'a> Ast<'a> {
                 while let Some(node_ind)=cur_node_ind2 {
                     let node = self.get_node(node_ind);
 
-                    if let AstNodeType::Function { func_ind, .. }=node.node_type {
+                    if let LirNodeType::Function { func_ind, .. }=node.node_type {
                         func_ind_stk.push(func_ind);
                     }
 
@@ -1276,14 +1276,14 @@ impl<'a> Ast<'a> {
                 let next_sibling_start=sibling_node_inds.iter().position(|&x|x==cur_node_ind).unwrap()+1;
 
                 for &sibling_node_ind in &sibling_node_inds[next_sibling_start ..] {
-                    if let AstNodeType::DeclVarStart {
+                    if let LirNodeType::DeclVarStart {
                         // name, decl, anon_id
                         local_ind,
                     } = self.get_node(sibling_node_ind).node_type {
 
                         let var_name = self.get_node(parent_node_ind.unwrap()).local_decls[local_ind].name;
 
-                        root_after_env.entry(var_name).or_insert(AstAccessVar::Local {
+                        root_after_env.entry(var_name).or_insert(LirAccessVar::Local {
                                 node_ind: parent_node_ind.unwrap(),
                                 local_ind,
                                 // anon_id,
@@ -1294,13 +1294,13 @@ impl<'a> Ast<'a> {
 
             //
             match self.get_node(cur_node_ind).node_type {
-                AstNodeType::Root => {
+                LirNodeType::Root => {
                     bodies_before_envs.push(HashMap::new());
                 }
-                AstNodeType::Block { .. } => {
+                LirNodeType::Block { .. } => {
                     bodies_before_envs.push(bodies_before_envs.last().cloned().unwrap_or_default());
                 }
-                AstNodeType::Function { func_ind,.. } => {
+                LirNodeType::Function { func_ind,.. } => {
                     funcs_body_depths[func_ind]=cur_node_depth;
 
                     let parent_before_envs=bodies_before_envs.last().unwrap().clone();
@@ -1314,7 +1314,7 @@ impl<'a> Ast<'a> {
                             bodies_before_envs.last_mut().unwrap().insert(
                                 // VarName{name:param.name,anon_id:None},
                                 SymbolId::Named(param.name),
-                                AstAccessVar::Param { func_ind, param_ind },
+                                LirAccessVar::Param { func_ind, param_ind },
                             );
                         }
                     }
@@ -1324,14 +1324,14 @@ impl<'a> Ast<'a> {
                     let next_sibling_start=sibling_node_inds.iter().position(|&x|x==cur_node_ind).unwrap()+1;
 
                     for &sibling_node_ind in &sibling_node_inds[next_sibling_start ..] {
-                        if let AstNodeType::DeclVarStart {
+                        if let LirNodeType::DeclVarStart {
                             // name, decl, anon_id
                             local_ind,
                         } = self.get_node(sibling_node_ind).node_type {
                             let var_name = self.get_node(parent_node_ind.unwrap()).local_decls[local_ind].name;
 
                             funcs_after_envs[func_ind].entry(var_name)
-                                .or_insert(AstAccessVar::Local {
+                                .or_insert(LirAccessVar::Local {
                                     node_ind: parent_node_ind.unwrap(),
                                     local_ind,
                                     // anon_id,
@@ -1356,9 +1356,9 @@ impl<'a> Ast<'a> {
                         funcs_capturables[func_ind].extend(prev_capturables);
                     }
                 }
-                AstNodeType::DeclVarEnd { local_ind } => {
+                LirNodeType::DeclVarEnd { local_ind } => {
                     let var_name = self.get_node(parent_node_ind.unwrap()).local_decls[local_ind].name;
-                    let var=AstAccessVar::Local {
+                    let var=LirAccessVar::Local {
                         node_ind: parent_node_ind.unwrap(),
                         local_ind,
                         // anon_id,
@@ -1369,16 +1369,16 @@ impl<'a> Ast<'a> {
 
                 node_type => {
                     // match (node_type,None) {
-                    //     (AstNodeType::GetVar{name,anon_id,..},_)
-                    //     | (AstNodeType::SetVar{name,anon_id, ..},_)
-                    //     | (AstNodeType::CallVarOrMethod{name,anon_id, ..},_)
-                    //     | (AstNodeType::GetVarOrCallMethod { name, .. },anon_id)
+                    //     (LirNodeType::GetVar{name,anon_id,..},_)
+                    //     | (LirNodeType::SetVar{name,anon_id, ..},_)
+                    //     | (LirNodeType::CallVarOrMethod{name,anon_id, ..},_)
+                    //     | (LirNodeType::GetVarOrCallMethod { name, .. },anon_id)
                     // =>
 
                     //google
                     let sym_opt = match node_type {
-                        AstNodeType::GetVar{name,..} | AstNodeType::SetVar{name,..} => Some(name),
-                        AstNodeType::CallVarOrMethod{name,..} | AstNodeType::GetVarOrCallMethod{name,..} => Some(SymbolId::Named(name)),
+                        LirNodeType::GetVar{name,..} | LirNodeType::SetVar{name,..} => Some(name),
+                        LirNodeType::CallVarOrMethod{name,..} | LirNodeType::GetVarOrCallMethod{name,..} => Some(SymbolId::Named(name)),
                         _ => None,
                     };
 
@@ -1411,8 +1411,8 @@ impl<'a> Ast<'a> {
                                 } else if let Some(x)=funcs_after_envs.get(func_ind).unwrap().get(&sym) {
                                     *x
                                 } else if func_stk_ind==0 { //undecl global var, or lib constant/method
-                                    AstAccessVar::None
-                                    // AstAccessVar::Global
+                                    LirAccessVar::None
+                                    // LirAccessVar::Global
                                 } else {
                                     //dont need to worry about func_stk_ind being 0, since an if above will resolve first
 
@@ -1424,14 +1424,14 @@ impl<'a> Ast<'a> {
 
                                     //capture var from ancestor func, doesnt create it, but capture_ind to the future created one
                                     let capture_ind2=prev_func_captures.len();
-                                    AstAccessVar::Capture { func_ind:prev_func_ind,capture_ind:capture_ind2 }
+                                    LirAccessVar::Capture { func_ind:prev_func_ind,capture_ind:capture_ind2 }
                                 };
 
                                 //add capture to func
                                 let func_captures=funcs_captures.get_mut(func_ind).unwrap();
                                 let capture_ind=func_captures.len();
 
-                                func_captures.push(AstCapture {
+                                func_captures.push(LirCapture {
                                     name:sym,
                                     var: capture_var,
                                     stack_ind:0,
@@ -1442,7 +1442,7 @@ impl<'a> Ast<'a> {
                                 capture_ind
                             };
 
-                            let capture_var=AstAccessVar::Capture { func_ind,capture_ind };
+                            let capture_var=LirAccessVar::Capture { func_ind,capture_ind };
 
                             for depth in (func_depth..end_depth).rev() {
                                 bodies_before_envs.get_mut(depth).unwrap()
@@ -1463,10 +1463,10 @@ impl<'a> Ast<'a> {
 
                         //
                         match &mut self.get_node_mut(cur_node_ind).node_type {
-                            AstNodeType::GetVar{var,..}
-                            | AstNodeType::SetVar{var, ..}
-                            | AstNodeType::CallVarOrMethod{var, ..}
-                            | AstNodeType::GetVarOrCallMethod { var, .. }
+                            LirNodeType::GetVar{var,..}
+                            | LirNodeType::SetVar{var, ..}
+                            | LirNodeType::CallVarOrMethod{var, ..}
+                            | LirNodeType::GetVarOrCallMethod { var, .. }
                             =>
                             {
                                 if let Some(&env_var)=bodies_before_envs.get(cur_node_depth-1).unwrap().get(&
@@ -1475,49 +1475,49 @@ impl<'a> Ast<'a> {
                                 ) {
                                     *var=env_var; //modification here!
                                 // } else { //what was this originally here for? as it seems it is set to global from somewhere above?
-                                    // *var=AstAccessVar::Global; //modification here!
+                                    // *var=LirAccessVar::Global; //modification here!
                                 }
                                 // else if must_decl_globals {
                                 //     println!("it is {name:?} {var:?} {cur_loc:?}");
 
                                 //     let loc = cur_loc;//should usually be set, but if a mistake was made in the builder,
 
-                                //     return Err(AstVarError{error_type:AstVarErrorType::GlobalNotDecl(name.to_string()),loc});
+                                //     return Err(LirVarError{error_type:LirVarErrorType::GlobalNotDecl(name.to_string()),loc});
                                 // }
                             }
                             _ => {}
                         }
 
-                        // if let AstNodeType::CallMethodOrGetVar{name,var,..}=self.get_node_mut(cur_node_ind).node_type {
+                        // if let LirNodeType::CallMethodOrGetVar{name,var,..}=self.get_node_mut(cur_node_ind).node_type {
 
                         // }
                         match self.get_node(cur_node_ind).node_type.clone() {
-                            // AstNodeType::GetVar{name,var,..}   |
-                            AstNodeType::SetVar{var,is_init, ignore_const,
+                            // LirNodeType::GetVar{name,var,..}   |
+                            LirNodeType::SetVar{var,is_init, ignore_const,
                                 is_writeback, //google
                                 loc,
                                 ..
                             } //name,
-                            // | AstNodeType::CallVarOrMethod{name,var, ..}
+                            // | LirNodeType::CallVarOrMethod{name,var, ..}
                             => {
 
-                                // if let AstAccessVar::Param { func_ind, param_ind }=var {
+                                // if let LirAccessVar::Param { func_ind, param_ind }=var {
                                 //     self.funcs.get_mut(func_ind).unwrap().params.get_mut(param_ind).unwrap().modified=true;
                                 // }
 
                                 //google
                                 let mut target_var = var;
 
-                                while let AstAccessVar::Capture { func_ind, capture_ind } = target_var {
+                                while let LirAccessVar::Capture { func_ind, capture_ind } = target_var {
                                     target_var = funcs_captures[func_ind][capture_ind].var;
                                 }
                                 match target_var {
-                                    AstAccessVar::Param { func_ind, param_ind } => {
+                                    LirAccessVar::Param { func_ind, param_ind } => {
                                         self.funcs.get_mut(func_ind).unwrap()
                                             .params.get_mut(param_ind).unwrap()
                                             .modified = true;
                                     }
-                                    AstAccessVar::Local { node_ind, local_ind } if !is_init => {
+                                    LirAccessVar::Local { node_ind, local_ind } if !is_init => {
                                         let local_decl = self.nodes.get_mut(node_ind).unwrap().local_decls.get_mut(local_ind).unwrap();
 
 
@@ -1535,12 +1535,12 @@ impl<'a> Ast<'a> {
 
                                 //
                                 if //self.must_decl_globals &&
-                                    var==AstAccessVar::None  && !ignore_const {
+                                    var==LirAccessVar::None  && !ignore_const {
                                     // println!("it is {name:?} {var:?} {cur_loc:?}");
 
                                     // let loc = cur_loc;//should usually be set, but if a mistake was made in the builder,
 
-                                    return Err(AstCompileError{error_type:AstCompileErrorType::VarNotDecl(sym.to_string()),loc});
+                                    return Err(LirCompileError{error_type:LirCompileErrorType::VarNotDecl(sym.to_string()),loc});
                                 }
                             }
 
@@ -1558,7 +1558,7 @@ impl<'a> Ast<'a> {
         // If a backward `goto` jumps over a `DeclVarStart`, re-initialization can happen
         // multiple times in a loop, so mark that local as `modified` to keep a fresh RefVar.
         for cur_node_ind in 0..self.nodes.len() {
-            let AstNodeType::Goto { label_node_ind: Some(label_node_ind), ..}=self.get_node(cur_node_ind).node_type else {
+            let LirNodeType::Goto { label_node_ind: Some(label_node_ind), ..}=self.get_node(cur_node_ind).node_type else {
                 continue;
             };
 
@@ -1579,7 +1579,7 @@ impl<'a> Ast<'a> {
             let sibling_inds: Vec<usize> = self.get_node(target_parent_ind).children[label_child_ind + 1..goto_child_ind].to_vec();
 
             for sibling_ind in sibling_inds {
-                if let AstNodeType::DeclVarStart { local_ind }=self.get_node(sibling_ind).node_type {
+                if let LirNodeType::DeclVarStart { local_ind }=self.get_node(sibling_ind).node_type {
                     self.nodes.get_mut(target_parent_ind).unwrap()
                         .local_decls.get_mut(local_ind).unwrap()
                         .modified = true;
@@ -1601,12 +1601,12 @@ impl<'a> Ast<'a> {
         for (func_ind,captures) in funcs_captures.iter().enumerate() { //enumerate added by google
             for capture in captures.iter() {
                 match capture.var {
-                    AstAccessVar::Param { func_ind, param_ind } => {
+                    LirAccessVar::Param { func_ind, param_ind } => {
                         self.funcs.get_mut(func_ind).unwrap()
                             .params.get_mut(param_ind).unwrap()
                             .captured=true; //modification here!
                     }
-                    AstAccessVar::Local { node_ind, local_ind, //anon_id
+                    LirAccessVar::Local { node_ind, local_ind, //anon_id
                     } => {
                         let local_decl = self.nodes.get_mut(node_ind).unwrap().local_decls.get_mut(local_ind).unwrap();
 
@@ -1619,14 +1619,14 @@ impl<'a> Ast<'a> {
                             local_decl.modified = true;
                         }
                     }
-                    // AstAccessVar::Global => {
+                    // LirAccessVar::Global => {
 					// 	//not needed, uses get_global_var_ref
                     // }
-                    // AstAccessVar::OuterGlobal => {  }
-                    AstAccessVar::Capture { .. } => {
+                    // LirAccessVar::OuterGlobal => {  }
+                    LirAccessVar::Capture { .. } => {
 						//already a refvar
                     }
-                    AstAccessVar::None => {
+                    LirAccessVar::None => {
                         // panic!("");
                         //not needed, uses get_global_access_ref
                     }
@@ -1644,18 +1644,18 @@ impl<'a> Ast<'a> {
         for func_ind in 0..self.funcs.len() {
             for capture_ind in 0..self.funcs[func_ind].captures.len() {
                 let is_ref = match self.funcs[func_ind].captures[capture_ind].var {
-                    AstAccessVar::Param { func_ind: f, param_ind: p } => {
+                    LirAccessVar::Param { func_ind: f, param_ind: p } => {
                         let param = &self.funcs[f].params[p];
                         param.captured && param.modified
                     }
-                    AstAccessVar::Local { node_ind: n, local_ind: l } => {
+                    LirAccessVar::Local { node_ind: n, local_ind: l } => {
                         let local = &self.nodes[n].local_decls[l];
                         local.captured && local.modified
                     }
-                    AstAccessVar::Capture { func_ind: f, capture_ind: c } => {
+                    LirAccessVar::Capture { func_ind: f, capture_ind: c } => {
                         self.funcs[f].captures[c].is_ref
                     }
-                    AstAccessVar::None => false,
+                    LirAccessVar::None => false,
                 };
                 self.funcs[func_ind].captures[capture_ind].is_ref = is_ref;
             }
@@ -1678,10 +1678,10 @@ impl<'a> Ast<'a> {
                         let sibling_node=self.get_node(sibling_node_ind);
 
                         match sibling_node.node_type {
-                            AstNodeType::Function { .. } => {
+                            LirNodeType::Function { .. } => {
                                 sibling_node.last_stack_size
                             }
-                            AstNodeType::Block { .. } => {
+                            LirNodeType::Block { .. } => {
                                 sibling_node.last_stack_size
                             }
                             _ => {
@@ -1700,7 +1700,7 @@ impl<'a> Ast<'a> {
 
                 //
 
-                if let AstNodeType::Function { func_ind, .. } = self.get_node(cur_node_ind).node_type {
+                if let LirNodeType::Function { func_ind, .. } = self.get_node(cur_node_ind).node_type {
                     let params_num=self.funcs.get(func_ind).unwrap().params.len();
                     let captures_num=self.funcs.get(func_ind).unwrap().captures.len();
 
@@ -1711,28 +1711,28 @@ impl<'a> Ast<'a> {
 
                 //push/pop params
                 match self.get_node(cur_node_ind).node_type {
-                    AstNodeType::StackPush{..}|AstNodeType::StackDup{..} => {
+                    LirNodeType::StackPush{..}|LirNodeType::StackDup{..} => {
                         self.get_node_mut(cur_node_ind).stack_size+=1;
                     }
-                    AstNodeType::StackPop{amount,..} => {
+                    LirNodeType::StackPop{amount,..} => {
                         self.get_node_mut(cur_node_ind).stack_size-=amount;
                     }
-                    AstNodeType::CallMethod { params_num, .. }
-                    // | AstNodeType::CallMethodOrResult { params_num, .. }
-                    | AstNodeType::CallResult { params_num, .. }
-                    | AstNodeType::CallVarOrMethod { params_num, .. } =>
+                    LirNodeType::CallMethod { params_num, .. }
+                    // | LirNodeType::CallMethodOrResult { params_num, .. }
+                    | LirNodeType::CallResult { params_num, .. }
+                    | LirNodeType::CallVarOrMethod { params_num, .. } =>
                     {
                         self.get_node_mut(cur_node_ind).stack_size-=params_num;
                     }
-                    AstNodeType::TryCallMethod { .. } => {}
-                    // AstNodeType::CallField { params_num, .. } =>
+                    LirNodeType::TryCallMethod { .. } => {}
+                    // LirNodeType::CallField { params_num, .. } =>
                     // {
                     //     self.get_node_mut(cur_node_ind).stack_size-=params_num+2;
                     // }
-                    // AstNodeType::SetField{..} => {
+                    // LirNodeType::SetField{..} => {
                     //     self.get_node_mut(cur_node_ind).stack_size-=3;
                     // }
-                    // AstNodeType::GetField{..} => {
+                    // LirNodeType::GetField{..} => {
                     //     self.get_node_mut(cur_node_ind).stack_size-=2;
                     // }
                     _ => {}
@@ -1783,13 +1783,13 @@ impl<'a> Ast<'a> {
     //     self.cur_loc = None;
     // }
 
-    fn calc_var_stack_offset(&self, var : AstAccessVar, stack_size:usize) -> Option<(usize,bool)> {
+    fn calc_var_stack_offset(&self, var : LirAccessVar, stack_size:usize) -> Option<(usize,bool)> {
         match var {
-            // AstAccessVar::Global |
-            AstAccessVar::None => { //AstAccessVar::OuterGlobal |
+            // LirAccessVar::Global |
+            LirAccessVar::None => { //LirAccessVar::OuterGlobal |
                 None
             }
-            AstAccessVar::Local { node_ind, local_ind, //anon_id
+            LirAccessVar::Local { node_ind, local_ind, //anon_id
             } => {
                 let local_decl=self.get_node(node_ind).local_decls.get(local_ind).unwrap();
                 let stack_offset=stack_size-local_decl.stack_ind-1;
@@ -1800,7 +1800,7 @@ impl<'a> Ast<'a> {
                         ,
                 ))
             }
-            AstAccessVar::Param { func_ind, param_ind } => {
+            LirAccessVar::Param { func_ind, param_ind } => {
                 let param=self.funcs.get(func_ind).unwrap().params.get(param_ind).unwrap();
                 let stack_offset=stack_size-param.stack_ind-1;
                 Some((
@@ -1810,7 +1810,7 @@ impl<'a> Ast<'a> {
                         ,
                 ))
             }
-            AstAccessVar::Capture { func_ind, capture_ind } => {
+            LirAccessVar::Capture { func_ind, capture_ind } => {
                 let capture=self.funcs.get(func_ind).unwrap().captures.get(capture_ind).unwrap();
                 let stack_offset=stack_size-capture.stack_ind-1;
                 Some((
@@ -1822,15 +1822,15 @@ impl<'a> Ast<'a> {
         }
     }
 
-    pub fn compile(mut self, version:usize, path : Option<&Path>, src : Option<StringVal>,) -> Result<Build,AstCompileError> {
+    pub fn compile(mut self, version:usize, path : Option<&Path>, src : Option<StringVal>,) -> Result<Build,LirCompileError> {
         //
 
         //google says so
-        let to_u16 = |v: usize, loc: Loc, what: &'static str| -> Result<u16, AstCompileError> {
-            u16::try_from(v).map_err(|_| AstCompileError { loc, error_type: AstCompileErrorType::LimitExceeded(what), })
+        let to_u16 = |v: usize, loc: Loc, what: &'static str| -> Result<u16, LirCompileError> {
+            u16::try_from(v).map_err(|_| LirCompileError { loc, error_type: LirCompileErrorType::LimitExceeded(what), })
         };
-        let to_u32 = |v: usize, loc: Loc, what: &'static str| -> Result<u32, AstCompileError> {
-            u32::try_from(v).map_err(|_| AstCompileError { loc, error_type: AstCompileErrorType::LimitExceeded(what),  })
+        let to_u32 = |v: usize, loc: Loc, what: &'static str| -> Result<u32, LirCompileError> {
+            u32::try_from(v).map_err(|_| LirCompileError { loc, error_type: LirCompileErrorType::LimitExceeded(what),  })
         };
 
         //
@@ -1838,9 +1838,9 @@ impl<'a> Ast<'a> {
         // if let Some(&last_child_ind) = self.get_node(0).children.last() {
         //     let last_child = self.get_node(last_child_ind);
         //     if last_child.stack_pushed_num != 0 {
-        //         return Err(AstCompileError {
+        //         return Err(LirCompileError {
         //             loc: last_child.loc,
-        //             error_type: AstCompileErrorType::RootPushValuesNotZero(last_child.stack_pushed_num),
+        //             error_type: LirCompileErrorType::RootPushValuesNotZero(last_child.stack_pushed_num),
         //         });
         //     }
         // }
@@ -1849,10 +1849,10 @@ impl<'a> Ast<'a> {
             .map(|&last_child_node_ind|(last_child_node_ind,self.get_node(last_child_node_ind)))
         {
             if last_child.stack_pushed_num != 0 {
-                return Err(AstCompileError {
+                return Err(LirCompileError {
                     // loc: last_child.loc,
                     loc: self.node_loc(last_child_node_ind),
-                    error_type: AstCompileErrorType::PushValuesNotZero(last_child.stack_pushed_num),
+                    error_type: LirCompileErrorType::PushValuesNotZero(last_child.stack_pushed_num),
                 });
             }
         }
@@ -1915,7 +1915,7 @@ impl<'a> Ast<'a> {
             let mut instructions=instrs_stk.get_mut(*instr_stk_inds.last().unwrap()).unwrap();
 
             match cur_node.node_type {
-                AstNodeType::Root if exited => { //on exit
+                LirNodeType::Root if exited => { //on exit
                     let loc=if let Some(last_child_node_ind) = self.get_node(0).children.last().cloned() {
                         self.node_loc(last_child_node_ind)
                     } else {
@@ -1940,7 +1940,7 @@ impl<'a> Ast<'a> {
                     //     instructions.push(Instruction::StackPop{amount});
                     // }
                 }
-                AstNodeType::Root => { //on enter
+                LirNodeType::Root => { //on enter
                     // let loc=Loc::one();
                     let loc=if let Some(last_child_node_ind) = self.get_node(0).children.first().cloned() {
                         self.node_loc(last_child_node_ind)
@@ -1967,7 +1967,7 @@ impl<'a> Ast<'a> {
                         }
                     }
                 }
-                AstNodeType::Block{loc,..} if exited => { //on exi
+                LirNodeType::Block{loc,..} if exited => { //on exi
                     let loc_ind=loc_inds.get(&loc)?;
 
                     //pop locals
@@ -2002,7 +2002,7 @@ impl<'a> Ast<'a> {
                                 // debug,
                                 ..
                             } = instructions.get_mut(to_end_instr_ind).unwrap() else {
-                                panic!("scriptlang,builder,ast, expected Jmp instr");
+                                panic!("scriptlang, lir, expected Jmp instr");
                             };
 
                             let cur_instr_ind=to_u32(cur_instr_ind, loc, "instruction")?;
@@ -2014,7 +2014,7 @@ impl<'a> Ast<'a> {
 
                     block_to_ends.remove(&cur_node_ind); //pointless, but cleans memory up a bit
                 }
-                AstNodeType::Block{loc,..} => { //on enter
+                LirNodeType::Block{loc,..} => { //on enter
                     let loc_ind=loc_inds.get(&loc)?;
                     node_stk.push((cur_node_ind,true)); //block exit
                     node_stk.extend(cur_node.children.iter().rev().map(|&x|(x,false)));
@@ -2057,7 +2057,7 @@ impl<'a> Ast<'a> {
                     //     }
                     // }
                 }
-                AstNodeType::Function{func_ind,loc,..} if exited => { //on exit
+                LirNodeType::Function{func_ind,loc,..} if exited => { //on exit
                     let loc_ind=loc_inds.get(&loc)?;
                     // let params_num=self.funcs.get(func_ind).unwrap().params.len();//non_variadic_params_num;
                     let captures_num=self.funcs.get(func_ind).unwrap().captures.len();
@@ -2090,7 +2090,7 @@ impl<'a> Ast<'a> {
                     for (capture_ind,capture) in self.funcs.get(func_ind).unwrap().captures.iter().enumerate() {
                         let stack_size = capture_ind + cur_node.last_stack_size;
 
-                        // if let AstAccessVar::None = capture.var { //an undeclared global (call/get/set)?
+                        // if let LirAccessVar::None = capture.var { //an undeclared global (call/get/set)?
                         //     // panic!("");
                         //     instructions.push(Instruction::GetGlobalAccessRef(symbol_inds.get(capture.name)));
                         // } else
@@ -2114,7 +2114,7 @@ impl<'a> Ast<'a> {
                     //
                     continue; //not really necessary?
                 }
-                AstNodeType::Function {func_ind,loc, ..} => { //on enter
+                LirNodeType::Function {func_ind,loc, ..} => { //on enter
                     let loc_ind=loc_inds.get(&loc)?;
                     //params_num,captures_num,captured_params, variadic
                     let func=self.funcs.get(func_ind).unwrap();
@@ -2153,7 +2153,7 @@ impl<'a> Ast<'a> {
                         }
                     }
                 }
-                AstNodeType::ToBlockStart{cond,block_node_ind, loc} => {
+                LirNodeType::ToBlockStart{cond,block_node_ind, loc} => {
                     let loc_ind=loc_inds.get(&loc)?;
                     let to_node=self.get_node(block_node_ind);
                     // let to_stack_size = to_node.stack_size;
@@ -2202,7 +2202,7 @@ impl<'a> Ast<'a> {
                         loc_ind,
                         }); //(cond,jmp_instr_offset)
                 }
-                AstNodeType::ToBlockEnd{cond,block_node_ind, loc } => {
+                LirNodeType::ToBlockEnd{cond,block_node_ind, loc } => {
                     let to_node=self.get_node(block_node_ind);
                     let loc_ind=loc_inds.get(&loc)?;
 
@@ -2250,23 +2250,23 @@ impl<'a> Ast<'a> {
                         loc_ind,
                     }); //(cond,0)
                 }
-                AstNodeType::StackSwap{ loc } => {
+                LirNodeType::StackSwap{ loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     instructions.push(Instruction::StackSwap{ loc_ind });
                 }
-                AstNodeType::StackRotRight{ loc } => {
+                LirNodeType::StackRotRight{ loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     instructions.push(Instruction::StackRotRight{ loc_ind });
                 }
-                AstNodeType::StackRotLeft{ loc } => {
+                LirNodeType::StackRotLeft{ loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     instructions.push(Instruction::StackRotLeft{ loc_ind });
                 }
-                AstNodeType::StackPush{loc} => {
+                LirNodeType::StackPush{loc} => {
                     let loc_ind=loc_inds.get(&loc)?;
                     instructions.push(Instruction::StackPush{ loc_ind });
                 }
-                AstNodeType::StackDup{ loc } => {
+                LirNodeType::StackDup{ loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     //cant dupl things outside cur block?
                     // let stack_offset = if cur_node.stack_pushed_num==0 {
@@ -2279,40 +2279,40 @@ impl<'a> Ast<'a> {
                     // instructions.push(Instruction::StackDup(stack_offset));
                     instructions.push(Instruction::StackDup{ loc_ind });
                 }
-                AstNodeType::StackPop{ amount, loc } => {
+                LirNodeType::StackPop{ amount, loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     let amount=to_u16(amount, loc, "stack_amount")?;
                     instructions.push(Instruction::StackPop{amount, loc_ind });
                 }
-                AstNodeType::ResultString{ val, loc } => {
+                LirNodeType::ResultString{ val, loc } => {
                     let x=symbol_inds.get(val,&loc)?;
                     instructions.push(Instruction::ResultSymbol(x));
                 }
-                AstNodeType::ResultBool(x) => {
+                LirNodeType::ResultBool(x) => {
                     instructions.push(Instruction::ResultBool(x));
                 }
-                AstNodeType::ResultInt(x) => {
+                LirNodeType::ResultInt(x) => {
                     instructions.push(Instruction::ResultInt(x));
                 }
-                AstNodeType::ResultFloat(x) => {
+                LirNodeType::ResultFloat(x) => {
                     instructions.push(Instruction::ResultFloat(x));
                 }
-                AstNodeType::ResultNil => {
+                LirNodeType::ResultNil => {
                     instructions.push(Instruction::ResultNil);
                 }
-                AstNodeType::ResultVoid => {
+                LirNodeType::ResultVoid => {
                     instructions.push(Instruction::ResultVoid);
                 }
-                AstNodeType::ResultVararg => {
+                LirNodeType::ResultVararg => {
                     instructions.push(Instruction::ResultVararg);
                 }
-                // AstNodeType::GetGlobalVarRef { name, }=> {
+                // LirNodeType::GetGlobalVarRef { name, }=> {
                 //     instructions.push(Instruction::GetGlobalVarRef(symbol_inds.get(name), ));
                 // }
-                // AstNodeType::CallField { params_num,  } => {
+                // LirNodeType::CallField { params_num,  } => {
                 //     instructions.push(Instruction::CallField { params_num,  });
                 // }
-                AstNodeType::CallMethod{name,params_num, is_tail, loc } => {
+                LirNodeType::CallMethod{name,params_num, is_tail, loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     let params_num=to_u16(params_num, loc, "params_num")?;
                     // let (name,method_ind)=symbol_inds.get_method(name);
@@ -2320,16 +2320,16 @@ impl<'a> Ast<'a> {
                     let symbol_ind=symbol_inds.get(name,&loc)?;
                     instructions.push(Instruction::CallMethod{params_num, const_fallback: false, is_tail, is_try: false, symbol_ind, loc_ind });
                 }
-                AstNodeType::TryCallMethod{name,params_num, is_tail, loc } => {
+                LirNodeType::TryCallMethod{name,params_num, is_tail, loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     let symbol_ind=symbol_inds.get(name,&loc)?;
                     let params_num=to_u16(params_num, loc, "params_num")?;
                     instructions.push(Instruction::CallMethod{params_num, const_fallback: false, is_tail, is_try: true, symbol_ind, loc_ind });
                 }
-                // AstNodeType::CallMethodOrResult{name,params_num} => {
+                // LirNodeType::CallMethodOrResult{name,params_num} => {
                 //     instructions.push(Instruction::CallMethodOrResult(symbol_inds.get(name),params_num));
                 // }
-                AstNodeType::CallResult{params_num,call_name,is_tail, loc } => {
+                LirNodeType::CallResult{params_num,call_name,is_tail, loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
 
                     let call_name_ind= if let Some(call_name)=call_name {
@@ -2342,24 +2342,24 @@ impl<'a> Ast<'a> {
                     // let call_name=call_name.map(|x|symbol_inds.get(x));
                     instructions.push(Instruction::CallResult{params_num,is_tail, call_name_ind, loc_ind });
                 }
-                AstNodeType::Include{ name, loc } => {
+                LirNodeType::Include{ name, loc } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     let path_ind = include_inds.get(name, &loc)?;
                     instructions.push(Instruction::Include{ include_ind: path_ind, loc_ind });
                 }
-                AstNodeType::DeclVarStart { .. } => { //name, decl, anon_id
+                LirNodeType::DeclVarStart { .. } => { //name, decl, anon_id
                     // if anon_id.is_none() { //anon_id vars are local
-                    //     if let AstDeclVar::Global = decl {
+                    //     if let LirDeclVar::Global = decl {
                     //         instructions.push(Instruction::DeclGlobalVar(symbol_inds.get(name)));
                     //     }
                     // }
                 }
-                AstNodeType::DeclVarEnd {
+                LirNodeType::DeclVarEnd {
                     // name, decl, anon_id,
                     ..
                 } => {
                 }
-                AstNodeType::GetVar{name,var,
+                LirNodeType::GetVar{name,var,
                     // anon_id,
                     allow_undefined,
                     loc,
@@ -2375,7 +2375,7 @@ impl<'a> Ast<'a> {
                         } else {
                             instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined, loc_ind });
                         }
-                    // } else if let AstAccessVar::Global=var { //global declared
+                    // } else if let LirAccessVar::Global=var { //global declared
                     //     instructions.push(Instruction::GetGlobalVarOrConst(symbol_inds.get(name),true));
                     } else {
                         // let get_global=!self.must_decl_globals;
@@ -2387,7 +2387,7 @@ impl<'a> Ast<'a> {
                         instructions.push(Instruction::GetConst{ symbol_ind, loc_ind }); //false
                     }
                 }
-                AstNodeType::SetVar{
+                LirNodeType::SetVar{
                     name,
                     var,
                     // anon_id,
@@ -2402,7 +2402,7 @@ impl<'a> Ast<'a> {
                         let allow_void=name.is_anon();
 
                         if captured {
-                            let init = if let AstAccessVar::Local { .. } = var {true}else{false};
+                            let init = if let LirAccessVar::Local { .. } = var {true}else{false};
                             instructions.push(Instruction::SetStackVarDeref{stack_offset,init,allow_void, loc_ind }); //can anon be captured?
                         } else {
                             instructions.push(Instruction::SetStackVar{stack_offset,allow_void, loc_ind });
@@ -2413,7 +2413,7 @@ impl<'a> Ast<'a> {
                     //     instructions.push(Instruction::SetGlobalVar(symbol_inds.get(name)));
                     // }
                 }
-                AstNodeType::CallVarOrMethod{name,params_num,var,
+                LirNodeType::CallVarOrMethod{name,params_num,var,
                     // anon_id
                     is_tail,
                     loc,
@@ -2455,7 +2455,7 @@ impl<'a> Ast<'a> {
                         instructions.push(Instruction::CallMethod{params_num, const_fallback: true, is_tail, is_try: false, symbol_ind, loc_ind });
                     }
                 }
-                AstNodeType::GetVarOrCallMethod { name, var, is_tail, loc } => { //special case eg a.len => a.len(), not really used
+                LirNodeType::GetVarOrCallMethod { name, var, is_tail, loc } => { //special case eg a.len => a.len(), not really used
                     let loc_ind=loc_inds.get(&loc)?;
 
                     if let Some((stack_offset,captured))=self.calc_var_stack_offset(var,cur_node.stack_size) {
@@ -2465,7 +2465,7 @@ impl<'a> Ast<'a> {
                         } else {
                             instructions.push(Instruction::GetStackVar{stack_offset,allow_undefined:false, loc_ind });
                         }
-                    // } else if let AstAccessVar::Global=var { //global declared
+                    // } else if let LirAccessVar::Global=var { //global declared
                     //     instructions.push(Instruction::GetGlobalVarOrConst(symbol_inds.get(name),true));
                     }
                     else {
@@ -2487,19 +2487,19 @@ impl<'a> Ast<'a> {
                     }
 
                 }
-                // AstNodeType::SetField { is_field_symbol,is_last } => {
+                // LirNodeType::SetField { is_field_symbol,is_last } => {
                 //     instructions.push(Instruction::SetField{is_field_symbol,is_last});
                 //     // instructions.push(Instruction::CallMethod(symbol_inds.get("set_field"),3));
                 // }
-                // AstNodeType::GetField{ is_field_symbol } => {
+                // LirNodeType::GetField{ is_field_symbol } => {
                 //     instructions.push(Instruction::GetField{is_field_symbol});
                 //     // instructions.push(Instruction::CallMethod(symbol_inds.get("get_field"),2));
                 // }
 
-                // AstNodeType::GotoVar {..}=> {
+                // LirNodeType::GotoVar {..}=> {
 
                 // }
-                AstNodeType::Goto { cond, label_node_ind ,loc, .. } => {
+                LirNodeType::Goto { cond, label_node_ind ,loc, .. } => {
                     let loc_ind=loc_inds.get(&loc)?;
                     let label_node_ind=label_node_ind.unwrap();
 	                let to_node=self.get_node(label_node_ind);
@@ -2564,8 +2564,8 @@ impl<'a> Ast<'a> {
                         };
 
                         for &sibling_ind in &target_parent.children[start_child..end_child] {
-                            if let AstNodeType::DeclVarStart {
-                                // decl: AstDeclVar::Local { local_ind, node_ind }, ..
+                            if let LirNodeType::DeclVarStart {
+                                // decl: LirDeclVar::Local { local_ind, node_ind }, ..
                                 local_ind,
                             } = self.get_node(sibling_ind).node_type
                             {
@@ -2627,9 +2627,9 @@ impl<'a> Ast<'a> {
                     }
                 }
 
-                // AstNodeType::GotoUp { .. } => {}
-                // AstNodeType::GotoDown { .. } => {}
-                AstNodeType::Label { loc,.. } =>  {
+                // LirNodeType::GotoUp { .. } => {}
+                // LirNodeType::GotoDown { .. } => {}
+                LirNodeType::Label { loc,.. } =>  {
                     label_start_instr_inds.insert(cur_node_ind, instructions.len());
 
                     //
@@ -2641,7 +2641,7 @@ impl<'a> Ast<'a> {
                             // let _instr_offset_down: usize=cur_instr_ind-to_end_instr_ind;
 
                             let Instruction::Jmp {instr_pos ,..} = instructions.get_mut(to_end_instr_ind).unwrap() else {
-                                panic!("scriptlang,builder,ast, expected Jmp instr");
+                                panic!("scriptlang, lir, expected Jmp instr");
                             };
 
                             *instr_pos=cur_instr_ind; //ok2
@@ -2689,7 +2689,7 @@ impl<'a> Ast<'a> {
         let mut instruct_start_pos=main_instruct_len;
 
         for (func_ind,func) in self.funcs.iter().enumerate() {
-            let AstNodeType::Function { loc,.. } = self.get_node(func.node_ind).node_type else {panic!("");};
+            let LirNodeType::Function { loc,.. } = self.get_node(func.node_ind).node_type else {panic!("");};
 
             let instruct_len=instrs_stk.get(func_ind+1).unwrap().len();
 
@@ -2786,13 +2786,13 @@ impl<'a> Ast<'a> {
             let last_effective_child = parent.children.iter().rev().copied().find(|&c| {
                 !matches!(
                     self.get_node(c).node_type,
-                    AstNodeType::ResultVoid | AstNodeType::StackPop{..} | AstNodeType::Label { .. }
+                    LirNodeType::ResultVoid | LirNodeType::StackPop{..} | LirNodeType::Label { .. }
                 )
             });
             if last_effective_child != Some(node_ind) {
                 return false;
             }
-            if matches!(parent.node_type, AstNodeType::Function { .. }) {
+            if matches!(parent.node_type, LirNodeType::Function { .. }) {
                 return true;
             }
             node_ind = parent_ind;
@@ -2808,11 +2808,11 @@ impl<'a> Ast<'a> {
             let c = self.get_node(node_ind).children[i];
 
             // let is_tail_jump = match self.get_node(c).node_type {
-            //     AstNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind } => {
+            //     LirNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind } => {
             //         tail_blocks.contains(&block_node_ind)
-            //             || matches!(self.get_node(block_node_ind).node_type, AstNodeType::Block { label: Some("func") } )
+            //             || matches!(self.get_node(block_node_ind).node_type, LirNodeType::Block { label: Some("func") } )
             //     },
-            //     // AstNodeType::Goto { cond: JmpCond::None,
+            //     // LirNodeType::Goto { cond: JmpCond::None,
             //     //     // label: "func",
             //     //     name:SymbolId::Named("func"),
             //     //     ..
@@ -2820,10 +2820,10 @@ impl<'a> Ast<'a> {
             //     _ => false,
             // };
             let is_tail_jump = match self.get_node(c).node_type {
-                AstNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind, .. } => {
+                LirNodeType::ToBlockEnd { cond: JmpCond::None, block_node_ind, .. } => {
                     tail_blocks.contains(&block_node_ind) || self.is_at_func_end(block_node_ind)
                 }
-                AstNodeType::Goto { cond: JmpCond::None, label_node_ind: Some(label_ind), .. } => {
+                LirNodeType::Goto { cond: JmpCond::None, label_node_ind: Some(label_ind), .. } => {
                     self.is_at_func_end(label_ind)
                 }
                 _ => false,
@@ -2837,7 +2837,7 @@ impl<'a> Ast<'a> {
         let last_child = self.get_node(node_ind).children.iter().rev().copied().find(|&c| {
             !matches!(
                 self.get_node(c).node_type,
-                AstNodeType::ResultVoid | AstNodeType::StackPop{..}
+                LirNodeType::ResultVoid | LirNodeType::StackPop{..}
             )
         });
 
@@ -2850,14 +2850,14 @@ impl<'a> Ast<'a> {
 
     fn mark_tail_target(&mut self, target_ind: usize, tail_blocks: &mut Vec<usize>) {
         match &mut self.get_node_mut(target_ind).node_type {
-            AstNodeType::CallMethod { is_tail, .. }
-            // | AstNodeType::TryCallMethod { is_tail, .. }
-            | AstNodeType::CallResult { is_tail, .. }
-            | AstNodeType::CallVarOrMethod { is_tail, .. }
-            | AstNodeType::GetVarOrCallMethod { is_tail, .. } => {
+            LirNodeType::CallMethod { is_tail, .. }
+            // | LirNodeType::TryCallMethod { is_tail, .. }
+            | LirNodeType::CallResult { is_tail, .. }
+            | LirNodeType::CallVarOrMethod { is_tail, .. }
+            | LirNodeType::GetVarOrCallMethod { is_tail, .. } => {
                 *is_tail = true;
             }
-            AstNodeType::Block { .. } => {
+            LirNodeType::Block { .. } => {
                 self.mark_tail_in_node(target_ind, tail_blocks);
             }
             _ => {}
@@ -2871,7 +2871,7 @@ impl<'a> Ast<'a> {
         for &child_ind in body.children.iter().rev() {
             let child = self.get_node(child_ind);
 
-            if !matches!(child.node_type, AstNodeType::Function { .. }) {
+            if !matches!(child.node_type, LirNodeType::Function { .. }) {
                 return child.stack_pushed_num;
             }
         }
@@ -2888,7 +2888,7 @@ impl<'a> Ast<'a> {
         for &sib_ind in parent.children[..child.child_ind].iter().rev() {
             let sib = self.get_node(sib_ind);
 
-            if !matches!(sib.node_type, AstNodeType::Function { .. }) {
+            if !matches!(sib.node_type, LirNodeType::Function { .. }) {
                 return sib.stack_pushed_num;
             }
         }
@@ -2897,12 +2897,12 @@ impl<'a> Ast<'a> {
     }
 
     //google
-    fn validate_block_tos(&self) -> Result<(), AstCompileError> {
+    fn validate_block_tos(&self) -> Result<(), LirCompileError> {
         for cur_node_ind in 0..self.nodes.len() {
             let jump_node = self.get_node(cur_node_ind);
             let (is_end, block_node_ind,loc) = match jump_node.node_type {
-                AstNodeType::ToBlockStart { block_node_ind, loc,.. } => (false, block_node_ind,loc),
-                AstNodeType::ToBlockEnd { block_node_ind, loc, .. } => (true, block_node_ind,loc),
+                LirNodeType::ToBlockStart { block_node_ind, loc,.. } => (false, block_node_ind,loc),
+                LirNodeType::ToBlockEnd { block_node_ind, loc, .. } => (true, block_node_ind,loc),
                 _ => continue,
             };
 
@@ -2927,10 +2927,10 @@ impl<'a> Ast<'a> {
             }
 
             if inter_locals > 0 && max_boundary_pushed != 0 {
-                return Err(AstCompileError {
+                return Err(LirCompileError {
                     // loc: jump_node.loc,
                     loc,
-                    error_type: AstCompileErrorType::PushValuesNotZero(max_boundary_pushed),
+                    error_type: LirCompileErrorType::PushValuesNotZero(max_boundary_pushed),
                 });
             }
         }
@@ -2939,9 +2939,9 @@ impl<'a> Ast<'a> {
 
 
     //google
-    fn validate_gotos(&self) -> Result<(), AstCompileError> {
+    fn validate_gotos(&self) -> Result<(), LirCompileError> {
         for cur_node_ind in 0..self.nodes.len() {
-            let AstNodeType::Goto {
+            let LirNodeType::Goto {
                 label_node_ind: Some(found_ind),
                 loc,
                 ..
@@ -2959,10 +2959,10 @@ impl<'a> Ast<'a> {
 
             if goto_node.parent == Some(target_parent_ind) {
                 if goto_pushed < label_pushed {
-                    return Err(AstCompileError {
+                    return Err(LirCompileError {
                         // loc: goto_node.loc,
                         loc,
-                        error_type: AstCompileErrorType::PushValuesNotZero(goto_pushed),
+                        error_type: LirCompileErrorType::PushValuesNotZero(goto_pushed),
                     });
                 }
 
@@ -2972,13 +2972,13 @@ impl<'a> Ast<'a> {
                     let parent_node = self.get_node(target_parent_ind);
                     for &sib_ind in &parent_node.children[label_node.child_ind + 1..goto_node.child_ind] {
                         let sib = self.get_node(sib_ind);
-                        if !matches!(sib.node_type, AstNodeType::Function { .. })
+                        if !matches!(sib.node_type, LirNodeType::Function { .. })
                             && sib.stack_pushed_num < label_pushed
                         {
-                            return Err(AstCompileError {
+                            return Err(LirCompileError {
                                 // loc: goto_node.loc,
                                 loc,
-                                error_type: AstCompileErrorType::PushValuesNotZero(sib.stack_pushed_num),
+                                error_type: LirCompileErrorType::PushValuesNotZero(sib.stack_pushed_num),
                             });
                         }
                     }
@@ -3007,10 +3007,10 @@ impl<'a> Ast<'a> {
                 };
 
                 if !valid_cross_block {
-                    return Err(AstCompileError {
+                    return Err(LirCompileError {
                         // loc: goto_node.loc,
                         loc,
-                        error_type: AstCompileErrorType::PushValuesNotZero(
+                        error_type: LirCompileErrorType::PushValuesNotZero(
                             goto_pushed.max(label_pushed),
                         ),
                     });
@@ -3025,27 +3025,27 @@ impl<'a> Ast<'a> {
     fn node_loc(&self, node_ind: usize) -> Loc {
         let node = self.get_node(node_ind);
         match node.node_type {
-            AstNodeType::Function { loc, .. }
-            | AstNodeType::ToBlockStart { loc, .. }
-            | AstNodeType::ToBlockEnd { loc, .. }
-            | AstNodeType::Goto { loc, .. }
-            | AstNodeType::Label { loc, .. }
-            | AstNodeType::ResultString{loc,..}
-            | AstNodeType::StackSwap{loc}
-            | AstNodeType::StackRotRight{loc}
-            | AstNodeType::StackRotLeft{loc}
-            | AstNodeType::StackPush{loc}
-            | AstNodeType::StackDup{loc}
-            | AstNodeType::StackPop{loc,..}
-            | AstNodeType::CallMethod { loc, .. }
-            | AstNodeType::TryCallMethod { loc, .. }
-            | AstNodeType::CallResult { loc, .. }
-            | AstNodeType::Include{loc,..}
-            | AstNodeType::GetVar { loc, .. }
-            | AstNodeType::SetVar { loc, .. }
-            | AstNodeType::CallVarOrMethod { loc, .. }
-            | AstNodeType::GetVarOrCallMethod { loc, .. } => loc,
-            AstNodeType::Block { loc,.. } => node
+            LirNodeType::Function { loc, .. }
+            | LirNodeType::ToBlockStart { loc, .. }
+            | LirNodeType::ToBlockEnd { loc, .. }
+            | LirNodeType::Goto { loc, .. }
+            | LirNodeType::Label { loc, .. }
+            | LirNodeType::ResultString{loc,..}
+            | LirNodeType::StackSwap{loc}
+            | LirNodeType::StackRotRight{loc}
+            | LirNodeType::StackRotLeft{loc}
+            | LirNodeType::StackPush{loc}
+            | LirNodeType::StackDup{loc}
+            | LirNodeType::StackPop{loc,..}
+            | LirNodeType::CallMethod { loc, .. }
+            | LirNodeType::TryCallMethod { loc, .. }
+            | LirNodeType::CallResult { loc, .. }
+            | LirNodeType::Include{loc,..}
+            | LirNodeType::GetVar { loc, .. }
+            | LirNodeType::SetVar { loc, .. }
+            | LirNodeType::CallVarOrMethod { loc, .. }
+            | LirNodeType::GetVarOrCallMethod { loc, .. } => loc,
+            LirNodeType::Block { loc,.. } => node
                 .children
                 .last()
                 .map(|&c| self.node_loc(c))

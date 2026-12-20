@@ -1,10 +1,10 @@
 
-use crate::lir::error::AstError;
+use crate::lir::error::LirError;
 use crate::Loc;
 
 #[derive(Debug, Clone)]
 pub enum HirErrorType {
-    Ast(AstError),
+    Lir(LirError),
     InvalidSetTarget,
     ContinueNotInLoop,
     BreakNotInLoop,
@@ -22,10 +22,10 @@ impl HirError {
         Self { loc, error_type }
     }
 
-    pub fn from_ast(loc: Loc, err: AstError) -> Self {
+    pub fn from_lir(loc: Loc, err: LirError) -> Self {
         Self {
             loc,
-            error_type: HirErrorType::Ast(err),
+            error_type: HirErrorType::Lir(err),
         }
     }
 }

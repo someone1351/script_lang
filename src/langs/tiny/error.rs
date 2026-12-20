@@ -1,15 +1,15 @@
 use std::fmt;
 use std::path::Path;
 use crate::build::Loc;
-// use crate::compiler::ast::AstCompileError;
-use crate::compiler::lir::error::AstCompileError;
+// use crate::compiler::lir::LirCompileError;
+use crate::compiler::lir::error::LirCompileError;
 use crate::hir::HirError;
 
 #[derive(Debug, Clone)]
 pub enum CompileErrorType {
     Syntax(String),
     Hir(HirError),
-    Ast(AstCompileError),
+    Lir(LirCompileError),
 }
 
 #[derive(Debug, Clone)]

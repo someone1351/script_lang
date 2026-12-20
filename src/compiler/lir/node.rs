@@ -6,8 +6,8 @@ use super::misc::*;
 
 
 #[derive(Debug,Clone)]
-pub struct AstNode<'a> {
-    pub node_type : AstNodeType<'a>,
+pub struct LirNode<'a> {
+    pub node_type : LirNodeType<'a>,
 
     // pub last_stack_size : usize,
     // pub stack_size : usize,
@@ -16,7 +16,7 @@ pub struct AstNode<'a> {
 
     // pub local_node_inds : Vec<usize>, //[node_ind]
     // pub local_decl_inds : HashMap<usize,usize>, //[node_ind]=body_local_ind
-    pub local_decls : Vec<AstLocalDecl<'a>>,
+    pub local_decls : Vec<LirLocalDecl<'a>>,
     pub stack_pushed_num : usize,
     pub last_stack_size : usize, //size before locals etc declared?
     pub stack_size : usize, //size after locals etc declared
@@ -33,8 +33,8 @@ pub struct AstNode<'a> {
     // pub loc : Loc,
 }
 
-impl<'a> AstNode<'a> {
-    pub fn new(node_type:AstNodeType<'a>, parent:Option<usize>, child_ind:usize,
+impl<'a> LirNode<'a> {
+    pub fn new(node_type:LirNodeType<'a>, parent:Option<usize>, child_ind:usize,
         // loc : Loc,
         depth:usize) -> Self
     {
