@@ -780,6 +780,10 @@ impl<'a> Lir<'a> {
         self.inner_decl_var_start(SymbolId::Anon(id),false);
         self.decl_var_end(loc).unwrap();
     }
+    pub fn decl_anon_var_ext(&mut self, id: AnonId, no_writeback: bool, loc: Loc) {
+        self.inner_decl_var_start(SymbolId::Anon(id),no_writeback);
+        self.decl_var_end(loc).unwrap();
+    }
     pub fn decl_anon_named_var(&mut self, id: AnonId, name: &'a str, loc: Loc) {
         self.inner_decl_var_start(SymbolId::AnonNamed(id,name),false);
         self.decl_var_end(loc).unwrap();

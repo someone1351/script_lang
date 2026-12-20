@@ -572,11 +572,13 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         } => lower_ast_format(*has_prefix, items, extra_args, *loc, ctx),
         AstExpr::Print { expr, newline, loc } => {
             let hexpr = lower_ast_expr(expr, ctx)?;
+
             let mut stmts = vec![HirExpr::CallMethod {
                 name: "stdout",
                 args: vec![hexpr],
                 loc: *loc,
             }];
+
             if *newline {
                 stmts.push(HirExpr::CallMethod {
                     name: "stdout",
@@ -584,10 +586,13 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                     loc: *loc,
                 });
             }
+
+            stmts.push(HirExpr::Void(*loc)); //for future checking in fold
             Ok(HirExpr::Block(stmts, *loc))
         }
     }
 }
+
 fn lower_ast_format<'a>(
     has_prefix: bool,
     items: &[FormatArg<'a>],
@@ -813,6 +818,7 @@ fn lower_hir_expr<'a>(
                 // name,
                 init,
                 loc,
+                no_writeback,
                 ..
             } => {
                 let anon = ctx.var_anon(*id);
@@ -822,7 +828,8 @@ fn lower_hir_expr<'a>(
                     lir.result_nil();
                 }
                 // lir.decl_anon_named_var(anon, name, *loc);
-                lir.decl_anon_var(anon, *loc);
+                lir.decl_anon_var_ext(anon, *no_writeback,*loc);
+
             }
         HirExpr::SetLocal { id, rhs, loc  } => {
                 let anon = ctx.var_anon(*id);
