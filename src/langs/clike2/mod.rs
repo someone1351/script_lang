@@ -8,7 +8,7 @@ pub mod format_error;
 
 use crate::lir::Lir;
 use crate::clike2::tokeniser2::{tokenise2, Token};
-use crate::compiler::hir;
+use crate::compiler::ast;
 use crate::primitive_types::StringVal;
 use crate::BuildT;
 use std::path::Path;
@@ -30,10 +30,10 @@ pub fn compile<'t,'p>(src:&'t str,path:Option<&'p Path>,) -> Result<BuildT,Compi
 
     let mut lir = Lir::new();
     let mut parser = parser::Parser::new(&tokens, Some(src), path);
-    let hir= parser.parse_program()?;
+    let ast= parser.parse_program()?;
 
-    hir::lower_to_lir(&hir, &mut lir).map_err(|e|CompileError{
-        src: Some(src), path, loc: e.loc, error_type:CompileErrorType::Hir(e.error_type)
+    ast::lower_to_lir(&ast, &mut lir).map_err(|e|CompileError{
+        src: Some(src), path, loc: e.loc, error_type:CompileErrorType::Ast(e.error_type)
     })?;
 
     let build=lir.compile(0, path, Some(StringVal::new(src)), ).map_err(|e|CompileError{

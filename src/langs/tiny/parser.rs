@@ -1,6 +1,6 @@
 use std::path::Path;
 use crate::build::Loc;
-use crate::compiler::hir::{FormatArg, HirExpr};
+use crate::compiler::ast::{FormatArg, AstExpr};
 use super::error::CompileError;
 use super::tokeniser::{Token, TokenType};
 
@@ -8,7 +8,7 @@ pub(super) fn parse_root<'p, 't, 'a>(
     tokens: &'a [Token<'t>],
     src: &'t str,
     path: Option<&'p Path>,
-) -> Result<Vec<HirExpr<'a>>, CompileError<'p, 't>>
+) -> Result<Vec<AstExpr<'a>>, CompileError<'p, 't>>
 where
     't: 'a,
 {
@@ -72,7 +72,7 @@ where
     }
 
 
-    fn parse_block_stmts(&mut self, in_braces: bool) -> Result<Vec<HirExpr<'a>>, CompileError<'p, 't>> {
+    fn parse_block_stmts(&mut self, in_braces: bool) -> Result<Vec<AstExpr<'a>>, CompileError<'p, 't>> {
         let open_loc = self.cur_loc();
         let mut exprs = Vec::new();
         loop {
@@ -95,7 +95,7 @@ where
         }
     }
 
-    fn parse_braced_stmts(&mut self) -> Result<(Vec<HirExpr<'a>>, Loc), CompileError<'p, 't>> {
+    fn parse_braced_stmts(&mut self) -> Result<(Vec<AstExpr<'a>>, Loc), CompileError<'p, 't>> {
         self.skip_seps();
         let loc = self.cur_loc();
         if !self.eat(&TokenType::LBrace) {
@@ -104,7 +104,7 @@ where
         Ok((self.parse_block_stmts(true)?, loc))
     }
 
-    fn parse_args(&mut self) -> Result<Vec<HirExpr<'a>>, CompileError<'p, 't>> {
+    fn parse_args(&mut self) -> Result<Vec<AstExpr<'a>>, CompileError<'p, 't>> {
         let open_loc = self.cur_loc();
         if !self.eat(&TokenType::LParen) {
             return self.err(open_loc, "expected '('");
@@ -127,11 +127,11 @@ where
     }
 
 
-    fn parse_expr(&mut self) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+    fn parse_expr(&mut self) -> Result<AstExpr<'a>, CompileError<'p, 't>> {
         let mut expr = self.parse_primary()?;
         while matches!(self.peek().map(|t| &t.kind), Some(TokenType::LParen)) {
             let loc = self.cur_loc();
-            expr = HirExpr::CallVal {
+            expr = AstExpr::CallVal {
                 callee: Box::new(expr),
                 args: self.parse_args()?,
                 loc,
@@ -140,7 +140,7 @@ where
         Ok(expr)
     }
 
-    fn parse_primary(&mut self) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+    fn parse_primary(&mut self) -> Result<AstExpr<'a>, CompileError<'p, 't>> {
         let Some(tok) = self.peek() else {
             return self.err(self.cur_loc(), "unexpected end of input");
         };
@@ -149,22 +149,22 @@ where
         match &tok.kind {
             TokenType::LBrace => {
                 let (stmts, bloc) = self.parse_braced_stmts()?;
-                Ok(HirExpr::Block(stmts, bloc))
+                Ok(AstExpr::Block(stmts, bloc))
             }
             TokenType::Int(v) => {
                 let v = *v;
                 self.bump();
-                Ok(HirExpr::Int(v, loc))
+                Ok(AstExpr::Int(v, loc))
             }
             TokenType::Float(v) => {
                 let v = *v;
                 self.bump();
-                Ok(HirExpr::Float(v, loc))
+                Ok(AstExpr::Float(v, loc))
             }
             TokenType::String(s) => {
                 let s = s.as_str();
                 self.bump();
-                Ok(HirExpr::String(s, loc))
+                Ok(AstExpr::String(s, loc))
             }
             TokenType::Ident("if") => {
                 self.bump();
@@ -174,7 +174,7 @@ where
                 self.bump();
                 let cond = self.parse_expr()?;
                 let (body, _) = self.parse_braced_stmts()?;
-                Ok(HirExpr::While {
+                Ok(AstExpr::While {
                     cond: Box::new(cond),
                     body,
                     loc,
@@ -185,7 +185,7 @@ where
                 let name = self.take_ident().map(|(n, _)| n);
                 let (params, variadic) = self.parse_fn_params()?;
                 let (body, _) = self.parse_braced_stmts()?;
-                Ok(HirExpr::Func {
+                Ok(AstExpr::Func {
                     name,
                     params,
                     variadic,
@@ -194,10 +194,10 @@ where
                 })
             }
 
-            TokenType::Ident("true") => { self.bump(); Ok(HirExpr::Bool(true, loc)) }
-            TokenType::Ident("false") => { self.bump(); Ok(HirExpr::Bool(false, loc)) }
-            TokenType::Ident("nil") => { self.bump(); Ok(HirExpr::Nil(loc)) }
-            TokenType::Ident("void") => { self.bump(); Ok(HirExpr::Void(loc)) }
+            TokenType::Ident("true") => { self.bump(); Ok(AstExpr::Bool(true, loc)) }
+            TokenType::Ident("false") => { self.bump(); Ok(AstExpr::Bool(false, loc)) }
+            TokenType::Ident("nil") => { self.bump(); Ok(AstExpr::Nil(loc)) }
+            TokenType::Ident("void") => { self.bump(); Ok(AstExpr::Void(loc)) }
             TokenType::Ident(sym) => {
                 let sym = *sym;
                 self.bump();
@@ -205,7 +205,7 @@ where
                     let args = self.parse_args()?;
                     self.build_call(sym, args, loc)
                 } else {
-                    Ok(HirExpr::Var(sym, loc))
+                    Ok(AstExpr::Var(sym, loc))
                 }
             }
             other => self.err(loc, format!("unexpected token {:?}", other)),
@@ -233,43 +233,43 @@ where
         None
     }
 
-    fn hir_loc(expr: &HirExpr<'_>) -> Loc {
+    fn ast_loc(expr: &AstExpr<'_>) -> Loc {
         match expr {
-            HirExpr::Nil(l)
-            | HirExpr::Void(l)
-            | HirExpr::Bool(_, l)
-            | HirExpr::Int(_, l)
-            | HirExpr::Float(_, l)
-            | HirExpr::String(_, l)
-            | HirExpr::Var(_, l)
-            | HirExpr::Include(_, l)
-            | HirExpr::Block(_, l)
-            | HirExpr::Break(l)
-            | HirExpr::Continue(l)
-            | HirExpr::Return(_, l)
-            | HirExpr::Label(_, l)
-            | HirExpr::Goto(_, l)
-            | HirExpr::Array(_, l)
-            | HirExpr::Dict(_, l) => *l,
-            HirExpr::Unary { loc, .. }
-            | HirExpr::Binary { loc, .. }
-            | HirExpr::ShortCircuit { loc, .. }
-            | HirExpr::VarDecl { loc, .. }
-            | HirExpr::IfChain { loc, .. }
-            | HirExpr::While { loc, .. }
-            | HirExpr::Loop { loc, .. }
-            | HirExpr::ForRange { loc, .. }
-            | HirExpr::Func { loc, .. }
-            | HirExpr::CallFunc { loc, .. }
-            | HirExpr::CallVal { loc, .. }
-            | HirExpr::Format { loc, .. }
-            | HirExpr::Print { loc, .. } => *loc,
-            HirExpr::SetVar { name_loc, .. } => *name_loc,
-            HirExpr::SetChain { op_loc, .. } => *op_loc,
-            HirExpr::GetChain { base, .. } => Self::hir_loc(base),
+            AstExpr::Nil(l)
+            | AstExpr::Void(l)
+            | AstExpr::Bool(_, l)
+            | AstExpr::Int(_, l)
+            | AstExpr::Float(_, l)
+            | AstExpr::String(_, l)
+            | AstExpr::Var(_, l)
+            | AstExpr::Include(_, l)
+            | AstExpr::Block(_, l)
+            | AstExpr::Break(l)
+            | AstExpr::Continue(l)
+            | AstExpr::Return(_, l)
+            | AstExpr::Label(_, l)
+            | AstExpr::Goto(_, l)
+            | AstExpr::Array(_, l)
+            | AstExpr::Dict(_, l) => *l,
+            AstExpr::Unary { loc, .. }
+            | AstExpr::Binary { loc, .. }
+            | AstExpr::ShortCircuit { loc, .. }
+            | AstExpr::VarDecl { loc, .. }
+            | AstExpr::IfChain { loc, .. }
+            | AstExpr::While { loc, .. }
+            | AstExpr::Loop { loc, .. }
+            | AstExpr::ForRange { loc, .. }
+            | AstExpr::Func { loc, .. }
+            | AstExpr::CallFunc { loc, .. }
+            | AstExpr::CallVal { loc, .. }
+            | AstExpr::Format { loc, .. }
+            | AstExpr::Print { loc, .. } => *loc,
+            AstExpr::SetVar { name_loc, .. } => *name_loc,
+            AstExpr::SetChain { op_loc, .. } => *op_loc,
+            AstExpr::GetChain { base, .. } => Self::ast_loc(base),
         }
     }
-    fn parse_stmt_into(&mut self, out: &mut Vec<HirExpr<'a>>) -> Result<(), CompileError<'p, 't>> {
+    fn parse_stmt_into(&mut self, out: &mut Vec<AstExpr<'a>>) -> Result<(), CompileError<'p, 't>> {
         if let Some(Token { kind: TokenType::Ident(kw), loc }) = self.peek() {
             let (kw, loc) = (*kw, *loc);
             match kw {
@@ -284,7 +284,7 @@ where
                         } else {
                             None
                         };
-                        out.push(HirExpr::VarDecl { name, init, loc: nloc });
+                        out.push(AstExpr::VarDecl { name, init, loc: nloc });
                         if !self.eat(&TokenType::Comma) {
                             break;
                         }
@@ -298,17 +298,17 @@ where
                     } else {
                         Some(Box::new(self.parse_expr()?))
                     };
-                    out.push(HirExpr::Return(val, loc));
+                    out.push(AstExpr::Return(val, loc));
                     return Ok(());
                 }
                 "break" => {
                     self.bump();
-                    out.push(HirExpr::Break(loc));
+                    out.push(AstExpr::Break(loc));
                     return Ok(());
                 }
                 "continue" => {
                     self.bump();
-                    out.push(HirExpr::Continue(loc));
+                    out.push(AstExpr::Continue(loc));
                     return Ok(());
                 }
                 _ if !Self::is_reserved(kw)
@@ -316,7 +316,7 @@ where
                 {
                     self.bump();
                     self.bump();
-                    out.push(HirExpr::SetVar {
+                    out.push(AstExpr::SetVar {
                         name: kw,
                         compound_op: None,
                         rhs: Box::new(self.parse_expr()?),
@@ -368,21 +368,21 @@ where
     fn build_call(
         &self,
         name: &'t str,
-        args: Vec<HirExpr<'a>>,
+        args: Vec<AstExpr<'a>>,
         loc: Loc,
-    ) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+    ) -> Result<AstExpr<'a>, CompileError<'p, 't>> {
         match name {
             "include" => {
-                let [HirExpr::String(p, ploc)] = args.as_slice() else {
+                let [AstExpr::String(p, ploc)] = args.as_slice() else {
                     return self.err(loc, r#"usage: include("path")"#);
                 };
-                Ok(HirExpr::Include(p, *ploc))
+                Ok(AstExpr::Include(p, *ploc))
             }
             "and" | "or" => {
                 if args.len() < 2 {
                     return self.err(loc, "and/or requires at least 2 arguments");
                 }
-                Ok(HirExpr::ShortCircuit {
+                Ok(AstExpr::ShortCircuit {
                     is_or: name == "or",
                     terms: args,
                     loc,
@@ -391,8 +391,8 @@ where
             "print" | "println" => {
                 let newline = name == "println";
                 if args.is_empty() {
-                    Ok(HirExpr::Print {
-                        expr: Box::new(HirExpr::String("", loc)),
+                    Ok(AstExpr::Print {
+                        expr: Box::new(AstExpr::String("", loc)),
                         newline,
                         loc,
                     })
@@ -400,12 +400,12 @@ where
                     let items = args
                         .into_iter()
                         .map(|expr| {
-                            let arg_loc = Self::hir_loc(&expr);
+                            let arg_loc = Self::ast_loc(&expr);
                             FormatArg::Positional { expr, loc: arg_loc }
                         })
                         .collect();
-                    Ok(HirExpr::Print {
-                        expr: Box::new(HirExpr::Format {
+                    Ok(AstExpr::Print {
+                        expr: Box::new(AstExpr::Format {
                             has_prefix: false,
                             items,
                             extra_args: Vec::new(),
@@ -416,11 +416,11 @@ where
                     })
                 }
             }
-            _ => Ok(HirExpr::CallFunc { name, args, loc }),
+            _ => Ok(AstExpr::CallFunc { name, args, loc }),
         }
     }
 
-    fn parse_if(&mut self, loc: Loc) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+    fn parse_if(&mut self, loc: Loc) -> Result<AstExpr<'a>, CompileError<'p, 't>> {
         let mut branches = Vec::new();
         let first_cond = self.parse_expr()?;
         let (first_body, _) = self.parse_braced_stmts()?;
@@ -450,7 +450,7 @@ where
             }
         };
 
-        Ok(HirExpr::IfChain {
+        Ok(AstExpr::IfChain {
             branches,
             else_body,
             loc,

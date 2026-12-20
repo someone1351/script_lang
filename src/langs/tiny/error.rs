@@ -3,12 +3,12 @@ use std::path::Path;
 use crate::build::Loc;
 // use crate::compiler::lir::LirCompileError;
 use crate::compiler::lir::error::LirCompileError;
-use crate::hir::HirError;
+use crate::ast::AstError;
 
 #[derive(Debug, Clone)]
 pub enum CompileErrorType {
     Syntax(String),
-    Hir(HirError),
+    Ast(AstError),
     Lir(LirCompileError),
 }
 

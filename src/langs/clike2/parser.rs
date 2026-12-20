@@ -8,7 +8,7 @@ use crate::{
     },
 };
 
-use crate::compiler::hir::*;
+use crate::compiler::ast::*;
 
 type PResult<'p, 't, T> = Result<T, CompileError<'p, 't>>;
 
@@ -38,7 +38,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
     }
 
-    pub fn parse_program(&mut self) -> PResult<'p, 't, Vec<HirExpr<'a>>> {
+    pub fn parse_program(&mut self) -> PResult<'p, 't, Vec<AstExpr<'a>>> {
         let stmts = self.parse_stmts()?;
         self.skip_eols();
         if !self.is_eof() {
@@ -176,7 +176,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         ate
     }
 
-    fn parse_stmts(&mut self) -> PResult<'p, 't, Vec<HirExpr<'a>>> {
+    fn parse_stmts(&mut self) -> PResult<'p, 't, Vec<AstExpr<'a>>> {
         let mut out = Vec::new();
         self.eat_ends();
 
@@ -198,7 +198,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         Ok(out)
     }
 
-    fn parse_stmt_into(&mut self, out: &mut Vec<HirExpr<'a>>) -> PResult<'p, 't, ()> {
+    fn parse_stmt_into(&mut self, out: &mut Vec<AstExpr<'a>>) -> PResult<'p, 't, ()> {
         match self.peek().map(|t| &t.token_type) {
             Some(TokenType::Keyword(MyKeyword::Var)) => {
                 self.parse_var_stmt(out)?;
@@ -206,17 +206,17 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             Some(TokenType::Keyword(MyKeyword::Fn)) => out.push(self.parse_func_or_lambda(true)?),
             Some(TokenType::Keyword(MyKeyword::Break)) => {
                 let loc = self.advance().unwrap().start_loc;
-                out.push(HirExpr::Break(loc));
+                out.push(AstExpr::Break(loc));
             }
             Some(TokenType::Keyword(MyKeyword::Continue)) => {
                 let loc = self.advance().unwrap().start_loc;
-                out.push(HirExpr::Continue(loc));
+                out.push(AstExpr::Continue(loc));
             }
             Some(TokenType::Keyword(MyKeyword::Return)) => out.push(self.parse_return()?),
             Some(TokenType::Keyword(MyKeyword::Print)) => {
                 let loc = self.advance().unwrap().start_loc;
                 let expr = self.parse_format()?;
-                out.push(HirExpr::Print {
+                out.push(AstExpr::Print {
                     expr: Box::new(expr),
                     newline: false,
                     loc,
@@ -225,7 +225,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             Some(TokenType::Keyword(MyKeyword::Println)) => {
                 let loc = self.advance().unwrap().start_loc;
                 let expr = self.parse_format()?;
-                out.push(HirExpr::Print {
+                out.push(AstExpr::Print {
                     expr: Box::new(expr),
                     newline: true,
                     loc,
@@ -238,7 +238,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         Ok(())
     }
 
-    fn parse_var_stmt(&mut self, out: &mut Vec<HirExpr<'a>>) -> PResult<'p, 't, ()> {
+    fn parse_var_stmt(&mut self, out: &mut Vec<AstExpr<'a>>) -> PResult<'p, 't, ()> {
         self.advance();
         loop {
             let (name, loc) = self.expect_ident("identifier")?;
@@ -247,7 +247,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             } else {
                 None
             };
-            out.push(HirExpr::VarDecl { name, init, loc });
+            out.push(AstExpr::VarDecl { name, init, loc });
             if self.eat_symbol(MySymbol::Comma).is_none() {
                 break;
             }
@@ -275,15 +275,15 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         Some((op, loc))
     }
 
-    fn parse_set_or_expr_stmt(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_set_or_expr_stmt(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let started_with_paren = self.check_symbol(MySymbol::LParen);
         let expr = self.parse_expr()?;
 
         if let Some((compound_op, op_loc)) = self.parse_set_op() {
             match expr {
-                HirExpr::Var(name, name_loc) if !started_with_paren => {
+                AstExpr::Var(name, name_loc) if !started_with_paren => {
                     let rhs = self.parse_expr()?;
-                    Ok(HirExpr::SetVar {
+                    Ok(AstExpr::SetVar {
                         name,
                         compound_op,
                         rhs: Box::new(rhs),
@@ -291,7 +291,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                         op_loc,
                     })
                 }
-                HirExpr::GetChain { base, chain }
+                AstExpr::GetChain { base, chain }
                     if matches!(
                         chain.last(),
                         Some(
@@ -302,7 +302,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                     ) =>
                 {
                     let rhs = self.parse_expr()?;
-                    Ok(HirExpr::SetChain {
+                    Ok(AstExpr::SetChain {
                         base,
                         chain,
                         compound_op,
@@ -318,7 +318,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
     }
 
 
-    fn parse_for(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_for(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.advance().unwrap().start_loc;
         let (var, _) = self.expect_ident("identifier")?;
         self.eat_keyword(MyKeyword::In)
@@ -333,7 +333,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         };
         let to = Box::new(self.parse_expr()?);
         let body = self.parse_block_stmts()?;
-        Ok(HirExpr::ForRange {
+        Ok(AstExpr::ForRange {
             var,
             from,
             to,
@@ -342,33 +342,33 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             loc,
         })
     }
-    fn parse_while(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_while(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.advance().unwrap().start_loc;
         let cond = Box::new(self.parse_expr()?);
         let body = self.parse_block_stmts()?;
-        Ok(HirExpr::While { cond, body, loc })
+        Ok(AstExpr::While { cond, body, loc })
     }
-    fn parse_return(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_return(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.advance().unwrap().start_loc;
         let val = if self.is_eof() || self.is_end_token() || self.check_symbol(MySymbol::RBrace) {
             None
         } else {
             Some(Box::new(self.parse_expr()?))
         };
-        Ok(HirExpr::Return(val, loc))
+        Ok(AstExpr::Return(val, loc))
     }
-    fn parse_label(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_label(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         self.advance();
         let (name, loc) = self.expect_ident("label name")?;
         self.expect_symbol(MySymbol::Colon, "colon")?;
-        Ok(HirExpr::Label(name, loc))
+        Ok(AstExpr::Label(name, loc))
     }
-    fn parse_goto(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_goto(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         self.advance();
         let (name, loc) = self.expect_ident("label name")?;
-        Ok(HirExpr::Goto(name, loc))
+        Ok(AstExpr::Goto(name, loc))
     }
-    fn parse_func_or_lambda(&mut self, allow_name: bool) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_func_or_lambda(&mut self, allow_name: bool) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.advance().unwrap().start_loc;
         let name = if allow_name
             && matches!(
@@ -402,7 +402,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         self.expect_symbol(MySymbol::RParen, "closing bracket")?;
         let body = self.parse_block_stmts()?;
-        Ok(HirExpr::Func {
+        Ok(AstExpr::Func {
             name,
             params,
             variadic,
@@ -411,13 +411,13 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         })
     }
 
-    fn parse_block_stmts(&mut self) -> PResult<'p, 't, Vec<HirExpr<'a>>> {
+    fn parse_block_stmts(&mut self) -> PResult<'p, 't, Vec<AstExpr<'a>>> {
         self.expect_symbol(MySymbol::LBrace, "block")?;
         let stmts = self.parse_stmts()?;
         self.expect_symbol(MySymbol::RBrace, "closing brace")?;
         Ok(stmts)
     }
-    fn parse_if(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_if(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.advance().unwrap().start_loc;
         let mut branches = Vec::new();
         let first_cond = self.parse_expr()?;
@@ -433,13 +433,13 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         } else {
             None
         };
-        Ok(HirExpr::IfChain {
+        Ok(AstExpr::IfChain {
             branches,
             else_body,
             loc,
         })
     }
-    fn parse_format(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_format(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = if self.check_keyword(MyKeyword::Format) {
             self.advance().unwrap().start_loc
         } else {
@@ -447,7 +447,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         };
         self.expect_symbol(MySymbol::LParen, "(")?;
         if self.eat_symbol(MySymbol::RParen).is_some() {
-            return Ok(HirExpr::String("", loc));
+            return Ok(AstExpr::String("", loc));
         }
 
         let mut items_out = Vec::new();
@@ -487,7 +487,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                             FormatPlaceholder::Positional(ploc) => {
                                 if arg_idx < args.len() {
                                     let expr =
-                                        std::mem::replace(&mut args[arg_idx], HirExpr::Nil(ploc));
+                                        std::mem::replace(&mut args[arg_idx], AstExpr::Nil(ploc));
                                     items_out.push(FormatArg::Positional { expr, loc: ploc });
                                     arg_idx += 1;
                                 }
@@ -507,7 +507,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                     }
                 }
                 let extra_args = args.into_iter().skip(arg_idx).collect();
-                return Ok(HirExpr::Format {
+                return Ok(AstExpr::Format {
                     has_prefix,
                     items: items_out,
                     extra_args,
@@ -526,7 +526,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         self.expect_symbol(MySymbol::RParen, "closing bracket")?;
 
-        Ok(HirExpr::Format {
+        Ok(AstExpr::Format {
             has_prefix,
             items: items_out,
             extra_args: args,
@@ -534,10 +534,10 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         })
     }
 
-    pub fn parse_expr(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    pub fn parse_expr(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         self.parse_or()
     }
-    fn parse_or(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_or(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.cur_loc();
         let first = self.parse_and()?;
         if !self.check_symbol(MySymbol::Or) {
@@ -547,13 +547,13 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         while self.eat_symbol(MySymbol::Or).is_some() {
             terms.push(self.parse_and()?);
         }
-        Ok(HirExpr::ShortCircuit {
+        Ok(AstExpr::ShortCircuit {
             is_or: true,
             terms,
             loc,
         })
     }
-    fn parse_and(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_and(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.cur_loc();
         let first = self.parse_compare()?;
         if !self.check_symbol(MySymbol::And) {
@@ -563,13 +563,13 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         while self.eat_symbol(MySymbol::And).is_some() {
             terms.push(self.parse_compare()?);
         }
-        Ok(HirExpr::ShortCircuit {
+        Ok(AstExpr::ShortCircuit {
             is_or: false,
             terms,
             loc,
         })
     }
-    fn parse_compare(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_compare(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let lhs = self.parse_bit_or()?;
         let op = match self.peek().map(|t| &t.token_type) {
             Some(TokenType::Symbol(MySymbol::LessThan)) => Some("lt"),
@@ -583,7 +583,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         if let Some(op) = op {
             let loc = self.advance().unwrap().start_loc;
             let rhs = self.parse_bit_or()?;
-            return Ok(HirExpr::Binary {
+            return Ok(AstExpr::Binary {
                 op,
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
@@ -592,11 +592,11 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         Ok(lhs)
     }
-    fn parse_bit_or(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_bit_or(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let mut lhs = self.parse_bit_xor()?;
         while let Some(loc) = self.eat_symbol(MySymbol::BitOr) {
             let rhs = self.parse_bit_xor()?;
-            lhs = HirExpr::Binary {
+            lhs = AstExpr::Binary {
                 op: "bit_or",
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
@@ -605,11 +605,11 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         Ok(lhs)
     }
-    fn parse_bit_xor(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_bit_xor(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let mut lhs = self.parse_bit_and()?;
         while let Some(loc) = self.eat_symbol(MySymbol::BitXor) {
             let rhs = self.parse_bit_and()?;
-            lhs = HirExpr::Binary {
+            lhs = AstExpr::Binary {
                 op: "bit_xor",
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
@@ -618,11 +618,11 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         Ok(lhs)
     }
-    fn parse_bit_and(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_bit_and(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let mut lhs = self.parse_term()?;
         while let Some(loc) = self.eat_symbol(MySymbol::BitAnd) {
             let rhs = self.parse_term()?;
-            lhs = HirExpr::Binary {
+            lhs = AstExpr::Binary {
                 op: "bit_and",
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
@@ -631,7 +631,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         Ok(lhs)
     }
-    fn parse_term(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_term(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let mut lhs = self.parse_factor()?;
         loop {
             let op = match self.peek().map(|t| &t.token_type) {
@@ -641,7 +641,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             };
             let loc = self.advance().unwrap().start_loc;
             let rhs = self.parse_factor()?;
-            lhs = HirExpr::Binary {
+            lhs = AstExpr::Binary {
                 op,
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
@@ -650,7 +650,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         Ok(lhs)
     }
-    fn parse_factor(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_factor(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let mut lhs = self.parse_prefixes()?;
         loop {
             let op = match self.peek().map(|t| &t.token_type) {
@@ -661,7 +661,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             };
             let loc = self.advance().unwrap().start_loc;
             let rhs = self.parse_prefixes()?;
-            lhs = HirExpr::Binary {
+            lhs = AstExpr::Binary {
                 op,
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
@@ -670,7 +670,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         Ok(lhs)
     }
-    fn parse_prefixes(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_prefixes(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let mut ops: Vec<Option<(&'static str, Loc)>> = Vec::new();
         loop {
             match self.peek().map(|t| &t.token_type) {
@@ -695,7 +695,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         let mut expr = self.parse_postfixes()?;
         for (op, loc) in ops.into_iter().rev().flatten() {
-            expr = HirExpr::Unary {
+            expr = AstExpr::Unary {
                 op,
                 expr: Box::new(expr),
                 loc,
@@ -703,7 +703,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         }
         Ok(expr)
     }
-    fn parse_postfixes(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_postfixes(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let base = self.parse_val()?;
         let mut chain = Vec::new();
         loop {
@@ -743,13 +743,13 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         if chain.is_empty() {
             Ok(base)
         } else {
-            Ok(HirExpr::GetChain {
+            Ok(AstExpr::GetChain {
                 base: Box::new(base),
                 chain,
             })
         }
     }
-    fn parse_call_args(&mut self) -> PResult<'p, 't, Vec<HirExpr<'a>>> {
+    fn parse_call_args(&mut self) -> PResult<'p, 't, Vec<AstExpr<'a>>> {
         self.expect_symbol(MySymbol::LParen, "(")?;
         let mut args = Vec::new();
         if !self.check_symbol(MySymbol::RParen) {
@@ -764,7 +764,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         self.expect_symbol(MySymbol::RParen, "closing bracket")?;
         Ok(args)
     }
-    fn parse_val(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_val(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let Some(tok) = self.peek() else {
             return Err(self.expected("expr"));
         };
@@ -774,39 +774,39 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                 self.advance();
                 if self.check_symbol(MySymbol::LParen) {
                     let args = self.parse_call_args()?;
-                    Ok(HirExpr::CallFunc { name, args, loc })
+                    Ok(AstExpr::CallFunc { name, args, loc })
                 } else {
-                    Ok(HirExpr::Var(name, loc))
+                    Ok(AstExpr::Var(name, loc))
                 }
             }
             &TokenType::Int(val) => {
                 self.advance();
-                Ok(HirExpr::Int(val.into(), loc))
+                Ok(AstExpr::Int(val.into(), loc))
             }
             &TokenType::Float(val) => {
                 self.advance();
-                Ok(HirExpr::Float(val.into(), loc))
+                Ok(AstExpr::Float(val.into(), loc))
             }
             TokenType::String(val, _) => {
                 let s = val.as_str();
                 self.advance();
-                Ok(HirExpr::String(s, loc))
+                Ok(AstExpr::String(s, loc))
             }
             TokenType::Keyword(MyKeyword::True) => {
                 self.advance();
-                Ok(HirExpr::Bool(true, loc))
+                Ok(AstExpr::Bool(true, loc))
             }
             TokenType::Keyword(MyKeyword::False) => {
                 self.advance();
-                Ok(HirExpr::Bool(false, loc))
+                Ok(AstExpr::Bool(false, loc))
             }
             TokenType::Keyword(MyKeyword::Nil) => {
                 self.advance();
-                Ok(HirExpr::Nil(loc))
+                Ok(AstExpr::Nil(loc))
             }
             TokenType::Keyword(MyKeyword::Void) => {
                 self.advance();
-                Ok(HirExpr::Void(loc))
+                Ok(AstExpr::Void(loc))
             }
             TokenType::Keyword(MyKeyword::Include) => {
                 self.advance();
@@ -823,7 +823,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                     return Err(self.expected("path"));
                 };
                 self.expect_symbol(MySymbol::RParen, "closing paren")?;
-                Ok(HirExpr::Include(p, sloc))
+                Ok(AstExpr::Include(p, sloc))
             }
 
             TokenType::Keyword(MyKeyword::If) => self.parse_if(),
@@ -837,7 +837,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                     self.parse_dict()
                 } else {
                     let stmts = self.parse_block_stmts()?;
-                    Ok(HirExpr::Block(stmts, loc))
+                    Ok(AstExpr::Block(stmts, loc))
                 }
             }
             TokenType::Symbol(MySymbol::LParen) => {
@@ -849,7 +849,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             _ => Err(self.expected("expr")),
         }
     }
-    fn parse_array(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_array(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.expect_symbol(MySymbol::LBracket, "[")?;
         let mut elems = Vec::new();
         if !self.check_symbol(MySymbol::RBracket) {
@@ -862,7 +862,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             }
         }
         self.expect_symbol(MySymbol::RBracket, "closing square bracket")?;
-        Ok(HirExpr::Array(elems, loc))
+        Ok(AstExpr::Array(elems, loc))
     }
     fn looks_like_dict(&self) -> bool {
         let mut idx = self.pos + 1;
@@ -902,7 +902,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             Some(TokenType::Symbol(MySymbol::Colon))
         )
     }
-    fn parse_dict(&mut self) -> PResult<'p, 't, HirExpr<'a>> {
+    fn parse_dict(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.expect_symbol(MySymbol::LBrace, "{")?;
         let mut entries = Vec::new();
         if !self.check_symbol(MySymbol::RBrace) {
@@ -910,12 +910,12 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                 let key_tok = self.peek().ok_or_else(|| self.expected("key"))?;
                 let key_loc = key_tok.start_loc;
                 let key = match &key_tok.token_type {
-                    &TokenType::Identifier(name) => HirExpr::String(name, key_loc),
-                    &TokenType::Int(v) => HirExpr::Int(v.into(), key_loc),
-                    TokenType::String(s, _) => HirExpr::String(s.as_str(), key_loc),
-                    TokenType::Keyword(MyKeyword::True) => HirExpr::Bool(true, key_loc),
-                    TokenType::Keyword(MyKeyword::False) => HirExpr::Bool(false, key_loc),
-                    TokenType::Keyword(MyKeyword::Nil) => HirExpr::Nil(key_loc),
+                    &TokenType::Identifier(name) => AstExpr::String(name, key_loc),
+                    &TokenType::Int(v) => AstExpr::Int(v.into(), key_loc),
+                    TokenType::String(s, _) => AstExpr::String(s.as_str(), key_loc),
+                    TokenType::Keyword(MyKeyword::True) => AstExpr::Bool(true, key_loc),
+                    TokenType::Keyword(MyKeyword::False) => AstExpr::Bool(false, key_loc),
+                    TokenType::Keyword(MyKeyword::Nil) => AstExpr::Nil(key_loc),
                     _ => return Err(self.expected("key")),
                 };
                 self.advance();
@@ -931,6 +931,6 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             }
         }
         self.expect_symbol(MySymbol::RBrace, "closing brace")?;
-        Ok(HirExpr::Dict(entries, loc))
+        Ok(AstExpr::Dict(entries, loc))
     }
 }

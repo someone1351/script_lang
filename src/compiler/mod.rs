@@ -4,6 +4,6 @@
 pub mod lir;
 // pub mod builder;
 // pub mod func_builder;
-pub mod hir;
+pub mod ast;
 
 // use super::common::*;
