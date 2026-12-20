@@ -1,326 +1,460 @@
-use super::error::CompileError;
-use crate::build::Loc;
 use std::path::Path;
+use crate::build::Loc;
+use crate::compiler::hir::{FormatArg, HirExpr};
+use super::error::CompileError;
+use super::tokeniser::{Token, TokenType};
 
-use super::scanner::*;
-
-#[derive(Debug, Clone)]
-pub(super) enum Expr<'t> {
-    Int(i64, Loc), //IntVal
-    Float(f64, Loc), //FloatVal
-    Str(String, Loc),
-    Var(&'t str, Loc),
-    Decl(Vec<(&'t str, Option<Expr<'t>>, Loc)>, Loc),
-    Assign(&'t str, Box<Expr<'t>>, Loc),
-    Call {
-        name: &'t str,
-        args: Vec<Expr<'t>>,
-        loc: Loc,
-    },
-    CallExpr {
-        callee: Box<Expr<'t>>,
-        args: Vec<Expr<'t>>,
-        loc: Loc,
-    },
-    Block(Vec<Expr<'t>>, Loc),
-    If {
-        cond: Box<Expr<'t>>,
-        then_b: Box<Expr<'t>>,
-        else_b: Option<Box<Expr<'t>>>,
-        loc: Loc,
-    },
-    While {
-        cond: Box<Expr<'t>>,
-        body: Box<Expr<'t>>,
-        loc: Loc,
-    },
-    Fn {
-        name: Option<&'t str>,
-        params: Vec<Expr<'t>>,
-        body: Box<Expr<'t>>,
-        loc: Loc,
-    },
-    Return(Option<Box<Expr<'t>>>, Loc),
-    Break(Loc),
-    Continue(Loc),
-}
-
-impl<'t> Expr<'t> {
-    pub fn loc(&self) -> Loc {
-        match self {
-            Expr::Int(_, l)
-            | Expr::Float(_, l)
-            | Expr::Str(_, l)
-            | Expr::Var(_, l)
-            | Expr::Decl(_, l)
-            | Expr::Assign(_, _, l)
-            | Expr::Call { loc: l, .. }
-            | Expr::CallExpr { loc: l, .. }
-            | Expr::Block(_, l)
-            | Expr::If { loc: l, .. }
-            | Expr::While { loc: l, .. }
-            | Expr::Fn { loc: l, .. }
-            | Expr::Return(_, l)
-            | Expr::Break(l)
-            | Expr::Continue(l) => *l,
-        }
-    }
-}
-
-pub(super) fn parse_root<'p, 't>(
+pub(super) fn parse_root<'p, 't, 'a>(
+    tokens: &'a [Token<'t>],
     src: &'t str,
     path: Option<&'p Path>,
-) -> Result<Vec<Expr<'t>>, CompileError<'p, 't>> {
-    let mut s = Scanner::new(src, path);
-    parse_block(&mut s, false)
-}
-
-fn parse_block<'p, 't>(
-    s: &mut Scanner<'p, 't>,
-    in_braces: bool,
-) -> Result<Vec<Expr<'t>>, CompileError<'p, 't>> {
-    let open_loc = s.loc();
-    let mut exprs = Vec::new();
-    loop {
-        s.skip_ws(true);
-        match s.peek() {
-            None if in_braces => return s.err(open_loc, "unclosed '{'"),
-            None => return Ok(exprs),
-            Some('}') if in_braces => {
-                s.bump();
-                return Ok(exprs);
-            }
-            Some('}') => return s.err(s.loc(), "unexpected '}'"),
-            _ => {}
-        }
-        exprs.push(parse_stmt(s)?);
-        let saw_sep = s.skip_ws(true);
-        if !saw_sep && !matches!(s.peek(), None | Some('}')) {
-            return s.err(s.loc(), "expected newline or ';'");
-        }
-    }
-}
-
-fn parse_braced<'p, 't>(s: &mut Scanner<'p, 't>) -> Result<Expr<'t>, CompileError<'p, 't>> {
-    s.skip_ws(true);
-    let loc = s.loc();
-    if !s.eat('{') {
-        return s.err(loc, "expected '{'");
-    }
-    Ok(Expr::Block(parse_block(s, true)?, loc))
-}
-
-fn parse_args<'p, 't>(s: &mut Scanner<'p, 't>) -> Result<Vec<Expr<'t>>, CompileError<'p, 't>> {
-    let open_loc = s.loc();
-    if !s.eat('(') {
-        return s.err(open_loc, "expected '('");
-    }
-    let mut args = Vec::new();
-    loop {
-        s.skip_ws(true);
-        if s.eat(')') {
-            return Ok(args);
-        }
-        if s.peek().is_none() {
-            return s.err(open_loc, "unclosed '('");
-        }
-        args.push(parse_expr(s)?);
-        s.skip_ws(true);
-        if !s.eat(',') && s.peek() != Some(')') {
-            return s.err(s.loc(), "expected ',' or ')'");
-        }
-    }
-}
-
-fn parse_stmt<'p, 't>(s: &mut Scanner<'p, 't>) -> Result<Expr<'t>, CompileError<'p, 't>> {
-    let save = *s;
-    if let Some((kw, loc)) = s.take_ident() {
-        match kw {
-            "var" => {
-                let mut decls = Vec::new();
-                loop {
-                    s.skip_ws(false);
-                    let Some((name, nloc)) = s.take_ident() else {
-                        return s.err(s.loc(), "expected variable name");
-                    };
-                    s.skip_ws(false);
-                    let init = if s.eat('=') {
-                        s.skip_ws(false);
-                        Some(parse_expr(s)?)
-                    } else {
-                        None
-                    };
-                    decls.push((name, init, nloc));
-                    s.skip_ws(false);
-                    if !s.eat(',') {
-                        break;
-                    }
-                }
-                return Ok(Expr::Decl(decls, loc));
-            }
-            "return" => {
-                let saw_sep = s.skip_ws(true);
-                let val = if saw_sep || matches!(s.peek(), None | Some('}')) {
-                    None
-                } else {
-                    Some(Box::new(parse_expr(s)?))
-                };
-                return Ok(Expr::Return(val, loc));
-            }
-            "break" => return Ok(Expr::Break(loc)),
-            "continue" => return Ok(Expr::Continue(loc)),
-            _ => {
-                s.skip_ws(false);
-                if s.eat('=') {
-                    s.skip_ws(false);
-                    return Ok(Expr::Assign(kw, Box::new(parse_expr(s)?), loc));
-                }
-            }
-        }
-    }
-    *s = save;
-    parse_expr(s)
-}
-
-fn parse_expr<'p, 't>(s: &mut Scanner<'p, 't>) -> Result<Expr<'t>, CompileError<'p, 't>> {
-    let mut expr = parse_primary(s)?;
-    loop {
-        s.skip_ws(false);
-        if s.peek() != Some('(') {
-            break;
-        }
-        let loc = s.loc();
-        expr = Expr::CallExpr {
-            callee: Box::new(expr),
-            args: parse_args(s)?,
-            loc,
-        };
-    }
-    Ok(expr)
-}
-
-fn parse_primary<'p, 't>(s: &mut Scanner<'p, 't>) -> Result<Expr<'t>, CompileError<'p, 't>> {
-    s.skip_ws(false);
-    let loc = s.loc();
-    let Some(c) = s.peek() else {
-        return s.err(loc, "unexpected end of input");
+) -> Result<Vec<HirExpr<'a>>, CompileError<'p, 't>>
+where
+    't: 'a,
+{
+    let mut p = Parser {
+        tokens,
+        pos: 0,
+        last_loc: tokens.first().map(|t| t.loc).unwrap_or_else(Loc::one),
+        src,
+        path,
     };
+    p.parse_block_stmts(false)
+}
 
-    if c == '{' {
-        return parse_braced(s);
+struct Parser<'p, 't, 'a> {
+    tokens: &'a [Token<'t>],
+    pos: usize,
+    last_loc: Loc,
+    src: &'t str,
+    path: Option<&'p Path>,
+}
+
+impl<'p, 't, 'a> Parser<'p, 't, 'a>
+where
+    't: 'a,
+{
+    fn err<T>(&self, loc: Loc, msg: impl Into<String>) -> Result<T, CompileError<'p, 't>> {
+        Err(CompileError::syntax(self.src, self.path, loc, msg))
     }
-    if c == '"' {
-        s.bump();
-        let mut out = String::new();
-        while let Some(ch) = s.bump() {
-            if ch == '"' {
-                return Ok(Expr::Str(out, loc));
-            }
-            if ch == '\\' {
-                match s.bump() {
-                    Some('n') => out.push('\n'),
-                    Some('r') => out.push('\r'),
-                    Some('t') => out.push('\t'),
-                    Some('\\') => out.push('\\'),
-                    Some('"') => out.push('"'),
-                    Some(other) => return s.err(loc, format!("invalid escape '\\{other}'")),
-                    None => break,
-                }
-            } else {
-                out.push(ch);
-            }
-        }
-        return s.err(loc, "unterminated string");
+
+    fn cur_loc(&self) -> Loc {
+        self.tokens.get(self.pos).map(|t| t.loc).unwrap_or(self.last_loc)
     }
-    if c.is_ascii_digit()
-        || (c == '-' && s.src[s.byte_pos + 1..].starts_with(|n: char| n.is_ascii_digit()))
-    {
-        let start = s.byte_pos;
-        let mut is_float = false;
-        s.bump();
-        while let Some(ch) = s.peek() {
-            if ch.is_ascii_digit() {
-                s.bump();
-            } else if ch == '.' && !is_float {
-                is_float = true;
-                s.bump();
-            } else {
-                break;
-            }
+
+    fn peek(&self) -> Option<&'a Token<'t>> {
+        self.tokens.get(self.pos)
+    }
+
+    fn bump(&mut self) -> Option<&'a Token<'t>> {
+        let tok = self.tokens.get(self.pos)?;
+        self.last_loc = tok.loc;
+        self.pos += 1;
+        Some(tok)
+    }
+
+    fn skip_seps(&mut self) -> bool {
+        let mut ate = false;
+        while matches!(self.peek().map(|t| &t.kind), Some(TokenType::Sep)) {
+            self.bump();
+            ate = true;
         }
-        let slice = &s.src[start..s.byte_pos];
-        return if is_float {
-            slice
-                .parse::<f64>() //FloatVal
-                .map(|v| Expr::Float(v, loc))
-                .map_err(|_| CompileError::syntax(s.src, s.path, loc, "invalid float"))
+        ate
+    }
+
+    fn eat(&mut self, kind: &TokenType<'_>) -> bool {
+        if self.peek().map(|t| &t.kind) == Some(kind) {
+            self.bump();
+            true
         } else {
-            slice
-                .parse::<i64>() //IntVal
-                .map(|v| Expr::Int(v, loc))
-                .map_err(|_| CompileError::syntax(s.src, s.path, loc, "invalid int"))
-        };
+            false
+        }
     }
 
-    let Some((sym, loc)) = s.take_ident() else {
-        return s.err(loc, format!("unexpected character '{c}'"));
-    };
-    match sym {
-        "if" => parse_if(s, loc),
-        "while" => {
-            let cond = parse_expr(s)?;
-            let body = parse_braced(s)?;
-            Ok(Expr::While {
-                cond: Box::new(cond),
-                body: Box::new(body),
-                loc,
-            })
+
+    fn parse_block_stmts(&mut self, in_braces: bool) -> Result<Vec<HirExpr<'a>>, CompileError<'p, 't>> {
+        let open_loc = self.cur_loc();
+        let mut exprs = Vec::new();
+        loop {
+            self.skip_seps();
+            match self.peek().map(|t| &t.kind) {
+                None if in_braces => return self.err(open_loc, "unclosed '{'"),
+                None => return Ok(exprs),
+                Some(TokenType::RBrace) if in_braces => {
+                    self.bump();
+                    return Ok(exprs);
+                }
+                Some(TokenType::RBrace) => return self.err(self.cur_loc(), "unexpected '}'"),
+                _ => {}
+            }
+            self.parse_stmt_into(&mut exprs)?;
+            let saw_sep = self.skip_seps();
+            if !saw_sep && !matches!(self.peek().map(|t| &t.kind), None | Some(TokenType::RBrace)) {
+                return self.err(self.cur_loc(), "expected newline or ';'");
+            }
         }
-        "fn" => {
-            s.skip_ws(false);
-            let name = s.take_ident().map(|(n, _)| n);
-            s.skip_ws(false);
-            let params = parse_args(s)?;
-            let body = parse_braced(s)?;
-            Ok(Expr::Fn {
-                name,
-                params,
-                body: Box::new(body),
-                loc,
-            })
+    }
+
+    fn parse_braced_stmts(&mut self) -> Result<(Vec<HirExpr<'a>>, Loc), CompileError<'p, 't>> {
+        self.skip_seps();
+        let loc = self.cur_loc();
+        if !self.eat(&TokenType::LBrace) {
+            return self.err(loc, "expected '{'");
         }
-        _ => {
-            s.skip_ws(false);
-            if s.peek() == Some('(') {
-                Ok(Expr::Call {
-                    name: sym,
-                    args: parse_args(s)?,
+        Ok((self.parse_block_stmts(true)?, loc))
+    }
+
+    fn parse_args(&mut self) -> Result<Vec<HirExpr<'a>>, CompileError<'p, 't>> {
+        let open_loc = self.cur_loc();
+        if !self.eat(&TokenType::LParen) {
+            return self.err(open_loc, "expected '('");
+        }
+        let mut args = Vec::new();
+        loop {
+            self.skip_seps();
+            if self.eat(&TokenType::RParen) {
+                return Ok(args);
+            }
+            if self.peek().is_none() {
+                return self.err(open_loc, "unclosed '('");
+            }
+            args.push(self.parse_expr()?);
+            self.skip_seps();
+            if !self.eat(&TokenType::Comma) && !matches!(self.peek().map(|t| &t.kind), Some(TokenType::RParen)) {
+                return self.err(self.cur_loc(), "expected ',' or ')'");
+            }
+        }
+    }
+
+
+    fn parse_expr(&mut self) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+        let mut expr = self.parse_primary()?;
+        while matches!(self.peek().map(|t| &t.kind), Some(TokenType::LParen)) {
+            let loc = self.cur_loc();
+            expr = HirExpr::CallVal {
+                callee: Box::new(expr),
+                args: self.parse_args()?,
+                loc,
+            };
+        }
+        Ok(expr)
+    }
+
+    fn parse_primary(&mut self) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+        let Some(tok) = self.peek() else {
+            return self.err(self.cur_loc(), "unexpected end of input");
+        };
+        let loc = tok.loc;
+
+        match &tok.kind {
+            TokenType::LBrace => {
+                let (stmts, bloc) = self.parse_braced_stmts()?;
+                Ok(HirExpr::Block(stmts, bloc))
+            }
+            TokenType::Int(v) => {
+                let v = *v;
+                self.bump();
+                Ok(HirExpr::Int(v, loc))
+            }
+            TokenType::Float(v) => {
+                let v = *v;
+                self.bump();
+                Ok(HirExpr::Float(v, loc))
+            }
+            TokenType::String(s) => {
+                let s = s.as_str();
+                self.bump();
+                Ok(HirExpr::String(s, loc))
+            }
+            TokenType::Ident("if") => {
+                self.bump();
+                self.parse_if(loc)
+            }
+            TokenType::Ident("while") => {
+                self.bump();
+                let cond = self.parse_expr()?;
+                let (body, _) = self.parse_braced_stmts()?;
+                Ok(HirExpr::While {
+                    cond: Box::new(cond),
+                    body,
                     loc,
                 })
-            } else {
-                Ok(Expr::Var(sym, loc))
+            }
+            TokenType::Ident("fn") => {
+                self.bump();
+                let name = self.take_ident().map(|(n, _)| n);
+                let (params, variadic) = self.parse_fn_params()?;
+                let (body, _) = self.parse_braced_stmts()?;
+                Ok(HirExpr::Func {
+                    name,
+                    params,
+                    variadic,
+                    body,
+                    loc,
+                })
+            }
+
+            TokenType::Ident("true") => { self.bump(); Ok(HirExpr::Bool(true, loc)) }
+            TokenType::Ident("false") => { self.bump(); Ok(HirExpr::Bool(false, loc)) }
+            TokenType::Ident("nil") => { self.bump(); Ok(HirExpr::Nil(loc)) }
+            TokenType::Ident("void") => { self.bump(); Ok(HirExpr::Void(loc)) }
+            TokenType::Ident(sym) => {
+                let sym = *sym;
+                self.bump();
+                if matches!(self.peek().map(|t| &t.kind), Some(TokenType::LParen)) {
+                    let args = self.parse_args()?;
+                    self.build_call(sym, args, loc)
+                } else {
+                    Ok(HirExpr::Var(sym, loc))
+                }
+            }
+            other => self.err(loc, format!("unexpected token {:?}", other)),
+        }
+    }
+
+    fn is_reserved(name: &str) -> bool {
+        matches!(
+            name,
+            "var" | "fn" | "if" | "elif" | "else" | "while"
+
+                | "return" | "break" | "continue"
+                | "true" | "false" | "nil" | "void"
+        )
+    }
+
+    fn take_ident(&mut self) -> Option<(&'t str, Loc)> {
+        if let Some(Token { kind: TokenType::Ident(name), loc }) = self.peek() {
+            if !Self::is_reserved(name) {
+                let res = (*name, *loc);
+                self.bump();
+                return Some(res);
+            }
+        }
+        None
+    }
+
+    fn hir_loc(expr: &HirExpr<'_>) -> Loc {
+        match expr {
+            HirExpr::Nil(l)
+            | HirExpr::Void(l)
+            | HirExpr::Bool(_, l)
+            | HirExpr::Int(_, l)
+            | HirExpr::Float(_, l)
+            | HirExpr::String(_, l)
+            | HirExpr::Var(_, l)
+            | HirExpr::Include(_, l)
+            | HirExpr::Block(_, l)
+            | HirExpr::Break(l)
+            | HirExpr::Continue(l)
+            | HirExpr::Return(_, l)
+            | HirExpr::Label(_, l)
+            | HirExpr::Goto(_, l)
+            | HirExpr::Array(_, l)
+            | HirExpr::Dict(_, l) => *l,
+            HirExpr::Unary { loc, .. }
+            | HirExpr::Binary { loc, .. }
+            | HirExpr::ShortCircuit { loc, .. }
+            | HirExpr::VarDecl { loc, .. }
+            | HirExpr::IfChain { loc, .. }
+            | HirExpr::While { loc, .. }
+            | HirExpr::Loop { loc, .. }
+            | HirExpr::ForRange { loc, .. }
+            | HirExpr::Func { loc, .. }
+            | HirExpr::CallFunc { loc, .. }
+            | HirExpr::CallVal { loc, .. }
+            | HirExpr::Format { loc, .. }
+            | HirExpr::Print { loc, .. } => *loc,
+            HirExpr::SetVar { name_loc, .. } => *name_loc,
+            HirExpr::SetChain { op_loc, .. } => *op_loc,
+            HirExpr::GetChain { base, .. } => Self::hir_loc(base),
+        }
+    }
+    fn parse_stmt_into(&mut self, out: &mut Vec<HirExpr<'a>>) -> Result<(), CompileError<'p, 't>> {
+        if let Some(Token { kind: TokenType::Ident(kw), loc }) = self.peek() {
+            let (kw, loc) = (*kw, *loc);
+            match kw {
+                "var" => {
+                    self.bump();
+                    loop {
+                        let Some((name, nloc)) = self.take_ident() else {
+                            return self.err(self.cur_loc(), "expected variable name");
+                        };
+                        let init = if self.eat(&TokenType::Eq) {
+                            Some(Box::new(self.parse_expr()?))
+                        } else {
+                            None
+                        };
+                        out.push(HirExpr::VarDecl { name, init, loc: nloc });
+                        if !self.eat(&TokenType::Comma) {
+                            break;
+                        }
+                    }
+                    return Ok(());
+                }
+                "return" => {
+                    self.bump();
+                    let val = if matches!(self.peek().map(|t| &t.kind), None | Some(TokenType::Sep | TokenType::RBrace)) {
+                        None
+                    } else {
+                        Some(Box::new(self.parse_expr()?))
+                    };
+                    out.push(HirExpr::Return(val, loc));
+                    return Ok(());
+                }
+                "break" => {
+                    self.bump();
+                    out.push(HirExpr::Break(loc));
+                    return Ok(());
+                }
+                "continue" => {
+                    self.bump();
+                    out.push(HirExpr::Continue(loc));
+                    return Ok(());
+                }
+                _ if !Self::is_reserved(kw)
+                    && matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenType::Eq)) =>
+                {
+                    self.bump();
+                    self.bump();
+                    out.push(HirExpr::SetVar {
+                        name: kw,
+                        compound_op: None,
+                        rhs: Box::new(self.parse_expr()?),
+                        name_loc: loc,
+                        op_loc: loc,
+                    });
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
+        out.push(self.parse_expr()?);
+        Ok(())
+    }
+
+    fn parse_fn_params(&mut self) -> Result<(Vec<&'t str>, bool), CompileError<'p, 't>> {
+        let open_loc = self.cur_loc();
+        if !self.eat(&TokenType::LParen) {
+            return self.err(open_loc, "expected '('");
+        }
+        let mut params = Vec::new();
+        let mut variadic = false;
+        loop {
+            self.skip_seps();
+            if self.eat(&TokenType::RParen) {
+                return Ok((params, variadic));
+            }
+            if self.peek().is_none() {
+                return self.err(open_loc, "unclosed '('");
+            }
+            let ploc = self.cur_loc();
+            if variadic {
+                return self.err(ploc, "variadic parameter must be last");
+            }
+            let Some((sym, _)) = self.take_ident() else {
+                return self.err(ploc, "expected parameter name");
+            };
+            params.push(sym);
+            if self.eat(&TokenType::Variadic) {
+                variadic = true;
+            }
+            self.skip_seps();
+            if !self.eat(&TokenType::Comma) && !matches!(self.peek().map(|t| &t.kind), Some(TokenType::RParen)) {
+                return self.err(self.cur_loc(), "expected ',' or ')'");
             }
         }
     }
-}
 
-fn parse_if<'p, 't>(s: &mut Scanner<'p, 't>, loc: Loc) -> Result<Expr<'t>, CompileError<'p, 't>> {
-    let cond = parse_expr(s)?;
-    let then_b = parse_braced(s)?;
-    let save = *s;
-    s.skip_ws(true);
-    let else_b = match s.take_ident() {
-        Some(("elif", eloc)) => Some(Box::new(parse_if(s, eloc)?)),
-        Some(("else", _)) => Some(Box::new(parse_braced(s)?)),
-        _ => {
-            *s = save;
-            None
+    fn build_call(
+        &self,
+        name: &'t str,
+        args: Vec<HirExpr<'a>>,
+        loc: Loc,
+    ) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+        match name {
+            "include" => {
+                let [HirExpr::String(p, ploc)] = args.as_slice() else {
+                    return self.err(loc, r#"usage: include("path")"#);
+                };
+                Ok(HirExpr::Include(p, *ploc))
+            }
+            "and" | "or" => {
+                if args.len() < 2 {
+                    return self.err(loc, "and/or requires at least 2 arguments");
+                }
+                Ok(HirExpr::ShortCircuit {
+                    is_or: name == "or",
+                    terms: args,
+                    loc,
+                })
+            }
+            "print" | "println" => {
+                let newline = name == "println";
+                if args.is_empty() {
+                    Ok(HirExpr::Print {
+                        expr: Box::new(HirExpr::String("", loc)),
+                        newline,
+                        loc,
+                    })
+                } else {
+                    let items = args
+                        .into_iter()
+                        .map(|expr| {
+                            let arg_loc = Self::hir_loc(&expr);
+                            FormatArg::Positional { expr, loc: arg_loc }
+                        })
+                        .collect();
+                    Ok(HirExpr::Print {
+                        expr: Box::new(HirExpr::Format {
+                            has_prefix: false,
+                            items,
+                            extra_args: Vec::new(),
+                            loc,
+                        }),
+                        newline,
+                        loc,
+                    })
+                }
+            }
+            _ => Ok(HirExpr::CallFunc { name, args, loc }),
         }
-    };
-    Ok(Expr::If {
-        cond: Box::new(cond),
-        then_b: Box::new(then_b),
-        else_b,
-        loc,
-    })
+    }
+
+    fn parse_if(&mut self, loc: Loc) -> Result<HirExpr<'a>, CompileError<'p, 't>> {
+        let mut branches = Vec::new();
+        let first_cond = self.parse_expr()?;
+        let (first_body, _) = self.parse_braced_stmts()?;
+        branches.push((first_cond, first_body));
+
+        let else_body = loop {
+            let save_pos = self.pos;
+            let save_loc = self.last_loc;
+            self.skip_seps();
+            match self.peek().map(|t| &t.kind) {
+                Some(TokenType::Ident("elif")) => {
+                    self.bump();
+                    let cond = self.parse_expr()?;
+                    let (body, _) = self.parse_braced_stmts()?;
+                    branches.push((cond, body));
+                }
+                Some(TokenType::Ident("else")) => {
+                    self.bump();
+                    let (body, _) = self.parse_braced_stmts()?;
+                    break Some(body);
+                }
+                _ => {
+                    self.pos = save_pos;
+                    self.last_loc = save_loc;
+                    break None;
+                }
+            }
+        };
+
+        Ok(HirExpr::IfChain {
+            branches,
+            else_body,
+            loc,
+        })
+    }
+
 }
