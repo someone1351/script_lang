@@ -37,7 +37,7 @@ pub enum LirNodeType<'a> {
         loc: Loc,
     },
 
-    DeclVar { local_ind: usize },
+    DeclVar { local_ind: usize, loc: Loc },
 
     // GotoVar{go_var_ind:usize,anon_id:Option<usize>},
     Goto{

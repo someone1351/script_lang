@@ -500,7 +500,7 @@ impl<'a> Lir<'a> {
     }
 
     /// Allocates a user-declared local slot and emits LirNodeType::DeclVar for backward-goto reset tracking.
-    pub fn decl_local(&mut self, is_ref: bool) -> LirAccessVar<'a> {
+    pub fn decl_local(&mut self, is_ref: bool, loc: Loc) -> LirAccessVar<'a> {
         let node_ind = self.body_node_ind;
         let node = self.get_node_mut(node_ind);
         let local_ind = node.local_refs.len();
@@ -508,12 +508,9 @@ impl<'a> Lir<'a> {
         node.local_refs.push(is_ref);
         node.local_stack_inds.push(0);
 
-        self.add_next(LirNodeType::DeclVar { local_ind });
+        self.add_next(LirNodeType::DeclVar { local_ind, loc });
 
-        LirAccessVar::Local {
-            node_ind,
-            local_ind,
-        }
+        LirAccessVar::Local { node_ind, local_ind, }
     }
 
     //
@@ -835,7 +832,7 @@ impl<'a> Lir<'a> {
                                 let parent_children = &self.get_node(cur_node_ind).children;
                                 let mut decls = Vec::new();
                                 for &sib_ind in &parent_children[start_child..end_child] {
-                                    if let LirNodeType::DeclVar { local_ind } = self.get_node(sib_ind).node_type {
+                                    if let LirNodeType::DeclVar { local_ind, .. } = self.get_node(sib_ind).node_type {
                                         decls.push(LirAccessVar::Local {
                                             node_ind: cur_node_ind,
                                             local_ind,
@@ -932,8 +929,7 @@ impl<'a> Lir<'a> {
 
             match cur_node.node_type {
                 LirNodeType::Root if exited => {
-                    let loc = if let Some(last_child_node_ind) =
-                        self.get_node(0).children.last().cloned()
+                    let loc = if let Some(last_child_node_ind) = self.get_node(0).children.last().cloned()
                     {
                         self.node_loc(last_child_node_ind)
                     } else {
@@ -961,17 +957,17 @@ impl<'a> Lir<'a> {
                         let amount = to_u16(cur_node.local_refs.len(), loc, "stack_amount")?;
                         instructions.push(Instruction::StackLocals { amount, loc_ind });
                     }
-                    for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
-                        if is_ref {
-                            let stack_offset =
-                                cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
-                            let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
-                            instructions.push(Instruction::MakeStackVarRef {
-                                stack_offset,
-                                loc_ind,
-                            });
-                        }
-                    }
+                    // for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
+                    //     if is_ref {
+                    //         let stack_offset =
+                    //             cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
+                    //         let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
+                    //         instructions.push(Instruction::MakeStackVarRef {
+                    //             stack_offset,
+                    //             loc_ind,
+                    //         });
+                    //     }
+                    // }
                 }
                 LirNodeType::Block { loc, .. } if exited => {
                     let loc_ind = loc_inds.get(&loc)?;
@@ -1002,17 +998,17 @@ impl<'a> Lir<'a> {
                         let amount = to_u16(cur_node.local_refs.len(), loc, "stack_amount")?;
                         instructions.push(Instruction::StackLocals { amount, loc_ind });
                     }
-                    for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
-                        if is_ref {
-                            let stack_offset =
-                                cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
-                            let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
-                            instructions.push(Instruction::MakeStackVarRef {
-                                stack_offset,
-                                loc_ind,
-                            });
-                        }
-                    }
+                    // for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
+                    //     if is_ref {
+                    //         let stack_offset =
+                    //             cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
+                    //         let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
+                    //         instructions.push(Instruction::MakeStackVarRef {
+                    //             stack_offset,
+                    //             loc_ind,
+                    //         });
+                    //     }
+                    // }
                     block_start_instr_inds.insert(cur_node_ind, instructions.len());
                 }
                 LirNodeType::Function { func_ind, loc, .. } if exited => {
@@ -1074,17 +1070,17 @@ impl<'a> Lir<'a> {
                             });
                         }
                     }
-                    for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
-                        if is_ref {
-                            let stack_offset =
-                                cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
-                            let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
-                            instructions.push(Instruction::MakeStackVarRef {
-                                stack_offset,
-                                loc_ind,
-                            });
-                        }
-                    }
+                    // for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
+                    //     if is_ref {
+                    //         let stack_offset =
+                    //             cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
+                    //         let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
+                    //         instructions.push(Instruction::MakeStackVarRef {
+                    //             stack_offset,
+                    //             loc_ind,
+                    //         });
+                    //     }
+                    // }
                 }
                 LirNodeType::ToBlockStart {
                     cond,
@@ -1264,7 +1260,15 @@ impl<'a> Lir<'a> {
                         loc_ind,
                     });
                 }
-                LirNodeType::DeclVar { .. } => {}
+                LirNodeType::DeclVar { local_ind, loc  } => {
+                    let parent_node = &self.nodes[cur_node.parent.unwrap()];
+                    if parent_node.local_refs[local_ind] {
+                        let loc_ind = loc_inds.get(&loc)?;
+                        let stack_ind = parent_node.local_stack_inds[local_ind];
+                        let stack_offset = to_u16(cur_node.stack_size - stack_ind - 1, loc, "stack_offset")?;
+                        instructions.push(Instruction::MakeStackVarRef { stack_offset, loc_ind });
+                    }
+                }
                 LirNodeType::GetVar {
                     var,
                     allow_undefined,
@@ -1359,24 +1363,28 @@ impl<'a> Lir<'a> {
                     }
                     if let Some(decls) = goto_decls.get(&cur_node_ind) {
                         for &decl_var in decls {
-                            if let Some((stack_offset, is_ref)) =
-                                self.calc_var_stack_offset(decl_var, to_stack_size)
+                            if let Some((stack_offset, is_ref)) = self.calc_var_stack_offset(decl_var, to_stack_size)
                             {
                                 let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
                                 instructions.push(Instruction::ResultUndefined);
+                                // if is_ref {
+                                //     instructions.push(Instruction::SetStackVarDeref {
+                                //         stack_offset,
+                                //         init: true,
+                                //         allow_void: false,
+                                //         loc_ind,
+                                //     });
+                                // } else {
+                                //     instructions.push(Instruction::SetStackVar {
+                                //         stack_offset,
+                                //         allow_void: false,
+                                //         loc_ind,
+                                //     });
+                                // }
+                                instructions.push(Instruction::SetStackVar {stack_offset, allow_void: false, loc_ind, });
+
                                 if is_ref {
-                                    instructions.push(Instruction::SetStackVarDeref {
-                                        stack_offset,
-                                        init: true,
-                                        allow_void: false,
-                                        loc_ind,
-                                    });
-                                } else {
-                                    instructions.push(Instruction::SetStackVar {
-                                        stack_offset,
-                                        allow_void: false,
-                                        loc_ind,
-                                    });
+                                    instructions.push(Instruction::MakeStackVarRef { stack_offset, loc_ind, });
                                 }
                             }
                         }

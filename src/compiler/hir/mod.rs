@@ -696,10 +696,10 @@ fn predeclare_hir_seq<'a>(
     ctx: &mut HirToLirCtx<'a>,
 ) {
     for expr in exprs {
-        if let HirExpr::Func { var_id: Some(id), .. } = expr {
+        if let HirExpr::Func { var_id: Some(id), loc, .. } = expr {
             if !ctx.var_access.contains_key(id) {
                 let is_ref = ctx.var_is_ref(*id);
-                let access = lir.decl_local(is_ref);
+                let access = lir.decl_local(is_ref,*loc);
                 debug_assert_eq!(
                     access,
                     match ctx.resolution.vars[&id].storage {
@@ -862,7 +862,7 @@ fn lower_hir_expr<'a>(
         }
         HirExpr::VarDecl {id,init,loc,..} => {
             let is_ref = ctx.var_is_ref(*id);
-            let access = lir.decl_local(is_ref);
+            let access = lir.decl_local(is_ref,*loc);
             debug_assert_eq!(
                 access,
                 match ctx.resolution.vars[&id].storage {
@@ -1225,7 +1225,7 @@ fn lower_hir_expr<'a>(
                 if let Some(&(vararg_pid, _)) = params.last() {
                     let is_ref = ctx.var_is_ref(vararg_pid);
                     lir.result_vararg();
-                    let access = lir.decl_local(is_ref);
+                    let access = lir.decl_local(is_ref,*loc);
 
                     lir.set_var(access, false, *loc);
                     let prev = ctx.var_access.insert(vararg_pid, access);
@@ -1251,7 +1251,7 @@ fn lower_hir_expr<'a>(
                     existing
                 } else {
                     let is_ref = ctx.var_is_ref(*id);
-                    let access = lir.decl_local(is_ref);
+                    let access = lir.decl_local(is_ref,*loc);
                     debug_assert_eq!(
                         access,
                         match ctx.resolution.vars[&id].storage {

@@ -299,7 +299,7 @@ fn walk_seq(stmts: &[HirExpr<'_>], ctx: &mut ResolveCtx) {
                     for &(decl_idx, var_id) in &decl_history {
                         if decl_idx > label_idx && decl_idx < stmt_idx {
                             if let Some(meta) = ctx.vars.get_mut(&var_id) {
-                                meta.modified = true;
+                                meta.modified = false; //true;
                             }
                         }
                     }
