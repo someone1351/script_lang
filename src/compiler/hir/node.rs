@@ -29,8 +29,8 @@ pub enum HirExpr<'a> {
     Include(&'a str, Loc),
 
     // Resolved Variables (No shadowing, no string lookups)
-    LocalVar(VarId, Loc),
-    GlobalConst(&'a str, bool, Loc),
+    LocalVar{id:VarId,allow_undefined: bool,loc:Loc,}, // (VarId, Loc),
+    GlobalConst{name:&'a str, allow_undefined:bool, loc:Loc,}, //(&'a str, bool, Loc),
     VarDecl {
         id: VarId,
         name: &'a str,

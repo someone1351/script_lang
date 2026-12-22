@@ -41,8 +41,8 @@ fn fold_expr<'a>(expr: &mut HirExpr<'a>) {
         | HirExpr::Float(_, _)
         | HirExpr::String(_, _)
         | HirExpr::Include(_, _)
-        | HirExpr::LocalVar(_, _)
-        | HirExpr::GlobalConst(..)
+        | HirExpr::LocalVar{..}
+        | HirExpr::GlobalConst{..}
         | HirExpr::Break(_)
         | HirExpr::Continue(_)
         | HirExpr::Label(_, _, _)

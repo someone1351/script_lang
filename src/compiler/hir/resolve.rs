@@ -350,12 +350,12 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
         | HirExpr::Float(..)
         | HirExpr::String(..)
         | HirExpr::Include(..)
-        | HirExpr::GlobalConst(..)
+        | HirExpr::GlobalConst{..}
         | HirExpr::Break(..)
         | HirExpr::Continue(..)
         | HirExpr::Label(..)
         | HirExpr::Goto(..) => {}
-        HirExpr::LocalVar(id, _) => {
+        HirExpr::LocalVar{id,..} => {
             ctx.access_var(*id);
         }
         HirExpr::VarDecl {
@@ -387,11 +387,11 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
             walk_expr(expr, ctx);
         }
         HirExpr::ToString(expr, _) => {
-            ctx.push_node();
-            walk_expr(expr, ctx);
-            ctx.push_node();
-            ctx.pop_node();
-            ctx.pop_node();
+            ctx.push_node();                      // <-- matches 1st block_start
+            walk_expr(expr, ctx);                 // <-- walks `expr` at the same `node_ind`
+            ctx.push_node();                      // <-- matches 2nd block_start
+            ctx.pop_node();                       // <-- matches 2nd block_end
+            ctx.pop_node();                       // <-- matches 1st block_end
         }
         HirExpr::Binary { lhs, rhs, .. } => {
             walk_expr(lhs, ctx);
@@ -465,7 +465,7 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
             }
             walk_expr(rhs, ctx);
             if last_call_chain_ind.is_none() {
-                if let HirExpr::LocalVar(root_id, _) = base.as_ref() {
+                if let HirExpr::LocalVar{id:root_id,..} = base.as_ref() {
                     ctx.access_var(*root_id);
                     if let Some(meta) = ctx.vars.get_mut(root_id) {
                         meta.has_writeback = true;

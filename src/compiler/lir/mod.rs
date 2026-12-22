@@ -727,7 +727,6 @@ impl<'a> Lir<'a> {
 
     fn calc_labels_gotos(
         &mut self,
-        label_to_ends: &mut HashMap<usize, Vec<usize>>,
         goto_decls: &mut HashMap<usize, Vec<LirAccessVar<'a>>>,
     ) -> Result<(), LirCompileError> {
         let mut labels_stack: Vec<HashMap<usize, usize>> = vec![HashMap::new()];
@@ -795,7 +794,7 @@ impl<'a> Lir<'a> {
                                 }
 
                                 // Backward goto in the same scope: collect `DeclVar`s between label and goto
-                                let goto_node = self.get_node(goto_node_ind);
+                                // let goto_node = self.get_node(goto_node_ind);
                                 let label_node = self.get_node(label_node_ind);
                                 // if label_node.child_ind < goto_node.child_ind {
                                 //     let parent_ind = cur_node_ind;
@@ -904,7 +903,7 @@ impl<'a> Lir<'a> {
 
         let mut label_to_ends = HashMap::<usize, Vec<usize>>::new();
         let mut goto_decls = HashMap::<usize, Vec<LirAccessVar<'a>>>::new();
-        self.calc_labels_gotos(&mut label_to_ends, &mut goto_decls)?;
+        self.calc_labels_gotos( &mut goto_decls)?;
         self.validate_gotos()?;
         self.validate_block_tos()?;
         self.calc_stack();

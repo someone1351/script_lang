@@ -224,8 +224,8 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         AstExpr::Include(p, l) => Ok(HirExpr::Include(p, *l)),
 
         AstExpr::Var(name, loc) => Ok(match ctx.lookup_var(name) {
-            Some(id) => HirExpr::LocalVar(id, *loc),
-            None => HirExpr::GlobalConst(name, false, *loc),
+            Some(id) => HirExpr::LocalVar{id, allow_undefined:false,loc:*loc},
+            None => HirExpr::GlobalConst{ name, allow_undefined: false, loc: *loc },
         }),
 
         AstExpr::Unary { op, expr, loc } => Ok(HirExpr::Unary {
@@ -318,7 +318,7 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             if let Some(op) = compound_op {
                 rhs_hir = HirExpr::Binary {
                     op,
-                    lhs: Box::new(HirExpr::LocalVar(id, *name_loc)),
+                    lhs: Box::new(HirExpr::LocalVar{id, allow_undefined:false, loc:*name_loc}),
                     rhs: Box::new(rhs_hir),
                     loc: *op_loc,
                 };
@@ -413,8 +413,8 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                 branches: vec![(
                     HirExpr::Binary {
                         op: cmp_op,
-                        lhs: Box::new(HirExpr::LocalVar(var_id, *loc)),
-                        rhs: Box::new(HirExpr::LocalVar(limit_id, *loc)),
+                        lhs: Box::new(HirExpr::LocalVar{id:var_id, allow_undefined:false, loc:*loc}),
+                        rhs: Box::new(HirExpr::LocalVar{id:limit_id, allow_undefined:false, loc:*loc}),
                         loc: *loc,
                     },
                     vec![HirExpr::Break(*loc)],
@@ -427,7 +427,7 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                 id: var_id,
                 rhs: Box::new(HirExpr::Binary {
                     op: "add",
-                    lhs: Box::new(HirExpr::LocalVar(var_id, *loc)),
+                    lhs: Box::new(HirExpr::LocalVar{id:var_id, allow_undefined:false,loc:*loc}),
                     rhs: Box::new(HirExpr::Int(1, *loc)),
                     loc: *loc,
                 }),
@@ -511,7 +511,7 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             }
             if let Some(id) = ctx.lookup_var(name) {
                 Ok(HirExpr::CallVal {
-                    callee: Box::new(HirExpr::LocalVar(id, *loc)),
+                    callee: Box::new(HirExpr::LocalVar{id, allow_undefined:false,loc:*loc}),
                     call_name: Some(name),
                     args: hargs,
                     loc: *loc,
@@ -606,6 +606,12 @@ fn lower_ast_format<'a>(
                 acc = append_str(acc, HirExpr::String(Cow::Borrowed(t), loc), loc);
             }
             FormatArg::Positional { expr, loc: ploc } => {
+                // let mut hexpr = lower_ast_expr(expr, ctx)?;
+                // if let HirExpr::LocalVar { allow_undefined, .. } | HirExpr::GlobalConst { allow_undefined, .. } = &mut hexpr {
+                //     *allow_undefined = true;
+                // }
+                // let s = HirExpr::ToString(Box::new(hexpr), *ploc);
+
                 let s = HirExpr::ToString(Box::new(lower_ast_expr(expr, ctx)?), *ploc);
                 acc = append_str(acc, s, *ploc);
             }
@@ -615,8 +621,8 @@ fn lower_ast_format<'a>(
                 chain,
             } => {
                 let mut cur = match ctx.lookup_var(name) {
-                    Some(id) => HirExpr::LocalVar(id, *vloc),
-                    None => HirExpr::GlobalConst(name, true, *vloc),
+                    Some(id) => HirExpr::LocalVar{id, allow_undefined:true,loc:*vloc},
+                    None => HirExpr::GlobalConst{name, allow_undefined:true, loc:*vloc},
                 };
                 for step in chain {
                     let access = match step {
@@ -853,11 +859,11 @@ fn lower_hir_expr<'a>(
         HirExpr::Float(v, _) => lir.result_float(*v),
         HirExpr::String(v, loc) => lir.result_string(v, *loc),
         HirExpr::Include(path, loc) => lir.include(path, *loc),
-        HirExpr::LocalVar(id, loc) => {
+        HirExpr::LocalVar{id, loc,allow_undefined} => {
             let var = ctx.lookup_var_access(*id);
-            lir.get_var(var, true, *loc);
+            lir.get_var(var, *allow_undefined, *loc);
         }
-        HirExpr::GlobalConst(name, allow_undefined, loc) => {
+        HirExpr::GlobalConst{name, allow_undefined, loc} => {
             lir.get_var(LirAccessVar::Const{name}, *allow_undefined, *loc);
         }
         HirExpr::VarDecl {id,init,loc,..} => {
@@ -1086,7 +1092,7 @@ fn lower_hir_expr<'a>(
             }
 
             if last_call_chain_ind.is_none() {
-                if let HirExpr::LocalVar(root_id, root_loc) = base.as_ref() {
+                if let HirExpr::LocalVar{id:root_id, loc:root_loc, ..} = base.as_ref() {
                     let root_var = ctx.lookup_var_access(*root_id);
                     lir.goto(JmpCond::Void, wb_end_label, *root_loc);
                     lir.set_var(root_var, true, *root_loc); //set root
