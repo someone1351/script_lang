@@ -1,9 +1,9 @@
 
 #[derive(Debug,Clone)]
 pub struct LirCapture<'a> {
-    // pub name : &'a str,
-    pub name : SymbolId<'a>,
-    pub var : LirAccessVar, //<'a>,
+    // // pub name : &'a str,
+    // pub name : SymbolId<'a>,
+    pub var : LirAccessVar<'a>,
     pub stack_ind : usize,
     pub is_ref: bool, //google
 }
@@ -11,9 +11,10 @@ pub struct LirCapture<'a> {
 #[derive(Debug,Clone)]
 pub struct LirFuncParam<'a> {
     pub name : &'a str,
-    pub captured : bool,
+    // pub captured : bool,
     pub stack_ind : usize,
-    pub modified : bool, //never used?
+    // pub modified : bool, //never used?
+    pub is_ref: bool, //google new
 }
 
 #[derive(Debug,Clone)]
@@ -45,8 +46,10 @@ pub struct LirFunc<'a> {
 // }
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum LirAccessVar { //<'a>
-    None,
+pub enum LirAccessVar<'a> { //
+    // None
+    //     { node_ind: usize, local_ind: usize } //google new
+    //     ,
     // // OuterGlobal,
     // Global, //{name:&'a str}, //in env
     // // GlobalDecl,
@@ -71,6 +74,11 @@ pub enum LirAccessVar { //<'a>
         func_ind:usize,
         capture_ind:usize,
     }, //refers to capture "param" (not a param or a local var in the current scope that has been captured) that is passed to a func
+    Const {
+        // name_ind: Option<usize>,
+        name:&'a str,
+
+    },
 }
 
 

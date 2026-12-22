@@ -65,6 +65,7 @@ pub enum HirExpr<'a> {
     CallMethod {
         name: &'a str,
         args: Vec<HirExpr<'a>>,
+        const_fallback: bool,
         loc: Loc,
     },
     CallVal {

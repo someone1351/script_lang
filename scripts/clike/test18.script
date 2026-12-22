@@ -1,13 +1,3 @@
-
-fn abc() {
-    println("'x is {x}, {}'",x)
-
-}
-abc()
-var x;
-
-fn def(a ...) {
-    println(a)
-}
-
-def(1,2,3,4,555)
+var a=[1,2,3]
+a[0]
+[1]

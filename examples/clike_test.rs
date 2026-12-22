@@ -119,7 +119,8 @@ pub fn test_script3<P: AsRef<Path> >(path: P,debug_compile: bool,  ) {
 
     let Some(builds)=compile_path1(path,debug_compile,) else {return;};
     let mut gc_scope = GcScope::new();
-    let lib_scope = LibScope::new_full();
+    let mut lib_scope = LibScope::new_full();
+    lib_scope.insert_constant("myconst", Value::custom_unmanaged_mut(Dict::default()));
 
     let start_time = std::time::Instant::now();
     {

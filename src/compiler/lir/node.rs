@@ -2,21 +2,26 @@
 
 // use super::super::super::build::*;
 use super::node_type::*;
-use super::misc::*;
 
 
 #[derive(Debug,Clone)]
 pub struct LirNode<'a> {
     pub node_type : LirNodeType<'a>,
 
-    // pub last_stack_size : usize,
-    // pub stack_size : usize,
-    // pub relative_stack_var_size : usize,
-    // pub relative_stack_push_size : usize,
+    // // pub last_stack_size : usize,
+    // // pub stack_size : usize,
+    // // pub relative_stack_var_size : usize,
+    // // pub relative_stack_push_size : usize,
 
-    // pub local_node_inds : Vec<usize>, //[node_ind]
-    // pub local_decl_inds : HashMap<usize,usize>, //[node_ind]=body_local_ind
-    pub local_decls : Vec<LirLocalDecl<'a>>,
+    // // pub local_node_inds : Vec<usize>, //[node_ind]
+    // // pub local_decl_inds : HashMap<usize,usize>, //[node_ind]=body_local_ind
+    // pub local_decls : Vec<LirLocalDecl<'a>>,
+
+    //google new
+    pub local_refs: Vec<bool>, // length == local_decls_num; true if MakeStackVarRef is needed
+    pub local_stack_inds: Vec<usize>, // populated in calc_stack //local's ind on the stack
+
+    //
     pub stack_pushed_num : usize,
     pub last_stack_size : usize, //size before locals etc declared?
     pub stack_size : usize, //size after locals etc declared
@@ -48,12 +53,17 @@ impl<'a> LirNode<'a> {
 
             children : Vec::new(),
 
-            // local_node_inds : Vec::new(),
-            // local_decl_inds : HashMap::new(),
-            local_decls : Vec::new(),
+            // // local_node_inds : Vec::new(),
+            // // local_decl_inds : HashMap::new(),
+            // local_decls : Vec::new(),
+
+            local_refs: Default::default(),
+            local_stack_inds: Default::default(),
+
             stack_pushed_num: 0,
             stack_size:0,
             last_stack_size:0,
+
 
             // last_stack_size : 0,
             // stack_size : 0,

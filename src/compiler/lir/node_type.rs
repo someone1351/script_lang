@@ -37,18 +37,23 @@ pub enum LirNodeType<'a> {
         loc: Loc,
     },
 
+    DeclVar { local_ind: usize },
+
     // GotoVar{go_var_ind:usize,anon_id:Option<usize>},
     Goto{
-        // label:&'a str,anon_id:Option<usize>,
-        name:SymbolId<'a>,
+        // // label:&'a str,anon_id:Option<usize>,
+        // name:SymbolId<'a>,
         cond:JmpCond,label_node_ind:Option<usize>,
         loc: Loc,
+
+        id: usize, //google new
     },
     // GotoUp{label:&'a str,anon:bool,},
     // GotoDown{label:&'a str,anon:bool,},
     Label{
-        // label:&'a str,anon_id:Option<usize>,
-        name:SymbolId<'a>,
+        // // label:&'a str,anon_id:Option<usize>,
+        // name:SymbolId<'a>,
+        id: usize, //google new
         loc: Loc,
     },
 
@@ -80,6 +85,7 @@ pub enum LirNodeType<'a> {
     //
     CallMethod{
         name:&'a str,params_num:usize,
+        const_fallback: bool,
         is_tail: bool, //gooogle says so
         loc: Loc,
     },
@@ -104,67 +110,70 @@ pub enum LirNodeType<'a> {
     },
 
 
-    // DeclGlobalVar{name:&'a str},
-    // DeclLocalVar{name:&'a str, local_ind:usize}, //, captured:bool
-    // DeclLocalVararg{name:&'a str, local_ind:usize}, //, captured:bool
+    // // DeclGlobalVar{name:&'a str},
+    // // DeclLocalVar{name:&'a str, local_ind:usize}, //, captured:bool
+    // // DeclLocalVararg{name:&'a str, local_ind:usize}, //, captured:bool
 
-    // GetStackVar{stack_var:LirStackVar, deref_on_ref:bool, name:&'a str}, //var,deref_on_ref
-    // GetGlobalVar(&'a str),
+    // // GetStackVar{stack_var:LirStackVar, deref_on_ref:bool, name:&'a str}, //var,deref_on_ref
+    // // GetGlobalVar(&'a str),
 
-    // SetStackVar{stack_var:LirStackVar, name:&'a str},
-    // SetGlobalVar(&'a str),
+    // // SetStackVar{stack_var:LirStackVar, name:&'a str},
+    // // SetGlobalVar(&'a str),
 
-    // CallStackVar{stack_var:LirStackVar,params_num:usize, name:&'a str},
-    // CallGlobal{name:&'a str,params_num:usize},
+    // // CallStackVar{stack_var:LirStackVar,params_num:usize, name:&'a str},
+    // // CallGlobal{name:&'a str,params_num:usize},
 
-    // DeclGlobalVar{name:&'a str,},
-    // DeclParamVar{name:&'a str,func_ind:usize,param_ind:usize,},
-    // Local{local_ind:usize,},
+    // // DeclGlobalVar{name:&'a str,},
+    // // DeclParamVar{name:&'a str,func_ind:usize,param_ind:usize,},
+    // // Local{local_ind:usize,},
 
-    DeclVarStart{
-        // name:&'a str,decl:LirDeclVar,anon_id:Option<usize>
-        local_ind: usize,
-    }, //the anon_id is actually an id for each "cmd" used,
-    DeclVarEnd{
-        // name:&'a str,decl:LirDeclVar,anon_id:Option<usize>
-        local_ind: usize,
-    },
+    // DeclVarStart{
+    //     // name:&'a str,decl:LirDeclVar,anon_id:Option<usize>
+    //     local_ind: usize,
+    // }, //the anon_id is actually an id for each "cmd" used,
+    // DeclVarEnd{
+    //     // name:&'a str,decl:LirDeclVar,anon_id:Option<usize>
+    //     local_ind: usize,
+    // },
     GetVar{
-        // name:&'a str,anon_id:Option<usize>,
-        name:SymbolId<'a>,
-        var:LirAccessVar,allow_undefined:bool,
+        // // name:&'a str,anon_id:Option<usize>,
+        // name:SymbolId<'a>,
+        var:LirAccessVar<'a>,
+        allow_undefined:bool,
         loc: Loc,
+
     }, //,no_deref:bool
     SetVar{
-        // name:&'a str,anon_id:Option<usize>,
-        name:SymbolId<'a>,
-        var:LirAccessVar,
-        is_init:bool, //google // from decl init
-        ignore_const:bool,
-        is_writeback:bool, //google
+        // // name:&'a str,anon_id:Option<usize>,
+        // name:SymbolId<'a>,
+        var:LirAccessVar<'a>,
+        // // is_init:bool, //google // from decl init
+        // ignore_const:bool,
+        // is_writeback:bool, //google
+        allow_void:bool,
         loc: Loc,
     },
-    CallVarOrMethod{
-        name:&'a str,
-        // anon_id:Option<usize>,
-        params_num:usize,var:LirAccessVar,
-        is_tail: bool, //gooogle says so
-        loc: Loc,
-    },
+    // CallVarOrMethod{
+    //     name:&'a str,
+    //     // anon_id:Option<usize>,
+    //     params_num:usize,var:LirAccessVar,
+    //     is_tail: bool, //gooogle says so
+    //     loc: Loc,
+    // },
 
-    GetVarOrCallMethod{
-        name:&'a str,
-        var:LirAccessVar,
-        is_tail: bool, //gooogle says so
-        loc: Loc,
-    },
-    //
-    //for dynamic scoping ...
-    // ScopePush,
-    // ScopePop,
-    //ScopeVar(&'a str), //name
+    // GetVarOrCallMethod{
+    //     name:&'a str,
+    //     var:LirAccessVar,
+    //     is_tail: bool, //gooogle says so
+    //     loc: Loc,
+    // },
+    // //
+    // //for dynamic scoping ...
+    // // ScopePush,
+    // // ScopePop,
+    // //ScopeVar(&'a str), //name
 
-    // SetField{is_field_symbol:bool,is_last: bool},
-    // GetField{is_field_symbol:bool},
+    // // SetField{is_field_symbol:bool,is_last: bool},
+    // // GetField{is_field_symbol:bool},
 }
 

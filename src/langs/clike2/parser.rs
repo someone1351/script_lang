@@ -87,6 +87,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         let tok = self.tokens.get(self.pos)?;
         self.last_loc = tok.end_loc;
         self.pos += 1;
+        self.ate_eol = false;
         Some(tok)
     }
 
@@ -728,11 +729,12 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                     },
                     None => return Err(self.expected("field")),
                 }
-            } else if let Some(lbrack_loc) = self.eat_symbol(MySymbol::LBracket) {
+            } else if !self.has_leading_eol() && self.check_symbol(MySymbol::LBracket) {
+                let lbrack_loc = self.eat_symbol(MySymbol::LBracket).unwrap();
                 let idx_expr = self.parse_expr()?;
                 self.expect_symbol(MySymbol::RBracket, "closing square bracket")?;
                 chain.push(AccessStep::Index(idx_expr, lbrack_loc));
-            } else if self.check_symbol(MySymbol::LParen) {
+            } else if !self.has_leading_eol() && self.check_symbol(MySymbol::LParen) {
                 let loc = self.cur_loc();
                 let args = self.parse_call_args()?;
                 chain.push(AccessStep::Call(args, loc));
@@ -933,4 +935,10 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         self.expect_symbol(MySymbol::RBrace, "closing brace")?;
         Ok(AstExpr::Dict(entries, loc))
     }
+
+    #[inline]
+    fn has_leading_eol(&self) -> bool {
+        self.ate_eol || matches!(self.peek_raw().map(|t| &t.token_type), Some(TokenType::Eol))
+    }
+
 }

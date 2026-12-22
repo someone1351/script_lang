@@ -191,9 +191,9 @@ FieldIndexCall = ( Field Call ) @call_field
 
 Field       = "." ( Int @field_index | Identifier @field_name ) !expect("field") ;
 
-Index       = "[" Expr "]" !expect("closing square bracket") ;
+Index       = !Eol "[" Expr "]" !expect("closing square bracket") ;
 
-Call        = ( "(" (
+Call        = !Eol ( "(" (
                     ( Expr ( "," Expr )* ","? )?
                     ")"
                 ) !expect("closing bracket")
@@ -246,4 +246,4 @@ Quick Notes for Future Parser Generation
 	• Identifier at statement start can be SetVar (id = ...), SetField / SetIndex (id.x[0] = ...), call_func (id(...)), or a bare expression (id, id + 1, id.x()).
 	• { at statement start is always a Block (Stmt checks Expr, and inside Val, Dict comes before Block—Wait: in Val, Dict is tried before Block! So {} or { a: 1 } parses as Dict, while { stmt... } falls back to Block).
 3. Unary +: In Prefixes, + is matched without a group tag (a no-op), while - (@neg), ! (@not), and ~ (@bit_not) emit unary calls in right-to-left order.
-4. Newline (Eol) trimming: Outside of `End`, `Eol` tokens are treated as insignificant whitespace and skipped automatically between tokens (e.g., inside `if ... { ... } \n else { ... }`, binary expressions, call arguments, arrays, and dicts). `Eol` is only significant as a statement separator in `End`.
+4. Newline (Eol) trimming: Outside of `End`, `Eol` tokens are treated as insignificant whitespace and skipped automatically between tokens (e.g., inside `if ... { ... } \n else { ... }`, binary expressions, call arguments, arrays, and dicts), EXCEPT before postfix `Index` (`[`) and `Call` (`(`), where a leading `Eol` terminates the postfix chain so `[...]` and `(...)` at the start of a new line parse as a new statement. `Eol` is otherwise significant as a statement separator in `End`.

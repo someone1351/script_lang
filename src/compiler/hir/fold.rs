@@ -165,7 +165,7 @@ fn fold_expr<'a>(expr: &mut HirExpr<'a>) {
             }
         }
 
-        HirExpr::CallMethod { name, args, loc } => {
+        HirExpr::CallMethod { name, args, loc, .. } => {
             fold_constants(args);
             let loc = *loc;
             if *name == "string" && args.len() == 1 {
