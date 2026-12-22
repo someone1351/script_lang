@@ -1,15 +1,9 @@
-var step = 0;
+var i = 0;
 var funcs = [];
-
-label loop_start:
-    var x = step * 10;
-    funcs.push(fn(){x});
-
-    x*=2;
-
-    step += 1;
-    if step < 3 {
-        goto loop_start;
-    }
-
+while i < 3 {
+    var x = i * 10;
+    funcs.push(fn() { x });
+    x *= 2;
+    i += 1;
+}
 string([funcs[0](), funcs[1](), funcs[2]()])
