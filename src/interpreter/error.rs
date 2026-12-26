@@ -28,7 +28,7 @@ pub enum MachineErrorType{
     // BoundFuncNotFound(String),
     MethodNotFound(String,Vec<String>),
     FieldNotFound(String,Vec<String>),
-    MethodOrGlobalVarNotFound(String),
+    // MethodOrGlobalVarNotFound(String),
     MethodRunError(String), //msg //Option<String>, Option<Vec<String>>,
     // InvalidFunctionParamsNum(usize), //req params num
     IncludeResolveError(Arc<PathBuf>),

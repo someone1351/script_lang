@@ -91,35 +91,68 @@ impl Build {
             }
 
             Instruction::ResultSymbol(ind) => format!("ResultSymbol({})", sym(*ind)),
-            Instruction::GetConst { symbol_ind, .. } => {
-                format!("GetConst {{ symbol: {} }}", sym(*symbol_ind))
+            Instruction::GetConst { symbol_ind,allow_undefined,  .. } => {
+                format!("GetConst {{ symbol: {}, allow_undefined: {allow_undefined} }}", sym(*symbol_ind))
             }
-            Instruction::CallMethod {
-                symbol_ind,
-                params_num,
-                const_fallback,
-                is_tail,
-                is_try,
-                ..
+            // Instruction::CallMethod {
+            //     symbol_ind,
+            //     params_num,
+            //     const_fallback,
+            //     is_tail,
+            //     is_try,
+            //     ..
 
-            } => format!(
-                "CallMethod {{ symbol: {}, params_num: {params_num}, const_fallback: {const_fallback}, is_tail: {is_tail}, is_try: {is_try} }}",
-                sym(*symbol_ind)
-            ),
+            // } => format!(
+            //     "CallMethod {{ symbol: {}, params_num: {params_num}, const_fallback: {const_fallback}, is_tail: {is_tail}, is_try: {is_try} }}",
+            //     sym(*symbol_ind)
+            // ),
             Instruction::CallResult {
                 params_num,
                 call_name_ind,
                 is_tail,
+                // loc_ind,
+                use_method,
+                use_result,
+                throw_error,
+                pop_params,
+                // is_try,
                 ..
+
+
 
             } => {
                 let name = call_name_ind
                     .map(sym)
                     .unwrap_or_else(|| "None".to_string());
                 format!(
-                    "CallResult {{ params_num: {params_num}, call_name: {name}, is_tail: {is_tail} }}"
+                    "CallResult {{ params_num: {params_num}, call_name: {name}, is_tail: {is_tail}, use_method:{use_method}, use_result:{use_result}, throw_error:{throw_error}, pop_params:{pop_params} }}"
                 )
             }
+            Instruction::ResolveMethod {
+                symbol_ind,
+                params_num,
+                ..
+            } => format!(
+                "ResolveMethod {{ symbol: {}, params_num: {params_num} }}",
+                sym(*symbol_ind)
+            ),
+            // Instruction::MethodError {
+            //     symbol_ind,
+            //     params_num,
+            //     is_global_fallback,
+            //     ..
+            // } => format!(
+            //     "MethodError {{ symbol: {}, params_num: {params_num}, is_global_fallback: {is_global_fallback} }}",
+            //     sym(*symbol_ind)
+            // ),
+            Instruction::CopyResult { .. } => "CopyResult".to_string(),
+            Instruction::CopyStackOffset {
+                stack_offset,
+                check_method,
+                ..
+            } => format!(
+                "CopyStackOffset {{ stack_offset: {stack_offset}, check_method: {check_method} }}"
+            ),
 
             other => format!("{other:?}"),
         }
@@ -190,8 +223,17 @@ impl Build {
             | Instruction::StackRotLeft { loc_ind }
             | Instruction::StackDup { loc_ind }
             | Instruction::GetConst { loc_ind, .. }
-            | Instruction::CallMethod { loc_ind, .. }
-            | Instruction::CallResult { loc_ind, .. } => *loc_ind as usize,
+            // | Instruction::CallMethod { loc_ind, .. }
+            | Instruction::CallResult { loc_ind, .. }
+
+            // |Instruction::MethodError { loc_ind,.. }
+            |Instruction::CopyResult { loc_ind }
+            |Instruction::CopyStackOffset {loc_ind, .. }
+            |Instruction::ResolveMethod { loc_ind, .. }
+
+            => *loc_ind as usize,
+
+
             _ => return None,
         };
         self.locs.get(loc_ind).copied()

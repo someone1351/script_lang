@@ -45,6 +45,7 @@ pub enum JmpCond {
     Undefined,NotUndefined,
     Nil, NotNil,
     Void,NotVoid,
+    HasMethod,HasNotMethod,
 }
 
 impl JmpCond {
@@ -60,6 +61,9 @@ impl JmpCond {
 
             Self::Void => Self::NotVoid,
             Self::NotVoid => Self::Void,
+
+            Self::HasMethod => Self::HasNotMethod,
+            Self::HasNotMethod => Self::HasMethod,
         }
     }
 }
@@ -99,22 +103,49 @@ pub enum Instruction {
     StackRotLeft{loc_ind:u32,},
     StackDup{loc_ind:u32,},
 
-    GetConst{symbol_ind: SymbolInd,loc_ind:u32, },
-
-    CallMethod {
-        symbol_ind: SymbolInd,
-        params_num: u16,
-        const_fallback: bool,
-        is_tail: bool,
-        is_try: bool,
-        loc_ind:u32,
+    GetConst{
+        symbol_ind: SymbolInd,loc_ind:u32,
+        allow_undefined: bool, //rename to is_try
     },
+
+    // CallMethod {
+    //     symbol_ind: SymbolInd,
+    //     params_num: u16,
+    //     const_fallback: bool,
+    //     is_tail: bool,
+    //     is_try: bool,
+    //     loc_ind:u32,
+    // },
     CallResult {
         params_num: u16,
         call_name_ind: Option<SymbolInd>,
         is_tail: bool,
         loc_ind:u32,
+        // is_try: bool, //pop params or not
+
+        pop_params:bool,
+        use_method: bool,
+        use_result: bool,
+        throw_error: bool,
     },
 
-
+    ResolveMethod {
+        symbol_ind: SymbolInd,
+        params_num: u16,
+        loc_ind: u32,
+    },
+    // MethodError {
+    //     symbol_ind: SymbolInd,
+    //     params_num: u16,
+    //     is_global_fallback: bool,
+    //     loc_ind: u32,
+    // },
+    CopyResult {
+        loc_ind: u32,
+    },
+    CopyStackOffset {
+        stack_offset: u16,
+        check_method: bool,
+        loc_ind: u32,
+    },
 }

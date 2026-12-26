@@ -36,7 +36,8 @@ pub fn test_script<P:AsRef<Path>>(path:P,debug_compile:bool,) {
 
     //
     {
-        let mut machine = Machine::new_simple(&mut gc_scope,&lib_scope,   );
+        let mut state=MachineState::default();
+        let mut machine = Machine::new_simple(&mut state,&mut gc_scope,&lib_scope,   );
 
 
         let res=machine.run_build(&build.unwrap());

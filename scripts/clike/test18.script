@@ -1,5 +1,2 @@
-var x = 1;
-goto skip;
-x = 999;
-label skip:
-x
+var d= {a:fn(a){a+1}}
+d.a(3)

@@ -43,6 +43,11 @@ pub enum LirCompileErrorType {
     InvalidIncludePath(String), //google says so
     PushValuesNotZero(usize),
     LocLimitReached,
+    GotoStackMismatch { from: usize, to: usize },
+    GotoStackUnderflow { min_pushed: usize, label_pushed: usize },
+    GotoCrossBlockWithStack { pushed: usize },
+    BlockToWithStack { pushed: usize },
+
 }
 
 

@@ -2909,7 +2909,7 @@ impl<'a> Lir<'a> {
         match &mut self.get_node_mut(target_ind).node_type {
             LirNodeType::CallMethod { is_tail, .. }
             // | LirNodeType::TryCallMethod { is_tail, .. }
-            | LirNodeType::CallResult { is_tail, .. }
+            | LirNodeType::CallResult { is_tail,pop_params:true, .. }
             | LirNodeType::CallVarOrMethod { is_tail, .. }
             | LirNodeType::GetVarOrCallMethod { is_tail, .. } => {
                 *is_tail = true;

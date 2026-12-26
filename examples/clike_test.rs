@@ -125,7 +125,8 @@ pub fn test_script3<P: AsRef<Path> >(path: P,debug_compile: bool,  ) {
     let start_time = std::time::Instant::now();
     {
 
-        let mut machine = Machine::new_simple(&mut gc_scope, &lib_scope,   );
+        let mut state=MachineState::default();
+        let mut machine = Machine::new_simple(&mut state,&mut gc_scope, &lib_scope,   );
 
         machine.set_includer(|include_path: &Path| builds.includes.get(include_path).cloned());
 
@@ -310,8 +311,10 @@ pub fn test_closure_optimizations() {
     let mut gc_scope = GcScope::new();
     let lib_scope = LibScope::new_full();
     {
-        let mut machine = Machine::new_simple(&mut gc_scope, &lib_scope);
-        let res = machine.run_build(&build).expect("runtime failed");
+        let mut state=MachineState::default();
+        let mut machine = Machine::new_simple(&mut state,&mut gc_scope, &lib_scope);
+        let RunStatus::Finished(res) = machine.run_build(&build).expect("runtime failed") else {panic!("");};
+
         let dict = res.as_custom().data_clone::<Dict>().unwrap();
         let get = |k: &str| dict.0.get(&libs::dict::ValueKey::String(StringVal::new(k))).unwrap().clone();
 
@@ -347,17 +350,17 @@ pub fn test_closure_optimizations() {
 
 fn main() {
 
-    // let path=PathBuf::from("scripts/clike/test_suite.script");
-    // println!("\n======= old compiler ======= ");
-    // test_script3(&path,false,false);
-    // println!("\n======= new compiler ======= ");
-    test_script3("scripts/clike/test_suite.script",false,);
-    println!("");
+    // // let path=PathBuf::from("scripts/clike/test_suite.script");
+    // // println!("\n======= old compiler ======= ");
+    // // test_script3(&path,false,false);
+    // // println!("\n======= new compiler ======= ");
+    // test_script3("scripts/clike/test_suite.script",false,);
+    // println!("");
 
-    // let path=PathBuf::from("scripts/clike/test18.script");
-    // println!("\n======= old compiler ======= ");
-    // test_script3(&path,false,false);
-    // println!("\n======= new compiler ======= ");
+    // // let path=PathBuf::from("scripts/clike/test18.script");
+    // // println!("\n======= old compiler ======= ");
+    // // test_script3(&path,false,false);
+    // // println!("\n======= new compiler ======= ");
     test_script3("scripts/clike/test18.script",false,);
     println!("");
 

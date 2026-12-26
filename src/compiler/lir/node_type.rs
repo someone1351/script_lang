@@ -83,24 +83,29 @@ pub enum LirNodeType<'a> {
     // GetGlobalVarRef{name:&'a str},
 
     //
-    CallMethod{
-        name:&'a str,params_num:usize,
-        const_fallback: bool,
-        is_tail: bool, //gooogle says so
-        loc: Loc,
-    },
-    TryCallMethod{
-        name:&'a str,params_num:usize,
-        is_tail: bool, //gooogle says so
-        loc: Loc,
-    },
+    // CallMethod{
+    //     name:&'a str,params_num:usize,
+    //     const_fallback: bool,
+    //     is_tail: bool, //gooogle says so
+    //     loc: Loc,
+    // },
+    // TryCallMethod{
+    //     name:&'a str,params_num:usize,
+    //     is_tail: bool, //gooogle says so
+    //     loc: Loc,
+    // },
     // CallMethodOrResult{name:&'a str,params_num:usize},
     // CallField{params_num:usize, },
     // HasMethod{name:&'a str,},
     CallResult{
         params_num:usize, call_name: Option<&'a str>,
         is_tail: bool, //gooogle says so
+        // is_try: bool,
         loc: Loc,
+        pop_params:bool,
+        use_method: bool,
+        use_result: bool,
+        throw_error: bool,
     },
 
     //
@@ -175,5 +180,25 @@ pub enum LirNodeType<'a> {
 
     // // SetField{is_field_symbol:bool,is_last: bool},
     // // GetField{is_field_symbol:bool},
+
+    ResolveMethod {
+        name: &'a str,
+        params_num: usize,
+        loc: Loc,
+    },
+    // MethodError {
+    //     name: &'a str,
+    //     params_num: usize,
+    //     is_global_fallback: bool,
+    //     loc: Loc,
+    // },
+    CopyResult {
+        loc: Loc,
+    },
+    CopyStackOffset {
+        stack_offset: usize,
+        check_method: bool,
+        loc: Loc,
+    },
 }
 

@@ -36,7 +36,8 @@ pub use lib_scope::LibScope;
 
 
 pub use func_context::FuncContext;
-
+pub use machine::state::MachineState;
+pub use machine::RunStatus;
 pub use data::*;
 
 // pub use libs::array::Array;

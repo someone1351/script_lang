@@ -1,5 +1,5 @@
 use std::path::Path;
-use crate::build::Loc;
+use crate::{build::Loc, langs::tiny::lexer::Lexer};
 use super::error::CompileError;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -22,58 +22,6 @@ pub(super) enum TokenType<'t> {
 pub(super) struct Token<'t> {
     pub kind: TokenType<'t>,
     pub loc: Loc,
-}
-
-struct Lexer<'p, 't> {
-    src: &'t str,
-    path: Option<&'p Path>,
-    byte_pos: usize,
-    pos: usize,
-    row: usize,
-    col: usize,
-}
-
-impl<'p, 't> Lexer<'p, 't> {
-    fn new(src: &'t str, path: Option<&'p Path>) -> Self {
-        Self {
-            src,
-            path,
-            byte_pos: 0,
-            pos: 0,
-            row: 1,
-            col: 1,
-        }
-    }
-
-    fn loc(&self) -> Loc {
-        Loc {
-            pos: self.pos,
-            row: self.row,
-            col: self.col,
-            byte_pos: self.byte_pos,
-        }
-    }
-
-    fn err<T>(&self, loc: Loc, msg: impl Into<String>) -> Result<T, CompileError<'p, 't>> {
-        Err(CompileError::syntax(self.src, self.path, loc, msg))
-    }
-
-    fn peek(&self) -> Option<char> {
-        self.src[self.byte_pos..].chars().next()
-    }
-
-    fn bump(&mut self) -> Option<char> {
-        let c = self.peek()?;
-        self.byte_pos += c.len_utf8();
-        self.pos += 1;
-        if c == '\n' {
-            self.row += 1;
-            self.col = 1;
-        } else {
-            self.col += 1;
-        }
-        Some(c)
-    }
 }
 
 pub(super) fn tokenise<'p, 't>(

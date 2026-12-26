@@ -786,38 +786,118 @@ fn lower_hir_step<'a>(
             }
 
             lir.get_var(self_var, true, *loc);
-            lir.call_result(args.len(), None, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_result(args.len(), None, true,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
-        HirAccessStep::CallField(field_name, args, loc) => {
-            lir.block_start(None, *loc);
+        // HirAccessStep::CallField(field_name, args, loc) => {
+        //     lir.block_start(None, *loc);
 
-            let self_var = lir.alloc_temp();
-            lir.set_var(self_var, true, *loc);
+        //     let self_var = lir.alloc_temp();
+        //     lir.set_var(self_var, true, *loc);
 
-            lir.block_start(None, *loc);
+        //     lir.block_start(None, *loc);
 
-            for arg in args.iter().rev() {
-                lower_hir_expr(arg, lir, ctx)?;
-                lir.stack_param_push(*loc);
-            }
+        //     for arg in args.iter().rev() {
+        //         lower_hir_expr(arg, lir, ctx)?;
+        //         lir.stack_param_push(*loc);
+        //     }
 
-            lir.get_var(self_var, true, *loc);
-            lir.stack_param_push(*loc);
-            lir.try_call_method(field_name, args.len() + 1, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+        //     lir.get_var(self_var, true, *loc);
+        //     lir.stack_param_push(*loc);
+        //     lir.try_call_method(field_name, args.len() + 1, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
 
-            lir.to_block_end(JmpCond::NotUndefined, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+        //     lir.to_block_end(JmpCond::NotUndefined, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
 
-            lir.result_string(field_name, *loc);
-            lir.stack_param_push(*loc);
-            lir.stack_swap(*loc).map_err(|e| HirError::from_lir(*loc, e))?;
-            lir.call_method("_field", 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+        //     lir.result_string(field_name, *loc);
+        //     lir.stack_param_push(*loc);
+        //     lir.stack_swap(*loc).map_err(|e| HirError::from_lir(*loc, e))?;
+        //     lir.call_method("_field", 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
 
-            lir.call_result(args.len(), Some(field_name), *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+        //     lir.call_result(args.len(), Some(field_name), *loc).map_err(|e| HirError::from_lir(*loc, e))?;
 
-            lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
-            lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
-        }
+        //     lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
+        //     lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
+        // }
+        // HirAccessStep::CallField(field_name, args, loc) => {
+        //     let e = |err| HirError::from_lir(*loc, err);
+        //     let total_params = args.len() + 1;
+        //     let fallback_label = ctx.alloc_synth_label();
+        //     let end_label = ctx.alloc_synth_label();
+
+        //     lir.block_start(None, *loc);
+        //     let self_var = lir.alloc_temp();
+        //     lir.set_var(self_var, true, *loc);
+
+        //     for arg in args.iter().rev() {
+        //         lower_hir_expr(arg, lir, ctx)?;
+        //         lir.stack_param_push(*loc);
+        //     }
+        //     lir.get_var(self_var, true, *loc);
+        //     lir.stack_param_push(*loc);
+
+        //     lir.resolve_method(field_name, total_params, *loc).map_err(e)?;
+        //     lir.goto(JmpCond::HasNotMethod, fallback_label, *loc);
+
+        //     lir.call_resolved_method(field_name, total_params, *loc).map_err(e)?;
+        //     lir.goto(JmpCond::None, end_label, *loc);
+
+        //     lir.label(fallback_label, *loc);
+        //     lir.result_string(field_name, *loc);
+        //     lir.stack_param_push(*loc);
+        //     lir.stack_swap(*loc).map_err(e)?;
+        //     lir.call_method("_field", 2, false, *loc).map_err(e)?;
+        //     lir.call_result(args.len(), Some(field_name), *loc).map_err(e)?;
+
+        //     lir.label(end_label, *loc);
+        //     lir.block_end().map_err(e)?;
+        // }
+ HirAccessStep::CallField(field_name, args, loc) => {
+    let e = |err| HirError::from_lir(*loc, err);
+    let total_params = args.len() + 1;
+    let fallback_label = ctx.alloc_synth_label();
+    let end_label = ctx.alloc_synth_label();
+
+    lir.block_start(None, *loc);
+    let self_var = lir.alloc_temp();
+    lir.set_var(self_var, true, *loc);
+
+
+    //params
+    for arg in args.iter().rev() {
+        lower_hir_expr(arg, lir, ctx)?;
+        lir.stack_param_push(*loc);
+    }
+
+    //
+    lir.get_var(self_var, true, *loc); //[args..]
+    lir.stack_param_push(*loc); ////[args..,self]
+
+    lir.resolve_method(field_name, total_params, *loc).map_err(e)?; //[args..,self]
+    // Jumps to `fallback_label` with `total_params` still on the stack.
+    lir.goto(JmpCond::HasNotMethod, fallback_label, *loc); //[args..,self]
+
+    // Method path: `pop_params = false` keeps `stack_pushed_num` at `total_params`
+    // for `fallback_label` below, while at runtime `CallResult` pops `total_params`.
+    lir.call_resolved_method(field_name, total_params, false, *loc).map_err(e)?; //[args..,self]
+    // lir.pop_params(1, *loc).map_err(e)?; //[args..]
+    lir.goto(JmpCond::None, end_label, *loc); //[args..,self]
+
+    // Fallback path: `self` is on top of stack, `args` are underneath.
+    lir.label(fallback_label, *loc); //[args..,self]
+    lir.result_string(field_name, *loc);
+    lir.stack_param_push(*loc); //[args..,self,field_name]
+    lir.stack_swap(*loc).map_err(e)?; //[args..,field_name,self]
+    lir.call_method("_field", 2, false, *loc).map_err(e)?; //[args..,]
+    lir.call_result(args.len(), Some(field_name), false,*loc).map_err(e)?; //[args..,]
+
+    lir.label(end_label, *loc); //[args..,]
+    lir.pop_params(args.len(), *loc).map_err(e)?; //[]
+    lir.block_end().map_err(e)?;
+}
+
+
+
+
     }
     Ok(())
 }
@@ -944,7 +1024,7 @@ fn lower_hir_expr<'a>(
             }
 
             lir.get_var(self_var, true, *loc);
-            lir.call_result(args.len(), *call_name, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_result(args.len(), *call_name, true,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         HirExpr::Array(elems, loc) => {

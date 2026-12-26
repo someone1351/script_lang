@@ -1,6 +1,7 @@
 mod error;
 mod parser;
 mod tokeniser;
+mod lexer;
 
 pub use error::{CompileError, CompileErrorType};
 

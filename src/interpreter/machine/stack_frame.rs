@@ -1,5 +1,5 @@
 
-use crate::{BuildT, StringVal};
+use crate::{interpreter::machine::state::ResolvedMethod, BuildT, StringVal, Value};
 
 //
 #[derive(Debug, Clone)]
@@ -37,4 +37,8 @@ pub struct StackFrame {
     pub func_params_num : usize,
     pub pop_params_num: usize,
     pub info: FrameInfo,
+
+    pub ret_method_val: Option<ResolvedMethod>,
+    pub copy_writeback_stack_ind: Option<usize>,
+    pub restore_result_val: Option<Value>,
 }
