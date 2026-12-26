@@ -447,20 +447,6 @@ impl<'a> Lir<'a> {
         const_fallback: bool,
         loc: Loc,
     )  {
-        // if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-        //     return Err(LirError::NotEnoughParamsOnStack);
-        // }
-
-        // // self.add_next(LirNodeType::CallMethod {
-        // //     name,
-        // //     params_num,
-        // //     const_fallback,
-        // //     is_tail: false, //modified later?
-        // //     loc,
-        // // });
-
-        // // self.last_node_mut().stack_pushed_num -= params_num;
-
         //google
         // // self.block_start(None, loc);
         self.resolve_method(name, params_num, loc);
@@ -490,7 +476,6 @@ impl<'a> Lir<'a> {
 
         // // self.block_end()?;
 
-        //
     }
     // pub fn try_call_method(
     //     &mut self,
@@ -1886,7 +1871,9 @@ impl<'a> Lir<'a> {
                             });
                         }
 
-                        let dif_locals = in_state.locals - block_outer_state.locals;
+                        // let dif_locals = in_state.locals - block_outer_state.locals;
+                        let dif_locals = in_state.locals - block_outer_state.total();
+
                         let total_pop = pop_params + dif_locals;
                         if total_pop > 0 {
                             jump_pops.insert(node_ind, total_pop);
@@ -1934,10 +1921,25 @@ impl<'a> Lir<'a> {
                                 },
                             });
                         }
+
+                        let post_pop_pushed = in_state.pushed - pop_params;
+                        let label_scope_ind = self.nodes[label_ind].parent.unwrap();
+                        let target_locals = self.scope_body_locals(label_scope_ind, &entry_states);
+
+                        if in_state.locals != target_locals && post_pop_pushed != 0 {
+                            return Err(LirCompileError {
+                                loc,
+                                error_type: LirCompileErrorType::GotoCrossBlockWithStack {
+                                    pushed: post_pop_pushed,
+                                },
+                            });
+                        }
+
                         let jump_state = StackState {
-                            locals: in_state.locals,
-                            pushed: in_state.pushed - pop_params,
+                            locals: target_locals,
+                            pushed: post_pop_pushed,
                         };
+
                         self.propagate_to_node(
                             label_ind,
                             jump_state,
@@ -1946,6 +1948,12 @@ impl<'a> Lir<'a> {
                             &mut jump_pops,
                             &mut worklist,
                         )?;
+
+                        let dif_locals = in_state.locals.saturating_sub(target_locals);
+                        let total_pop = pop_params + dif_locals;
+                        if total_pop > 0 {
+                            jump_pops.insert(node_ind, total_pop);
+                        }
 
                         if cond != JmpCond::None {
                             exit_states[node_ind] = Some(in_state);
@@ -2412,6 +2420,19 @@ impl<'a> Lir<'a> {
         }
 
         *instrs = new_instrs;
+    }
+    fn scope_body_locals(
+        &self,
+        scope_ind: usize,
+        entry_states: &[Option<StackState>],
+    ) -> usize {
+        let scope_entry = entry_states[scope_ind].unwrap();
+        let scope_node = &self.nodes[scope_ind];
+        match scope_node.node_type {
+            LirNodeType::Root | LirNodeType::Function { .. } => scope_entry.locals,
+            LirNodeType::Block { .. } => scope_entry.total() + scope_node.local_refs.len(),
+            _ => unreachable!(),
+        }
     }
 
 }

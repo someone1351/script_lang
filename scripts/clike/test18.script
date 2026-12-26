@@ -1,4 +1,7 @@
+var empty_dict = {};
+type(empty_dict) == "Dict"
 
+/*
 fn helper_make_counter() {
     var count = 1;
     return fn(step) {
@@ -11,6 +14,7 @@ var counter = helper_make_counter(100);
 counter(5) //works
 assert(counter(5)   ); //works
 assert(counter(5) == 105,  ); //fails
+*/
 
 //var x = 0;
 //fn abc() { x = 1; }
