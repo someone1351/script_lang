@@ -350,17 +350,8 @@ pub fn test_closure_optimizations() {
 
 fn main() {
 
-    // // let path=PathBuf::from("scripts/clike/test_suite.script");
-    // // println!("\n======= old compiler ======= ");
-    // // test_script3(&path,false,false);
-    // // println!("\n======= new compiler ======= ");
-    // test_script3("scripts/clike/test_suite.script",false,);
-    // println!("");
-
-    // // let path=PathBuf::from("scripts/clike/test18.script");
-    // // println!("\n======= old compiler ======= ");
-    // // test_script3(&path,false,false);
-    // // println!("\n======= new compiler ======= ");
+    test_script3("scripts/clike/test_suite.script",false,);
+    println!("");
     test_script3("scripts/clike/test18.script",false,);
     println!("");
 

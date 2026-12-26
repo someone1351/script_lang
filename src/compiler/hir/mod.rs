@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::compiler::ast::{AccessStep, AstExpr, FormatAccess, FormatArg, FormatFieldType};
 use crate::build::{JmpCond, Loc};
 
+use crate::compiler::lir::error::LirError;
 use crate::compiler::lir::{Lir, LirAccessVar, LirCapture};
 
 mod error;
@@ -874,24 +875,30 @@ fn lower_hir_step<'a>(
 
     lir.resolve_method(field_name, total_params, *loc); //[args..,self]
     // Jumps to `fallback_label` with `total_params` still on the stack.
-    lir.goto(JmpCond::HasNotMethod, fallback_label, *loc); //[args..,self]
+    lir.goto(JmpCond::HasNotMethod, fallback_label, 0,*loc); //[args..,self]
 
     // Method path: `pop_params = false` keeps `stack_pushed_num` at `total_params`
     // for `fallback_label` below, while at runtime `CallResult` pops `total_params`.
-    lir.call_resolved_method(field_name, total_params, false, *loc); //[args..,self]
-    lir.pop_params(1, *loc); //[args..]
-    lir.goto(JmpCond::None, end_label, *loc); //[args..,self]
+
+    // lir.call_resolved_method(field_name, total_params, false, *loc); //[args..,self]
+    // lir.pop_params(1, *loc); //[args..]
+
+    lir.call_resolved_method(field_name, total_params, true, *loc); // => []
+
+    lir.goto(JmpCond::None, end_label, 0,*loc); //[args..]
 
     // Fallback path: `self` is on top of stack, `args` are underneath.
     lir.label(fallback_label, *loc); //[args..,self]
     lir.result_string(field_name, *loc);
     lir.stack_param_push(*loc); //[args..,self,field_name]
     lir.stack_swap(*loc); //[args..,field_name,self]
-    lir.call_method("_field", 2, false, *loc); //[args..,]
-    lir.call_result(args.len(), Some(field_name), false,*loc); //[args..,]
+    lir.call_method("_field", 2, false, *loc); //=> [args..,]
+    // lir.call_result(args.len(), Some(field_name), false,*loc); //[args..,]
+    lir.call_result(args.len(), Some(field_name), true,*loc); //=>[]
 
+    // lir.pop_params(args.len(), *loc); //[]
     lir.label(end_label, *loc); //[args..,]
-    lir.pop_params(args.len(), *loc); //[]
+    // lir.pop_params(args.len(), *loc); //[]
     lir.block_end().map_err(e)?;
 }
 
@@ -996,7 +1003,7 @@ fn lower_hir_expr<'a>(
             if let Some((last, init)) = terms.split_last() {
                 for term in init {
                     lower_hir_expr(term, lir, ctx)?;
-                    lir.to_block_end(cond, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+                    lir.to_block_end(cond, 0,None, 0,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
                 }
 
                 lower_hir_expr(last, lir, ctx)?;
@@ -1153,7 +1160,9 @@ fn lower_hir_expr<'a>(
             // Write back modified copies up the chain; stop early if a setter mutates in-place (returns Void)
             let wb_end_label = ctx.alloc_synth_label();
 
-            for step in prefix_steps[wb_start..].iter().rev() {
+            let wb_steps = &prefix_steps[wb_start..];
+
+            for (rev_idx, step) in wb_steps.iter().rev().enumerate() {
                 let (field_loc, is_field) = match step {
                     HirAccessStep::FieldName(_, l) | HirAccessStep::FieldIndex(_, l) => (*l, true),
                     HirAccessStep::Index(_, l) => (*l, false),
@@ -1161,8 +1170,9 @@ fn lower_hir_expr<'a>(
                 };
 
                 let func = if is_field { "_field" } else { "_index" };
+                let remaining_pops = (wb_steps.len() - rev_idx) * 2;
 
-                lir.goto(JmpCond::Void, wb_end_label, field_loc);
+                lir.goto(JmpCond::Void, wb_end_label, remaining_pops,field_loc);
                 lir.stack_param_push(field_loc); //updated target container
                 lir.stack_swap(field_loc);
                 lir.stack_rot_left(field_loc);
@@ -1174,7 +1184,7 @@ fn lower_hir_expr<'a>(
             if last_call_chain_ind.is_none() {
                 if let HirExpr::LocalVar{id:root_id, loc:root_loc, ..} = base.as_ref() {
                     let root_var = ctx.lookup_var_access(*root_id);
-                    lir.goto(JmpCond::Void, wb_end_label, *root_loc);
+                    lir.goto(JmpCond::Void, wb_end_label,0, *root_loc);
                     lir.set_var(root_var, true, *root_loc); //set root
                 }
             }
@@ -1192,9 +1202,9 @@ fn lower_hir_expr<'a>(
             for (cond, body) in branches {
                 lir.block_start(None, *loc);
                 lower_hir_expr(cond, lir, ctx)?;
-                lir.to_block_end(JmpCond::False, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+                lir.to_block_end(JmpCond::False, 0, None,0,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
                 lower_hir_seq(body, lir, ctx)?;
-                lir.to_block_end(JmpCond::None, 1, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+                lir.to_block_end(JmpCond::None, 1, None,0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
                 lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
             }
 
@@ -1225,7 +1235,7 @@ fn lower_hir_expr<'a>(
                 lower_hir_seq(step_stmts, lir, ctx)?;
             }
 
-            lir.to_block_start(JmpCond::None, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.to_block_start(JmpCond::None, 0, None,0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
 
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
 
@@ -1234,17 +1244,25 @@ fn lower_hir_expr<'a>(
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         HirExpr::Break(loc) => {
-            let found = lir.to_label_block_end(JmpCond::None, "loop", 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
-
-            if !found {
-                return Err(HirError::new(*loc, HirErrorType::BreakNotInLoop));
+            match lir.to_block_end(JmpCond::None, 0, Some("loop"),0, *loc) {
+                Ok(_) => {}
+                Err(LirError::BlockLabelNotFound(..)) => {
+                    return Err(HirError::new(*loc, HirErrorType::BreakNotInLoop))
+                }
+                Err(e) => {
+                    return Err(HirError::from_lir(*loc, e));
+                }
             }
         }
         HirExpr::Continue(loc) => {
-            let found = lir.to_label_block_end(JmpCond::None, "continue", 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
-
-            if !found {
-                return Err(HirError::new(*loc, HirErrorType::ContinueNotInLoop));
+            match lir.to_block_end(JmpCond::None, 0,Some("continue"), 0, *loc) {
+                Ok(_) => {}
+                Err(LirError::BlockLabelNotFound(..)) => {
+                    return Err(HirError::new(*loc, HirErrorType::ContinueNotInLoop))
+                }
+                Err(e) => {
+                    return Err(HirError::from_lir(*loc, e));
+                }
             }
         }
         HirExpr::Return(val, loc) => {
@@ -1253,18 +1271,22 @@ fn lower_hir_expr<'a>(
             } else {
                 lir.result_void();
             }
-            let found = lir
-                .to_label_block_end(JmpCond::None, "func", 0, *loc)
-                .map_err(|e| HirError::from_lir(*loc, e))?;
-            if !found {
-                return Err(HirError::new(*loc, HirErrorType::ReturnNotInFunc));
+
+            match lir.to_block_end(JmpCond::None, 0,Some("func"), 0, *loc) {
+                Ok(_) => {}
+                Err(LirError::BlockLabelNotFound(..)) => {
+                    return Err(HirError::new(*loc, HirErrorType::ReturnNotInFunc))
+                }
+                Err(e) => {
+                    return Err(HirError::from_lir(*loc, e));
+                }
             }
         }
         HirExpr::Label(id, _, loc) => {
             lir.label(id.0, *loc);
         }
         HirExpr::Goto(id, loc) => {
-            lir.goto(JmpCond::None, id.0, *loc);
+            lir.goto(JmpCond::None, id.0,0, *loc);
         }
         HirExpr::Func {var_id,name,params,variadic,body,loc,} => {
             let func_ind = lir.funcs.len();
@@ -1362,10 +1384,10 @@ fn lower_hir_expr<'a>(
             lir.block_start(None, *loc);
             lower_hir_expr(inner, lir, ctx)?;
             lir.block_start(None, *loc);
-            lir.to_block_end(JmpCond::Undefined, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.to_block_end(JmpCond::Undefined, 0, None,0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.stack_param_push(*loc);
             lir.call_method("string", 1, false, *loc);
-            lir.to_block_end(JmpCond::None, 1, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.to_block_end(JmpCond::None, 1,None,0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
             lir.result_string("undefined", *loc);
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;

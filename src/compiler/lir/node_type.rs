@@ -27,6 +27,7 @@ pub enum LirNodeType<'a> {
         cond:JmpCond,
         block_node_ind:usize,
         // pop_params:usize,
+        pop_params: usize,
         loc: Loc,
     },
     ToBlockEnd{
@@ -34,6 +35,7 @@ pub enum LirNodeType<'a> {
         cond:JmpCond,
         block_node_ind:usize,
         // pop_params:usize,
+        pop_params: usize,
         loc: Loc,
     },
 
@@ -47,6 +49,7 @@ pub enum LirNodeType<'a> {
         loc: Loc,
 
         id: usize, //google new
+        pop_params: usize,
     },
     // GotoUp{label:&'a str,anon:bool,},
     // GotoDown{label:&'a str,anon:bool,},

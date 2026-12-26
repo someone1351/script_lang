@@ -1,2 +1,5 @@
-var d= {a:fn(a){a+1}}
-d.a(3)
+var a={b:{c:{d:1}}};
+a.b.c.d=1
+
+//var d= {a:fn(a){a+1}}
+//d.a(3)

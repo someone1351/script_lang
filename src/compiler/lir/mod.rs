@@ -54,9 +54,9 @@ impl<'a> Lir<'a> {
         self.nodes.get(self.body_node_ind).unwrap()
     }
 
-    fn last_node_mut(&mut self) -> &mut LirNode<'a> {
-        self.nodes.get_mut(self.last_node_ind).unwrap()
-    }
+    // fn last_node_mut(&mut self) -> &mut LirNode<'a> {
+    //     self.nodes.get_mut(self.last_node_ind).unwrap()
+    // }
 
     fn get_node(&self, node_ind: usize) -> &LirNode<'a> {
         self.nodes.get(node_ind).unwrap()
@@ -244,170 +244,73 @@ impl<'a> Lir<'a> {
         Ok(())
     }
 
-    pub fn to_block_start(
-        &mut self,
-        cond: JmpCond,
+    fn find_enclosing_block(
+        &self,
         block_offset: usize,
-        loc: Loc,
-    ) -> Result<(), LirError> {
+        block_label: Option<&'a str>,
+    ) -> Result<usize, LirError> {
         let mut cur_node_ind = self.body_node_ind;
         let mut i = 0;
 
-        //
-        loop {
-            let node = self.nodes.get(cur_node_ind).unwrap(); //child block being stepped out of //child?
-            let LirNodeType::Block { .. } = node.node_type else {
-                break;
+        while let LirNodeType::Block { label, .. } = self.nodes[cur_node_ind].node_type {
+            let matches = match block_label {
+                None => true,
+                Some(target) => label == Some(target),
             };
 
-            if i == block_offset {
-                self.add_next(LirNodeType::ToBlockStart {
-                    cond,
-                    block_node_ind: cur_node_ind,
-                    loc,
-                });
-
-                return Ok(());
+            if matches {
+                if i == block_offset {
+                    return Ok(cur_node_ind);
+                }
+                i += 1;
             }
 
-            // //check pushed params in the enclosing parent block (node.parent)
-            // if node.stack_pushed_num != 0 {
-            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            // }
-
-            //
-            cur_node_ind = node.parent.unwrap();
-            i += 1;
+            cur_node_ind = self.nodes[cur_node_ind].parent.unwrap();
         }
 
-        //
-        Err(LirError::BlockOffsetNotFound(block_offset))
+        match block_label {
+            None => Err(LirError::BlockOffsetNotFound(block_offset)),
+            Some(target) => Err(LirError::BlockLabelNotFound(
+                target.to_string(),
+                block_offset,
+            )),
+        }
+    }
+
+    pub fn to_block_start(
+        &mut self,
+        cond: JmpCond,
+        block_offset: usize, // acts as `skip` when `block_label.is_some()`
+        block_label: Option<&'a str>,
+        pop_params: usize,
+        loc: Loc,
+    ) -> Result<(), LirError> {
+        let block_node_ind = self.find_enclosing_block(block_offset, block_label)?;
+        self.add_next(LirNodeType::ToBlockStart {
+            cond,
+            block_node_ind,
+            pop_params,
+            loc,
+        });
+        Ok(())
     }
 
     pub fn to_block_end(
         &mut self,
         cond: JmpCond,
-        block_offset: usize,
+        block_offset: usize, // acts as `skip` when `block_label.is_some()`
+        block_label: Option<&'a str>,
+        pop_params: usize,
         loc: Loc,
     ) -> Result<(), LirError> {
-        let mut cur_node_ind = self.body_node_ind;
-        let mut i = 0;
-
-        //
-        loop {
-            let node = self.nodes.get(cur_node_ind).unwrap(); //child block being stepped out of
-            let LirNodeType::Block { .. } = node.node_type else {
-                break;
-            };
-
-            if i == block_offset {
-                self.add_next(LirNodeType::ToBlockEnd {
-                    cond,
-                    block_node_ind: cur_node_ind,
-                    loc,
-                });
-
-                return Ok(());
-            }
-
-            // //check pushed params in the enclosing parent block (node.parent)
-            // if node.stack_pushed_num != 0 {
-            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            // }
-
-            //
-            cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
-            i += 1;
-        }
-
-        //
-        Err(LirError::BlockOffsetNotFound(block_offset))
-    }
-
-    pub fn to_label_block_start(
-        &mut self,
-        cond: JmpCond,
-        block_label: &'a str,
-        skip: usize,
-        loc: Loc,
-    ) -> Result<bool, LirError> {
-        let mut cur_node_ind = self.body_node_ind;
-        let mut i = 0;
-
-        //
-        loop {
-            let node = self.nodes.get(cur_node_ind).unwrap();
-            let LirNodeType::Block { label, .. } = node.node_type else {
-                break;
-            };
-
-            //
-            if Some(block_label) == label {
-                if i == skip {
-                    self.add_next(LirNodeType::ToBlockStart {
-                        cond,
-                        block_node_ind: cur_node_ind,
-                        loc,
-                    });
-
-                    return Ok(true);
-                }
-
-                i += 1;
-            }
-
-            // //check pushed params in the enclosing parent block (node.parent)
-            // if node.stack_pushed_num != 0 {
-            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            // }
-
-            //
-            cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
-        }
-
-        Ok(false)
-    }
-
-    pub fn to_label_block_end(
-        &mut self,
-        cond: JmpCond,
-        block_label: &'a str,
-        skip: usize,
-        loc: Loc,
-    ) -> Result<bool, LirError> {
-        let mut cur_node_ind = self.body_node_ind;
-        let mut i = 0;
-
-        loop {
-            let node = self.nodes.get(cur_node_ind).unwrap();
-            let LirNodeType::Block { label, .. } = node.node_type else {
-                break;
-            };
-
-            //
-            if Some(block_label) == label {
-                if i == skip {
-                    self.add_next(LirNodeType::ToBlockEnd {
-                        cond,
-                        block_node_ind: cur_node_ind,
-                        loc,
-                    });
-                    return Ok(true);
-                }
-                i += 1;
-            }
-
-            // //check pushed params in the enclosing parent block (node.parent)
-            // if node.stack_pushed_num != 0 {
-            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            // }
-
-            //
-            cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
-        }
-
-        //
-        Ok(false)
+        let block_node_ind = self.find_enclosing_block(block_offset, block_label)?;
+        self.add_next(LirNodeType::ToBlockEnd {
+            cond,
+            block_node_ind,
+            pop_params,
+            loc,
+        });
+        Ok(())
     }
 
     pub fn stack_swap(&mut self, loc: Loc) {
@@ -564,7 +467,7 @@ impl<'a> Lir<'a> {
 
         if const_fallback {
             self.block_start(None, loc);
-            self.to_block_end(JmpCond::HasMethod, 0, loc);
+            self.to_block_end(JmpCond::HasMethod, 0, None,0,loc).unwrap();
             self.get_var(LirAccessVar::Const { name }, true, loc);
             self.block_end().unwrap();
         }
@@ -660,12 +563,13 @@ impl<'a> Lir<'a> {
     pub fn label(&mut self, id: usize, loc: Loc) {
         self.add_next(LirNodeType::Label { id, loc });
     }
-    pub fn goto(&mut self, cond: JmpCond, id: usize, loc: Loc) {
+    pub fn goto(&mut self, cond: JmpCond, id: usize, pop_params: usize,loc: Loc) {
         self.add_next(LirNodeType::Goto {
             cond,
             label_node_ind: None,
             loc,
             id,
+            pop_params,
         });
     }
 
@@ -882,7 +786,9 @@ impl<'a> Lir<'a> {
         // self.validate_gotos()?;
         // self.validate_block_tos()?;
         // self.calc_stack();
-        let jump_pops = self.analyze_stack()?;
+        // let jump_pops = self.analyze_stack()?;
+        let (jump_pops, reachable) = self.analyze_stack()?; //google
+
 
         self.mark_tail_calls();
 
@@ -901,6 +807,27 @@ impl<'a> Lir<'a> {
 
         while let Some((cur_node_ind, exited)) = node_stk.pop() {
             let cur_node = self.nodes.get(cur_node_ind).unwrap();
+
+            //google
+            if !reachable[cur_node_ind] {
+                match cur_node.node_type {
+                    LirNodeType::Function { func_ind, .. } if exited => {
+                        instr_stk_inds.pop().unwrap();
+                    }
+                    LirNodeType::Function { func_ind, .. } => {
+                        instr_stk_inds.push(func_ind + 1);
+                        node_stk.push((cur_node_ind, true));
+                        node_stk.extend(cur_node.children.iter().rev().map(|&x| (x, false)));
+                    }
+                    _ if !exited => {
+                        node_stk.extend(cur_node.children.iter().rev().map(|&x| (x, false)));
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+
+            //
             let mut instructions = instrs_stk.get_mut(*instr_stk_inds.last().unwrap()).unwrap();
 
             match cur_node.node_type {
@@ -1061,13 +988,13 @@ impl<'a> Lir<'a> {
                 LirNodeType::ToBlockStart {
                     cond,
                     block_node_ind,
-                    loc,
+                    loc, ..
                 } => {
                     let loc_ind = loc_inds.get(&loc)?;
                     // let to_node = self.get_node(block_node_ind);
                     // let dif_stack_size = cur_node.stack_size - to_node.stack_size;
                     let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
-                    if dif_stack_size > 0 {
+                    let jmp_cond = if dif_stack_size > 0 {
                         if cond != JmpCond::None {
                             let not_cond = cond.not();
                             let instr_pos = to_u32(instructions.len() + 3, loc, "instruction")?;
@@ -1082,11 +1009,15 @@ impl<'a> Lir<'a> {
                             amount: dif_stack_size,
                             loc_ind,
                         });
-                    }
+                        JmpCond::None
+                    } else {
+                        cond
+                    };
                     let jmp_instr_ind = *block_start_instr_inds.get(&block_node_ind).unwrap();
                     let jmp_instr_ind = to_u32(jmp_instr_ind, loc, "instruction")?;
                     instructions.push(Instruction::Jmp {
-                        cond,
+                        // cond,
+                        cond: jmp_cond,
                         instr_pos: jmp_instr_ind,
                         loc_ind,
                     });
@@ -1095,12 +1026,13 @@ impl<'a> Lir<'a> {
                     cond,
                     block_node_ind,
                     loc,
+                    ..
                 } => {
                     // let to_node = self.get_node(block_node_ind);
                     let loc_ind = loc_inds.get(&loc)?;
                     // let dif_stack_size = cur_node.stack_size - to_node.last_stack_size;
                     let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
-                    if dif_stack_size > 0 {
+                    let jmp_cond = if dif_stack_size > 0 {
                         if cond != JmpCond::None {
                             let not_cond = cond.not();
                             let instr_pos = to_u32(instructions.len() + 3, loc, "instruction")?;
@@ -1115,13 +1047,16 @@ impl<'a> Lir<'a> {
                             amount: dif_stack_size,
                             loc_ind,
                         });
-                    }
+                        JmpCond::None
+                    } else {
+                        cond
+                    };
                     block_to_ends
                         .entry(block_node_ind)
                         .or_default()
                         .push(instructions.len());
                     instructions.push(Instruction::Jmp {
-                        cond,
+                        cond:jmp_cond,
                         instr_pos: 0,
                         loc_ind,
                     });
@@ -1414,7 +1349,8 @@ impl<'a> Lir<'a> {
                     };
                     let jmp_instr_ind = to_u32(jmp_instr_ind, loc, "instruction")?;
                     instructions.push(Instruction::Jmp {
-                        cond,
+                        // cond,
+                        cond: JmpCond::None,
                         instr_pos: jmp_instr_ind,
                         loc_ind,
                     });
@@ -1478,9 +1414,10 @@ impl<'a> Lir<'a> {
             }
         }
 
-        //
+        //google
         for chunk in instrs_stk.iter_mut() {
             Self::fold_call_result_pops(chunk);
+            Self::thread_jumps(chunk);
         }
 
         // Flatten main + function instruction buffers and patch jump offsets
@@ -1752,7 +1689,11 @@ impl<'a> Lir<'a> {
     ///
     /// Returns `jump_pops`: `node_ind -> amount` of values to pop before jumping for
     /// `Goto`, `ToBlockStart`, and `ToBlockEnd` nodes.
-    fn analyze_stack(&mut self) -> Result<HashMap<usize, usize>, LirCompileError> {
+    fn analyze_stack(&mut self) ->
+        // Result<HashMap<usize, usize>, LirCompileError>
+        Result<(HashMap<usize, usize>, Vec<bool>), LirCompileError>
+        {
+
         // Assign parameter and capture stack indices for every function.
         for func in &mut self.funcs {
             let params_num = func.params.len();
@@ -1863,13 +1804,27 @@ impl<'a> Lir<'a> {
                     LirNodeType::ToBlockStart {
                         cond,
                         block_node_ind,
+                        pop_params,
                         ..
                     } => {
+                        if in_state.pushed < pop_params {
+                            return Err(LirCompileError {
+                                loc,
+                                error_type: LirCompileErrorType::NotEnoughParamsOnStack {
+                                    required: pop_params,
+                                    actual: in_state.pushed,
+                                },
+                            });
+                        }
+                        let jump_state = StackState {
+                            locals: in_state.locals,
+                            pushed: in_state.pushed - pop_params,
+                        };
                         let first_child = self.nodes[block_node_ind].children[0];
                         self.propagate_to_node(
                             first_child,
-                            in_state,
-                            Some((node_ind, loc, false)),
+                            jump_state,
+                            Some((node_ind, loc, false, pop_params)),
                             &mut entry_states,
                             &mut jump_pops,
                             &mut worklist,
@@ -1891,24 +1846,34 @@ impl<'a> Lir<'a> {
                     LirNodeType::ToBlockEnd {
                         cond,
                         block_node_ind,
+                        pop_params,
                         ..
                     } => {
-                        // Target state at block exit has the block's outer `entry_state`.
+                        if in_state.pushed < pop_params {
+                            return Err(LirCompileError {
+                                loc,
+                                error_type: LirCompileErrorType::NotEnoughParamsOnStack {
+                                    required: pop_params,
+                                    actual: in_state.pushed,
+                                },
+                            });
+                        }
+                        let post_pop_pushed = in_state.pushed - pop_params;
                         let block_outer_state = entry_states[block_node_ind].unwrap();
-                        if in_state.pushed != 0 {
+
+                        if post_pop_pushed != 0 {
                             return Err(LirCompileError {
                                 loc,
                                 error_type: LirCompileErrorType::BlockToWithStack {
-                                    pushed: in_state.pushed,
+                                    pushed: post_pop_pushed,
                                 },
                             });
                         }
 
-                        // Pop all local slots allocated by `block_node_ind` and any nested blocks,
-                        // since `block_to_ends` jumps past their exit `StackPop` instructions.
                         let dif_locals = in_state.locals - block_outer_state.locals;
-                        if dif_locals > 0 {
-                            jump_pops.insert(node_ind, dif_locals);
+                        let total_pop = pop_params + dif_locals;
+                        if total_pop > 0 {
+                            jump_pops.insert(node_ind, total_pop);
                         }
 
                         if let Some(prev_exit) = exit_states[block_node_ind] {
@@ -1938,16 +1903,29 @@ impl<'a> Lir<'a> {
                         }
                     }
 
-
                     LirNodeType::Goto {
                         cond,
                         label_node_ind: Some(label_ind),
+                        pop_params,
                         ..
                     } => {
+                        if in_state.pushed < pop_params {
+                            return Err(LirCompileError {
+                                loc,
+                                error_type: LirCompileErrorType::NotEnoughParamsOnStack {
+                                    required: pop_params,
+                                    actual: in_state.pushed,
+                                },
+                            });
+                        }
+                        let jump_state = StackState {
+                            locals: in_state.locals,
+                            pushed: in_state.pushed - pop_params,
+                        };
                         self.propagate_to_node(
                             label_ind,
-                            in_state,
-                            Some((node_ind, loc, true)),
+                            jump_state,
+                            Some((node_ind, loc, true, pop_params)),
                             &mut entry_states,
                             &mut jump_pops,
                             &mut worklist,
@@ -1965,6 +1943,7 @@ impl<'a> Lir<'a> {
                             )?;
                         }
                     }
+
 
                     LirNodeType::Goto {
                         label_node_ind: None,
@@ -2001,7 +1980,11 @@ impl<'a> Lir<'a> {
             // node.stack_pushed_num = exit.pushed;
         }
 
-        Ok(jump_pops)
+        // Ok(jump_pops)
+        let reachable: Vec<bool> = entry_states.iter().map(|s| s.is_some()).collect();
+
+        Ok((jump_pops, reachable))
+
     }
 
     fn assign_local_inds(&mut self, scope_node_ind: usize, local_base: usize) {
@@ -2081,23 +2064,26 @@ impl<'a> Lir<'a> {
         &self,
         target_ind: usize,
         incoming: StackState,
-        jump_info: Option<(usize, Loc, bool)>,
+        jump_info: Option<(usize, Loc, bool, usize)>, // (jump_node_ind, loc, is_goto, pop_params)
         entry_states: &mut [Option<StackState>],
         jump_pops: &mut HashMap<usize, usize>,
         worklist: &mut VecDeque<usize>,
     ) -> Result<(), LirCompileError> {
         let Some(existing) = entry_states[target_ind] else {
-            // First edge to reach `target_ind` defines its expected entry stack state.
             entry_states[target_ind] = Some(incoming);
+            if let Some((jump_node_ind, _, _, pop_params)) = jump_info {
+                if pop_params > 0 {
+                    jump_pops.insert(jump_node_ind, pop_params);
+                }
+            }
             worklist.push_back(target_ind);
             return Ok(());
         };
 
-        // Subsequent edge merging into an already-visited node.
         if incoming.locals != existing.locals {
             if incoming.pushed != 0 || existing.pushed != 0 {
                 let (loc, is_goto) = jump_info
-                    .map(|(_, l, g)| (l, g))
+                    .map(|(_, l, g, _)| (l, g))
                     .unwrap_or_else(|| (self.node_loc(target_ind), true));
                 let pushed = incoming.pushed.max(existing.pushed);
                 return Err(LirCompileError {
@@ -2109,41 +2095,47 @@ impl<'a> Lir<'a> {
                     },
                 });
             }
-            if incoming.locals > existing.locals {
+            let dif_locals = incoming.locals.saturating_sub(existing.locals);
+            let pop_params = jump_info.map(|(_, _, _, p)| p).unwrap_or(0);
+            if dif_locals + pop_params > 0 {
                 if let Some((jump_node_ind, ..)) = jump_info {
-                    jump_pops.insert(jump_node_ind, incoming.locals - existing.locals);
+                    jump_pops.insert(jump_node_ind, dif_locals + pop_params);
                 }
             }
             return Ok(());
         }
 
-        // Same lexical scope (`incoming.locals == existing.locals`).
-        if incoming.pushed < existing.pushed {
+        // Same lexical scope: `incoming.pushed` must match `existing.pushed` exactly
+        // because any intentional operand pop was already specified via `pop_params`.
+        if incoming.pushed != existing.pushed {
             let loc = jump_info
-                .map(|(_, l, _)| l)
+                .map(|(_, l, _, _)| l)
                 .unwrap_or_else(|| self.node_loc(target_ind));
             return Err(LirCompileError {
                 loc,
-                error_type: LirCompileErrorType::GotoStackUnderflow {
-                    min_pushed: incoming.pushed,
-                    label_pushed: existing.pushed,
+                error_type: if incoming.pushed < existing.pushed {
+                    LirCompileErrorType::GotoStackUnderflow {
+                        min_pushed: incoming.pushed,
+                        label_pushed: existing.pushed,
+                    }
+                } else {
+                    LirCompileErrorType::GotoStackMismatch {
+                        from: incoming.total(),
+                        to: existing.total(),
+                    }
                 },
             });
         }
 
-        if incoming.pushed > existing.pushed {
-            let (jump_node_ind, ..) = jump_info.ok_or_else(|| LirCompileError {
-                loc: self.node_loc(target_ind),
-                error_type: LirCompileErrorType::GotoStackMismatch {
-                    from: incoming.total(),
-                    to: existing.total(),
-                },
-            })?;
-            jump_pops.insert(jump_node_ind, incoming.pushed - existing.pushed);
+        if let Some((jump_node_ind, _, _, pop_params)) = jump_info {
+            if pop_params > 0 {
+                jump_pops.insert(jump_node_ind, pop_params);
+            }
         }
 
         Ok(())
     }
+
 
     /// Advances control flow from `node_ind` (which just finished with `out_state`)
     /// to its next sibling, or exits its enclosing `Block` / `Function` / `Root`.
@@ -2320,6 +2312,70 @@ impl<'a> Lir<'a> {
         old_to_new[instrs.len()] = new_instrs.len() as u32;
 
         // 3. Remap local 0-based jump targets within this chunk.
+        for instr in new_instrs.iter_mut() {
+            if let Instruction::Jmp { instr_pos, .. } = instr {
+                *instr_pos = old_to_new[*instr_pos as usize];
+            }
+        }
+
+        *instrs = new_instrs;
+    }
+    fn thread_jumps(instrs: &mut Vec<Instruction>) {
+        if instrs.is_empty() {
+            return;
+        }
+
+        // 1. Thread jump chains: if a Jmp lands on an unconditional Jmp (or a Jmp
+        //    with the identical JmpCond), redirect it directly to the final target.
+        let len = instrs.len();
+        for i in 0..len {
+            let Instruction::Jmp { cond, mut instr_pos, .. } = instrs[i] else {
+                continue;
+            };
+
+            let mut steps = 0;
+            while (instr_pos as usize) < len && steps < len {
+                match instrs[instr_pos as usize] {
+                    Instruction::Jmp {
+                        cond: target_cond,
+                        instr_pos: next_pos,
+                        ..
+                    } if target_cond == JmpCond::None || target_cond == cond => {
+                        if next_pos == instr_pos {
+                            break; // self-loop guard
+                        }
+                        instr_pos = next_pos;
+                        steps += 1;
+                    }
+                    _ => break,
+                }
+            }
+
+            if let Instruction::Jmp {
+                instr_pos: ref mut pos,
+                ..
+            } = instrs[i]
+            {
+                *pos = instr_pos;
+            }
+        }
+
+        // 2. Remove redundant fallthrough jumps (`Jmp` whose target is `i + 1`)
+        //    and remap remaining jump offsets.
+        let mut new_instrs = Vec::with_capacity(len);
+        let mut old_to_new = vec![0u32; len + 1];
+
+        for (i, &instr) in instrs.iter().enumerate() {
+            old_to_new[i] = new_instrs.len() as u32;
+            if let Instruction::Jmp { instr_pos, .. } = instr {
+                if instr_pos as usize == i + 1 {
+                    continue;
+                }
+            }
+            new_instrs.push(instr);
+        }
+        old_to_new[len] = new_instrs.len() as u32;
+
         for instr in new_instrs.iter_mut() {
             if let Instruction::Jmp { instr_pos, .. } = instr {
                 *instr_pos = old_to_new[*instr_pos as usize];

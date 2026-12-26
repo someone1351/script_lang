@@ -10,6 +10,7 @@ pub enum LirError {
     ClosingFunctionNotMatching,
     ClosingBlockNotMatching,
     BlockOffsetNotFound(usize),
+    BlockLabelNotFound(String,usize),
     // BlockLabelNotFound(String,usize),
     PushValuesNotZero(usize),
     // ToBlockNotFound,
