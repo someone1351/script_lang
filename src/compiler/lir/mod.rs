@@ -1695,14 +1695,23 @@ impl<'a> Lir<'a> {
         {
 
         // Assign parameter and capture stack indices for every function.
+        // for func in &mut self.funcs {
+        //     let params_num = func.params.len();
+        //     let captures_num = func.captures.len();
+        //     for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
+        //         capture.stack_ind = capture_ind;
+        //     }
+        //     for (param_ind, param) in func.params.iter_mut().enumerate() {
+        //         param.stack_ind = captures_num + params_num - param_ind - 1;
+        //     }
+        // }
         for func in &mut self.funcs {
             let params_num = func.params.len();
-            let captures_num = func.captures.len();
-            for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
-                capture.stack_ind = capture_ind;
-            }
             for (param_ind, param) in func.params.iter_mut().enumerate() {
-                param.stack_ind = captures_num + params_num - param_ind - 1;
+                param.stack_ind = params_num - param_ind - 1;
+            }
+            for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
+                capture.stack_ind = params_num + capture_ind;
             }
         }
 

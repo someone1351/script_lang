@@ -3,12 +3,14 @@ fn helper_make_counter() {
     var count = 1;
     return fn(step) {
         count += step;
-        return 1;
+        return 2;
     };
 }
 fn assert(cond ) {}
 var counter = helper_make_counter(100);
-assert(counter(5) == 105,  );
+counter(5) //works
+assert(counter(5)   ); //works
+assert(counter(5) == 105,  ); //fails
 
 //var x = 0;
 //fn abc() { x = 1; }

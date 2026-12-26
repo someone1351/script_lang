@@ -656,7 +656,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                         *data=to_val;
                         Ok(())
                     }
-                })?;
+                }).map_err(|e| e.with_machine(self))?;
             }
             Instruction::GetStackVarDeref{ stack_offset, allow_undefined, ..} => {
 
@@ -672,7 +672,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     let v=data.clone_leaf();
                     self.set_result_val(&v);
                     Ok(())
-                })?;
+                }).map_err(|e| e.with_machine(self))?;
             }
 
             Instruction::GetConst{symbol_ind,allow_undefined, ..} => {
@@ -1527,7 +1527,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 stack_params_start,
                 func_params_num,
                 info: frame_info,
-                pop_params_num:if pop_params { params_num } else { 0 },
+                // pop_params_num:if pop_params { params_num } else { 0 },
+                pop_params_num,
 
                 ret_method_val: self.state.method_val.take(),
                 copy_writeback_stack_ind: None,

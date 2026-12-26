@@ -87,7 +87,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
         while i <context.params_num() {
             // let k = context.value_to_string(&context.param(i))?;
             let k=context.param(i);
-            let Some(k) = ValueKey::new(&k) else { return Err(MachineError::method(format!("invalid key '{}' at {i}",k.type_string()))); };
+            let Some(k) = ValueKey::new(&k) else { return Err(context.error(format!("invalid key '{}' at {i}",k.type_string()))); };
             let v=context.param(i+1).clone();
             data.insert(k, v);
             i+=2;
