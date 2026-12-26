@@ -1697,16 +1697,18 @@ impl<'a> Lir<'a> {
         // Assign parameter and capture stack indices for every function.
         for func in &mut self.funcs {
             let params_num = func.params.len();
-            for (param_ind, param) in func.params.iter_mut().enumerate() {
-                param.stack_ind = params_num - param_ind - 1;
-            }
+            let captures_num = func.captures.len();
             for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
-                capture.stack_ind = params_num + capture_ind;
+                capture.stack_ind = capture_ind;
+            }
+            for (param_ind, param) in func.params.iter_mut().enumerate() {
+                param.stack_ind = captures_num + params_num - param_ind - 1;
             }
         }
 
         let mut entry_states: Vec<Option<StackState>> = vec![None; self.nodes.len()];
         let mut exit_states: Vec<Option<StackState>> = vec![None; self.nodes.len()];
+        let mut func_outer_states: HashMap<usize, StackState> = HashMap::new();
         let mut jump_pops: HashMap<usize, usize> = HashMap::new();
 
         // Collect all entry roots: top-level Root (0) + every Function node.
@@ -1754,7 +1756,11 @@ impl<'a> Lir<'a> {
                 let node_type = self.nodes[node_ind].node_type;
 
                 match node_type {
-                    LirNodeType::Root | LirNodeType::Function { .. } => {
+                    LirNodeType::Root | LirNodeType::Function { .. }
+                    => {
+                        if let LirNodeType::Function { .. }=node_type {
+                            func_outer_states.insert(node_ind, in_state);
+                        }
                         // Nested Function inside Root/Function acts as a single expression
                         // that evaluates to a closure value in the outer scope (no stack change).
                         exit_states[node_ind] = Some(in_state);
@@ -1767,6 +1773,7 @@ impl<'a> Lir<'a> {
                             &mut worklist,
                         )?;
                     }
+
 
                     LirNodeType::Block { .. } => {
                         let local_base = in_state.total();
@@ -1968,17 +1975,30 @@ impl<'a> Lir<'a> {
 
         // Write computed values back onto LirNode fields so bytecode emission
         // and mark_tail_calls() work seamlessly.
+        // for node_ind in 0..self.nodes.len() {
+        //     let entry = entry_states[node_ind].unwrap_or(StackState {
+        //         locals: 0,
+        //         pushed: 0,
+        //     });
+        //     let exit = exit_states[node_ind].unwrap_or(entry);
+        //     let node = &mut self.nodes[node_ind];
+        //     node.last_stack_size = entry.total();
+        //     node.stack_size = exit.total();
+        //     // node.stack_pushed_num = exit.pushed;
+        // }
         for node_ind in 0..self.nodes.len() {
-            let entry = entry_states[node_ind].unwrap_or(StackState {
-                locals: 0,
-                pushed: 0,
-            });
-            let exit = exit_states[node_ind].unwrap_or(entry);
+            let (entry, exit) = if let Some(&outer) = func_outer_states.get(&node_ind) {
+                (outer, outer)
+            } else {
+                let e = entry_states[node_ind].unwrap_or(StackState { locals: 0, pushed: 0 });
+                let x = exit_states[node_ind].unwrap_or(e);
+                (e, x)
+            };
             let node = &mut self.nodes[node_ind];
             node.last_stack_size = entry.total();
             node.stack_size = exit.total();
-            // node.stack_pushed_num = exit.pushed;
         }
+
 
         // Ok(jump_pops)
         let reachable: Vec<bool> = entry_states.iter().map(|s| s.is_some()).collect();

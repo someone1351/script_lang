@@ -1,5 +1,20 @@
-var a={b:{c:{d:1}}};
-a.b.c.d=1
+
+fn helper_make_counter() {
+    var count = 1;
+    return fn(step) {
+        count += step;
+        return 1;
+    };
+}
+fn assert(cond ) {}
+var counter = helper_make_counter(100);
+assert(counter(5) == 105,  );
+
+//var x = 0;
+//fn abc() { x = 1; }
+
+//var a={b:{c:{d:1}}};
+//a.b.c.d=1
 
 //var d= {a:fn(a){a+1}}
 //d.a(3)
