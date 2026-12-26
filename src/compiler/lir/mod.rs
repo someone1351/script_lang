@@ -16,7 +16,7 @@ pub use misc::*;
 use node::*;
 use node_type::*;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     path::Path,
 };
 use symbol_manager::*;
@@ -66,33 +66,33 @@ impl<'a> Lir<'a> {
     }
 
     fn add_next(&mut self, node_type: LirNodeType<'a>) {
-        let mut stack_pushed_num = 0;
+        // let mut stack_pushed_num = 0;
 
-        //on not func
-        if let LirNodeType::Function { .. } = &node_type {
-        } else {
-            for child_ind in (0..self.body_node().children.len()).rev() {
-                let &child_node_ind = self.body_node().children.get(child_ind).unwrap();
+        // //on not func
+        // if let LirNodeType::Function { .. } = &node_type {
+        // } else {
+        //     for child_ind in (0..self.body_node().children.len()).rev() {
+        //         let &child_node_ind = self.body_node().children.get(child_ind).unwrap();
 
-                //on child not func
-                if let LirNodeType::Function { .. } = self.get_node(child_node_ind).node_type {
-                } else {
-                    stack_pushed_num = self.get_node(child_node_ind).stack_pushed_num;
-                    break;
-                }
-            }
-        }
+        //         //on child not func
+        //         if let LirNodeType::Function { .. } = self.get_node(child_node_ind).node_type {
+        //         } else {
+        //             stack_pushed_num = self.get_node(child_node_ind).stack_pushed_num;
+        //             break;
+        //         }
+        //     }
+        // }
 
         //
         let child_ind = self.body_node().children.len();
 
-        let mut node = LirNode::new(
+        let node = LirNode::new(
             node_type,
             Some(self.body_node_ind),
             child_ind,
             self.body_node().depth + 1,
         );
-        node.stack_pushed_num = stack_pushed_num;
+        // node.stack_pushed_num = stack_pushed_num;
 
         let node_ind = self.nodes.len();
         self.nodes.push(node);
@@ -107,14 +107,14 @@ impl<'a> Lir<'a> {
         self.body_node_ind = self.last_node_ind;
     }
 
-    fn end_body(&mut self) -> Result<(), LirError> {
-        if let Some(&child_node_ind) = self.body_node().children.last() {
-            let stack_pushed_num = self.get_node(child_node_ind).stack_pushed_num;
+    fn end_body(&mut self)  {
+        // if let Some(&child_node_ind) = self.body_node().children.last() {
+        //     let stack_pushed_num = self.get_node(child_node_ind).stack_pushed_num;
 
-            if stack_pushed_num != 0 {
-                return Err(LirError::PushValuesNotZero(stack_pushed_num));
-            }
-        }
+        //     if stack_pushed_num != 0 {
+        //         return Err(LirError::PushValuesNotZero(stack_pushed_num));
+        //     }
+        // }
 
         //
         let parent_ind = self.body_node_mut().parent.unwrap();
@@ -122,23 +122,23 @@ impl<'a> Lir<'a> {
         self.body_node_ind = parent_ind;
 
         //
-        Ok(())
+
     }
 
-    //google
-    fn body_stack_pushed_num(&self, body_ind: usize) -> usize {
-        let body = self.get_node(body_ind);
+    // //google
+    // fn body_stack_pushed_num(&self, body_ind: usize) -> usize {
+    //     let body = self.get_node(body_ind);
 
-        for &child_ind in body.children.iter().rev() {
-            let child = self.get_node(child_ind);
+    //     for &child_ind in body.children.iter().rev() {
+    //         let child = self.get_node(child_ind);
 
-            if !matches!(child.node_type, LirNodeType::Function { .. }) {
-                return child.stack_pushed_num;
-            }
-        }
+    //         if !matches!(child.node_type, LirNodeType::Function { .. }) {
+    //             return child.stack_pushed_num;
+    //         }
+    //     }
 
-        0
-    }
+    //     0
+    // }
 
     //
     pub fn block_start(&mut self, block_label: Option<&'a str>, loc: Loc) {
@@ -152,34 +152,32 @@ impl<'a> Lir<'a> {
         let LirNodeType::Block { .. } = self.body_node().node_type else {
             return Err(LirError::ClosingBlockNotMatching);
         };
-        self.end_body()?;
+        self.end_body();
         Ok(())
     }
 
-    pub fn pop_all_params(&mut self, loc: Loc) {
-        let amount = self.body_stack_pushed_num(self.body_node_ind);
+    // pub fn pop_all_params(&mut self, loc: Loc) {
+    //     let amount = self.body_stack_pushed_num(self.body_node_ind);
 
-        if amount > 0 {
-            self.add_next(LirNodeType::StackPop { amount, loc });
+    //     if amount > 0 {
+    //         self.add_next(LirNodeType::StackPop { amount, loc });
 
-            self.last_node_mut().stack_pushed_num = 0;
-        }
-    }
+    //         self.last_node_mut().stack_pushed_num = 0;
+    //     }
+    // }
 
-    pub fn pop_params(&mut self, params_num: usize, loc: Loc) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    pub fn pop_params(&mut self, params_num: usize, loc: Loc) {
+        // if self.body_stack_pushed_num(self.body_node_ind) < params_num {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
         if params_num != 0 {
             self.add_next(LirNodeType::StackPop {
                 amount: params_num,
                 loc,
             });
-            self.last_node_mut().stack_pushed_num -= params_num;
+            // self.last_node_mut().stack_pushed_num -= params_num;
         }
-
-        Ok(())
     }
 
     pub fn func_start(
@@ -242,7 +240,7 @@ impl<'a> Lir<'a> {
         let &LirNodeType::Function { .. } = &self.body_node().node_type else {
             return Err(LirError::ClosingFunctionNotMatching);
         };
-        self.end_body()?;
+        self.end_body();
         Ok(())
     }
 
@@ -272,10 +270,10 @@ impl<'a> Lir<'a> {
                 return Ok(());
             }
 
-            //check pushed params in the enclosing parent block (node.parent)
-            if node.stack_pushed_num != 0 {
-                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            }
+            // //check pushed params in the enclosing parent block (node.parent)
+            // if node.stack_pushed_num != 0 {
+            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
+            // }
 
             //
             cur_node_ind = node.parent.unwrap();
@@ -312,10 +310,10 @@ impl<'a> Lir<'a> {
                 return Ok(());
             }
 
-            //check pushed params in the enclosing parent block (node.parent)
-            if node.stack_pushed_num != 0 {
-                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            }
+            // //check pushed params in the enclosing parent block (node.parent)
+            // if node.stack_pushed_num != 0 {
+            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
+            // }
 
             //
             cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
@@ -358,10 +356,10 @@ impl<'a> Lir<'a> {
                 i += 1;
             }
 
-            //check pushed params in the enclosing parent block (node.parent)
-            if node.stack_pushed_num != 0 {
-                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            }
+            // //check pushed params in the enclosing parent block (node.parent)
+            // if node.stack_pushed_num != 0 {
+            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
+            // }
 
             //
             cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
@@ -399,10 +397,10 @@ impl<'a> Lir<'a> {
                 i += 1;
             }
 
-            //check pushed params in the enclosing parent block (node.parent)
-            if node.stack_pushed_num != 0 {
-                return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
-            }
+            // //check pushed params in the enclosing parent block (node.parent)
+            // if node.stack_pushed_num != 0 {
+            //     return Err(LirError::PushValuesNotZero(node.stack_pushed_num));
+            // }
 
             //
             cur_node_ind = self.nodes.get(cur_node_ind).unwrap().parent.unwrap();
@@ -412,63 +410,58 @@ impl<'a> Lir<'a> {
         Ok(false)
     }
 
-    pub fn stack_swap(&mut self, loc: Loc) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < 2 {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    pub fn stack_swap(&mut self, loc: Loc) {
+        // if self.body_stack_pushed_num(self.body_node_ind) < 2 {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
         self.add_next(LirNodeType::StackSwap { loc });
-        Ok(())
     }
 
-    pub fn stack_rot_right(&mut self, loc: Loc) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < 3 {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    pub fn stack_rot_right(&mut self, loc: Loc) {
+        // if self.body_stack_pushed_num(self.body_node_ind) < 3 {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
         self.add_next(LirNodeType::StackRotRight { loc });
-        Ok(())
     }
 
-    pub fn stack_rot_left(&mut self, loc: Loc) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < 3 {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    pub fn stack_rot_left(&mut self, loc: Loc) {
+        // if self.body_stack_pushed_num(self.body_node_ind) < 3 {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
         self.add_next(LirNodeType::StackRotLeft { loc });
-        Ok(())
     }
 
-    pub fn stack_dup(&mut self, loc: Loc) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) == 0 {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    pub fn stack_dup(&mut self, loc: Loc) {
+        // if self.body_stack_pushed_num(self.body_node_ind) == 0 {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
         self.add_next(LirNodeType::StackDup { loc });
-        self.last_node_mut().stack_pushed_num += 1;
-        Ok(())
+        // self.last_node_mut().stack_pushed_num += 1;
     }
 
-    pub fn stack_pop(&mut self, amount: usize, loc: Loc) -> Result<(), LirError> {
-        let pushed = self.body_stack_pushed_num(self.body_node_ind);
+    pub fn stack_pop(&mut self, amount: usize, loc: Loc) {
+        // let pushed = self.body_stack_pushed_num(self.body_node_ind);
 
-        if pushed == 0 {
-            return Err(LirError::StackSizeAlreadyZero); //needed? why not use NotEnoughParamsOnStack?
-        }
+        // if pushed == 0 {
+        //     return Err(LirError::StackSizeAlreadyZero); //needed? why not use NotEnoughParamsOnStack?
+        // }
 
-        if pushed < amount {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+        // if pushed < amount {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
         self.add_next(LirNodeType::StackPop { amount, loc });
-        self.last_node_mut().stack_pushed_num -= amount;
+        // self.last_node_mut().stack_pushed_num -= amount;
 
-        Ok(())
     }
 
     pub fn stack_param_push(&mut self, loc: Loc) {
         self.add_next(LirNodeType::StackPush { loc });
-        self.last_node_mut().stack_pushed_num += 1;
+        // self.last_node_mut().stack_pushed_num += 1;
     }
 
     pub fn result_string(&mut self, val: &'a str, loc: Loc) {
@@ -550,34 +543,34 @@ impl<'a> Lir<'a> {
         params_num: usize,
         const_fallback: bool,
         loc: Loc,
-    ) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    )  {
+        // if self.body_stack_pushed_num(self.body_node_ind) < params_num {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
-        // self.add_next(LirNodeType::CallMethod {
-        //     name,
-        //     params_num,
-        //     const_fallback,
-        //     is_tail: false, //modified later?
-        //     loc,
-        // });
+        // // self.add_next(LirNodeType::CallMethod {
+        // //     name,
+        // //     params_num,
+        // //     const_fallback,
+        // //     is_tail: false, //modified later?
+        // //     loc,
+        // // });
 
-        // self.last_node_mut().stack_pushed_num -= params_num;
+        // // self.last_node_mut().stack_pushed_num -= params_num;
 
         //google
-        // self.block_start(None, loc);
-        self.resolve_method(name, params_num, loc)?;
+        // // self.block_start(None, loc);
+        self.resolve_method(name, params_num, loc);
 
         if const_fallback {
             self.block_start(None, loc);
-            self.to_block_end(JmpCond::HasMethod, 0, loc)?;
+            self.to_block_end(JmpCond::HasMethod, 0, loc);
             self.get_var(LirAccessVar::Const { name }, true, loc);
-            self.block_end()?;
+            self.block_end().unwrap();
         }
 
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, true, loc)?;
+            self.copy_stack_offset(offset, true, loc);
         }
 
         self.add_next(LirNodeType::CallResult {
@@ -590,12 +583,11 @@ impl<'a> Lir<'a> {
             pop_params:true,
             loc,
         });
-        self.last_node_mut().stack_pushed_num -= params_num;
+        // self.last_node_mut().stack_pushed_num -= params_num;
 
-        // self.block_end()?;
+        // // self.block_end()?;
 
         //
-        Ok(())
     }
     // pub fn try_call_method(
     //     &mut self,
@@ -622,24 +614,24 @@ impl<'a> Lir<'a> {
         call_name: Option<&'a str>,
         pop_params: bool,
         loc: Loc,
-    ) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    )   {
+        // if self.body_stack_pushed_num(self.body_node_ind) < params_num {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
-        // self.add_next(LirNodeType::CallResult {
-        //     params_num,
-        //     call_name,
-        //     is_tail: false,
-        //     loc,
-        // });
+        // // self.add_next(LirNodeType::CallResult {
+        // //     params_num,
+        // //     call_name,
+        // //     is_tail: false,
+        // //     loc,
+        // // });
 
-        // self.last_node_mut().stack_pushed_num -= params_num;
+        // // self.last_node_mut().stack_pushed_num -= params_num;
 
         //google
-        // self.block_start(None, loc);
+        // // self.block_start(None, loc);
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, false, loc)?;
+            self.copy_stack_offset(offset, false, loc);
         }
         self.add_next(LirNodeType::CallResult {
             params_num,
@@ -652,14 +644,13 @@ impl<'a> Lir<'a> {
             pop_params,
         });
 
-        if pop_params {
-            self.last_node_mut().stack_pushed_num -= params_num;
+        // if pop_params {
+        //     self.last_node_mut().stack_pushed_num -= params_num;
 
-        }
-        // self.block_end()?;
+        // }
+        // // self.block_end()?;
 
         //
-        Ok(())
     }
 
     pub fn include(&mut self, name: &'a str, loc: Loc) {
@@ -678,84 +669,6 @@ impl<'a> Lir<'a> {
         });
     }
 
-    //
-    fn calc_stack(&mut self) {
-        for node_ind in 0..self.nodes.len() {
-            //
-            let node = &self.nodes[node_ind];
-
-            //
-            let last_stack_size = if let LirNodeType::Root=node.node_type {
-                0
-            } else {
-                let parent_node = &self.nodes[node.parent.unwrap()];
-
-                if node.child_ind == 0 {
-                    parent_node.stack_size
-                } else {
-                    let sib = &self.nodes[parent_node.children[node.child_ind - 1]];
-
-                    match sib.node_type {
-                        LirNodeType::Function { .. } | LirNodeType::Block { .. } => {
-                            sib.last_stack_size
-                        }
-                        _ => sib.stack_size,
-                    }
-                }
-            };
-
-            //
-            let local_base = if let LirNodeType::Function { func_ind, .. } = node.node_type {
-                let func = &self.funcs[func_ind];
-                func.params.len() + func.captures.len()
-            } else {
-                last_stack_size
-            };
-
-            //
-            let node = &mut self.nodes[node_ind];
-
-            //
-            for (local_ind, stack_ind) in node.local_stack_inds.iter_mut().enumerate() {
-                *stack_ind = local_base  + local_ind;
-            }
-
-            //
-            node.last_stack_size = last_stack_size;
-            // node.stack_size = last_stack_size + node.local_refs.len();
-            node.stack_size = local_base + node.local_refs.len();
-
-            //
-            match node.node_type {
-                LirNodeType::StackPush { .. } | LirNodeType::StackDup { .. } => {
-                    node.stack_size += 1;
-                }
-                LirNodeType::StackPop { amount, .. } => {
-                    node.stack_size -= amount;
-                }
-                // LirNodeType::CallMethod { params_num, .. } |
-                LirNodeType::CallResult { params_num,pop_params, .. } => {
-                    if pop_params {
-                        node.stack_size -= params_num;
-                    }
-                }
-                _ => {}
-            };
-        }
-
-        //calc func param/capture stack_inds
-        for func in &mut self.funcs {
-            let params_num = func.params.len();
-
-            for (param_ind, param) in func.params.iter_mut().enumerate() {
-                param.stack_ind = params_num - param_ind - 1;
-            }
-
-            for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
-                capture.stack_ind = params_num + capture_ind;
-            }
-        }
-    }
 
     fn calc_var_stack_offset(
         &self,
@@ -949,26 +862,28 @@ impl<'a> Lir<'a> {
         src: Option<StringVal>,
     ) -> Result<Build, LirCompileError> {
 
-        if let Some((last_child_node_ind, last_child)) = self
-            .get_node(0)
-            .children
-            .last()
-            .map(|&last_child_node_ind| (last_child_node_ind, self.get_node(last_child_node_ind)))
-        {
-            if last_child.stack_pushed_num != 0 {
-                return Err(LirCompileError {
-                    loc: self.node_loc(last_child_node_ind),
-                    error_type: LirCompileErrorType::PushValuesNotZero(last_child.stack_pushed_num),
-                });
-            }
-        }
+        // if let Some((last_child_node_ind, last_child)) = self
+        //     .get_node(0)
+        //     .children
+        //     .last()
+        //     .map(|&last_child_node_ind| (last_child_node_ind, self.get_node(last_child_node_ind)))
+        // {
+        //     if last_child.stack_pushed_num != 0 {
+        //         return Err(LirCompileError {
+        //             loc: self.node_loc(last_child_node_ind),
+        //             error_type: LirCompileErrorType::PushValuesNotZero(last_child.stack_pushed_num),
+        //         });
+        //     }
+        // }
 
         let mut label_to_ends = HashMap::<usize, Vec<usize>>::new();
         let mut goto_decls = HashMap::<usize, Vec<LirAccessVar<'a>>>::new();
         self.calc_labels_gotos( &mut goto_decls)?;
-        self.validate_gotos()?;
-        self.validate_block_tos()?;
-        self.calc_stack();
+        // self.validate_gotos()?;
+        // self.validate_block_tos()?;
+        // self.calc_stack();
+        let jump_pops = self.analyze_stack()?;
+
         self.mark_tail_calls();
 
         let mut include_inds = IncludeManager::new(path);
@@ -1149,8 +1064,9 @@ impl<'a> Lir<'a> {
                     loc,
                 } => {
                     let loc_ind = loc_inds.get(&loc)?;
-                    let to_node = self.get_node(block_node_ind);
-                    let dif_stack_size = cur_node.stack_size - to_node.stack_size;
+                    // let to_node = self.get_node(block_node_ind);
+                    // let dif_stack_size = cur_node.stack_size - to_node.stack_size;
+                    let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
                     if dif_stack_size > 0 {
                         if cond != JmpCond::None {
                             let not_cond = cond.not();
@@ -1180,9 +1096,10 @@ impl<'a> Lir<'a> {
                     block_node_ind,
                     loc,
                 } => {
-                    let to_node = self.get_node(block_node_ind);
+                    // let to_node = self.get_node(block_node_ind);
                     let loc_ind = loc_inds.get(&loc)?;
-                    let dif_stack_size = cur_node.stack_size - to_node.last_stack_size;
+                    // let dif_stack_size = cur_node.stack_size - to_node.last_stack_size;
+                    let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
                     if dif_stack_size > 0 {
                         if cond != JmpCond::None {
                             let not_cond = cond.not();
@@ -1438,15 +1355,17 @@ impl<'a> Lir<'a> {
                     //         loc_ind,
                     //     });
                     // }
-                    let Some(dif_stack_size) = cur_node.stack_size.checked_sub(to_stack_size) else {
-                        return Err(LirCompileError {
-                            loc,
-                            error_type: LirCompileErrorType::GotoStackMismatch {
-                                from: cur_node.stack_size,
-                                to: to_stack_size,
-                            },
-                        });
-                    };
+                    let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
+
+                    // let Some(dif_stack_size) = cur_node.stack_size.checked_sub(to_stack_size) else {
+                    //     return Err(LirCompileError {
+                    //         loc,
+                    //         error_type: LirCompileErrorType::GotoStackMismatch {
+                    //             from: cur_node.stack_size,
+                    //             to: to_stack_size,
+                    //         },
+                    //     });
+                    // };
 
                     if dif_stack_size > 0 {
                         let dif_stack_size = to_u16(dif_stack_size, loc, "stack_amount")?;
@@ -1558,6 +1477,12 @@ impl<'a> Lir<'a> {
                 }
             }
         }
+
+        //
+        for chunk in instrs_stk.iter_mut() {
+            Self::fold_call_result_pops(chunk);
+        }
+
         // Flatten main + function instruction buffers and patch jump offsets
         let mut instructions = Vec::new();
         let main_instruct_len = to_u32(instrs_stk[0].len(), Loc::zero(), "main_instruct_len")?;
@@ -1689,7 +1614,7 @@ impl<'a> Lir<'a> {
         match &mut self.get_node_mut(target_ind).node_type {
             // LirNodeType::CallMethod { is_tail, .. }
             // | LirNodeType::TryCallMethod { is_tail, .. }
-            | LirNodeType::CallResult { is_tail,pop_params:true, .. }
+            | LirNodeType::CallResult { is_tail,.. } //pop_params:true,
             // | LirNodeType::CallVarOrMethod { is_tail, .. }
             // | LirNodeType::GetVarOrCallMethod { is_tail, .. }
             => {
@@ -1700,210 +1625,6 @@ impl<'a> Lir<'a> {
             }
             _ => {}
         }
-    }
-
-    //google
-    fn validate_block_tos(&self) -> Result<(), LirCompileError> {
-        for cur_node_ind in 0..self.nodes.len() {
-            let jump_node = self.get_node(cur_node_ind);
-            let (is_end, block_node_ind,loc) = match jump_node.node_type {
-                LirNodeType::ToBlockStart { block_node_ind, loc,.. } => (false, block_node_ind,loc),
-                LirNodeType::ToBlockEnd { block_node_ind, loc, .. } => (true, block_node_ind,loc),
-                _ => continue,
-            };
-
-            let jump_pushed = jump_node.stack_pushed_num;
-            let mut inter_locals = 0usize;
-            let mut max_boundary_pushed = jump_pushed;
-            let mut check_ind = cur_node_ind;
-
-            while let Some(parent_ind) = self.get_node(check_ind).parent {
-                let pushed = self.pushed_params_before_child(check_ind);
-                max_boundary_pushed = max_boundary_pushed.max(pushed);
-
-                if parent_ind == block_node_ind {
-                    if is_end {
-                        inter_locals += self.get_node(parent_ind).local_stack_inds.len();
-                    }
-                    break;
-                }
-
-                inter_locals += self.get_node(parent_ind).local_stack_inds.len();
-                check_ind = parent_ind;
-            }
-
-            if inter_locals > 0 && max_boundary_pushed != 0 {
-                return Err(LirCompileError {
-                    // loc: jump_node.loc,
-                    loc,
-                    error_type: LirCompileErrorType::BlockToWithStack { pushed: max_boundary_pushed },
-                });
-            }
-        }
-        Ok(())
-    }
-
-
-    //google
-    fn pushed_params_before_child(&self, child_node_ind: usize) -> usize {
-        let child = self.get_node(child_node_ind);
-        let Some(parent_ind) = child.parent else { return 0; };
-        let parent = self.get_node(parent_ind);
-
-        for &sib_ind in parent.children[..child.child_ind].iter().rev() {
-            let sib = self.get_node(sib_ind);
-
-            if !matches!(sib.node_type, LirNodeType::Function { .. }) {
-                return sib.stack_pushed_num;
-            }
-        }
-
-        0
-    }
-
-    //google
-    fn validate_gotos(&self) -> Result<(), LirCompileError> {
-        // Scan every node in the LIR tree for resolved `Goto` instructions.
-        for cur_node_ind in 0..self.nodes.len() {
-            let LirNodeType::Goto {
-                label_node_ind: Some(found_ind),
-                loc,
-                ..
-            } = self.get_node(cur_node_ind).node_type
-            else {
-                continue;
-            };
-
-            let goto_node = self.get_node(cur_node_ind);
-            let label_node = self.get_node(found_ind);
-            // Every Label lives inside a parent body (`Root`, `Function`, or `Block`).
-            let target_parent_ind = label_node.parent.unwrap();
-
-            // Number of temporary expression operands currently pushed on the stack
-            // at the jump source (`Goto`) and at the jump destination (`Label`).
-            let goto_pushed = goto_node.stack_pushed_num;
-            let label_pushed = label_node.stack_pushed_num;
-
-            // Case 1: Same-body jump (`Goto` and `Label` share the exact same parent body).
-            if goto_node.parent == Some(target_parent_ind) {
-                // Require the operand stack depth at the Goto to match the Label's depth
-                // so we neither underflow nor leak pushed values across the jump.
-                if //goto_pushed != label_pushed
-                    goto_pushed < label_pushed
-                {
-                    return Err(LirCompileError {
-                        loc,
-                        // error_type: LirCompileErrorType::GotoStackMismatch{ from: goto_pushed, to: label_pushed },
-                        error_type: LirCompileErrorType::GotoStackUnderflow {min_pushed: goto_pushed,label_pushed,},
-                    });
-                }
-
-                // If this is a backward jump (looping back to an earlier sibling),
-                // verify that no intermediate statement between the Label and Goto
-                // temporarily dipped below `label_pushed` (which would pop values
-                // that the Label expects to remain on the stack).
-                if label_node.child_ind < goto_node.child_ind {
-                    let parent_node = self.get_node(target_parent_ind);
-                    for &sib_ind in &parent_node.children[label_node.child_ind + 1..goto_node.child_ind]
-                    {
-                        let sib = self.get_node(sib_ind);
-                        // Skip nested `Function` definitions since their internal stack is isolated.
-                        if !matches!(sib.node_type, LirNodeType::Function { .. })
-                            && sib.stack_pushed_num < label_pushed
-                        {
-                            return Err(LirCompileError {
-                                loc,
-                                error_type: LirCompileErrorType::GotoStackUnderflow{ min_pushed: sib.stack_pushed_num, label_pushed },
-                            });
-                        }
-                    }
-                }
-            } else {
-                // Case 2: Cross-block jump (`Goto` is inside one or more nested `Block`s
-                // and jumps outward to a `Label` in an enclosing ancestor body).
-                let mut inter_locals = 0usize;
-                let mut min_boundary_pushed = goto_pushed;
-                let mut check_ind = cur_node_ind;
-
-                // Walk up the parent chain from the Goto until reaching the Label's parent body.
-                while let Some(parent_ind) = self.get_node(check_ind).parent {
-                    if parent_ind == target_parent_ind {
-                        break;
-                    }
-                    let parent_node = self.get_node(parent_ind);
-
-                    // Count all local variable slots allocated by intermediate blocks that
-                    // will need to be popped when unwinding out to `target_parent_ind`.
-                    inter_locals += parent_node.local_refs.len();
-
-                    // Track the minimum pushed operand count at each block entry boundary
-                    // along the path to ensure no block was entered mid-expression.
-                    let boundary_pushed = self.pushed_params_before_child(check_ind);
-                    min_boundary_pushed = min_boundary_pushed.min(boundary_pushed);
-
-                    check_ind = parent_ind;
-                }
-
-                // let valid_cross_block = if inter_locals == 0 {
-                //     // If intermediate blocks allocated zero locals, no `StackPop` frame
-                //     // unwinding occurs—so jumping is valid as long as the pushed operand
-                //     // count at the Goto matches the Label and never dipped below it.
-                //     goto_pushed == label_pushed && min_boundary_pushed >= label_pushed
-                // } else {
-                //     // If intermediate blocks allocated locals, `Goto` codegen will emit
-                //     // `StackPop` to unwind those local slots. Any pushed expression operands
-                //     // sitting on top of those locals would be clobbered or prevent popping,
-                //     // so require the operand stack to be completely empty (`0`) throughout.
-                //     goto_pushed == 0 && label_pushed == 0 && min_boundary_pushed == 0
-                // };
-
-                // if !valid_cross_block {
-                //     return Err(LirCompileError {
-                //         loc,
-                //         error_type: LirCompileErrorType::PushValuesNotZero(
-                //             goto_pushed.max(label_pushed),
-                //         ),
-                //     });
-                // }
-
-
-                if inter_locals == 0 {
-                    if //goto_pushed != label_pushed
-                        goto_pushed < label_pushed
-                    {
-                        return Err(LirCompileError {
-                            loc,
-                            // error_type: LirCompileErrorType::GotoStackMismatch {
-                            //     from: goto_pushed,
-                            //     to: label_pushed,
-                            // },
-                        error_type: LirCompileErrorType::GotoStackUnderflow {min_pushed: goto_pushed,label_pushed,},
-                        });
-                    }
-                    if min_boundary_pushed < label_pushed {
-                        return Err(LirCompileError {
-                            loc,
-                            error_type: LirCompileErrorType::GotoStackUnderflow {
-                                min_pushed: min_boundary_pushed,
-                                label_pushed,
-                            },
-                        });
-                    }
-                } else {
-                    let max_pushed = goto_pushed.max(label_pushed).max(min_boundary_pushed);
-                    if max_pushed != 0 {
-                        return Err(LirCompileError {
-                            loc,
-                            error_type: LirCompileErrorType::GotoCrossBlockWithStack {
-                                pushed: max_pushed,
-                            },
-                        });
-                    }
-                }
-            }
-        }
-
-        Ok(())
     }
 
 
@@ -1950,16 +1671,16 @@ impl<'a> Lir<'a> {
         name: &'a str,
         params_num: usize,
         loc: Loc,
-    ) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    )  {
+        // if self.body_stack_pushed_num(self.body_node_ind) < params_num {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
         self.add_next(LirNodeType::ResolveMethod {
             name,
             params_num,
             loc,
         });
-        Ok(())
+
     }
 
     //google
@@ -1973,16 +1694,16 @@ impl<'a> Lir<'a> {
         stack_offset: usize,
         check_method: bool,
         loc: Loc,
-    ) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) <= stack_offset {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    )  {
+        // if self.body_stack_pushed_num(self.body_node_ind) <= stack_offset {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
         self.add_next(LirNodeType::CopyStackOffset {
             stack_offset,
             check_method,
             loc,
         });
-        Ok(())
+
     }
 
     //google
@@ -1992,14 +1713,14 @@ impl<'a> Lir<'a> {
         params_num: usize,
         pop_params: bool,
         loc: Loc,
-    ) -> Result<(), LirError> {
-        if self.body_stack_pushed_num(self.body_node_ind) < params_num {
-            return Err(LirError::NotEnoughParamsOnStack);
-        }
+    )  {
+        // if self.body_stack_pushed_num(self.body_node_ind) < params_num {
+        //     return Err(LirError::NotEnoughParamsOnStack);
+        // }
 
         // self.block_start(None, loc);
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, true, loc)?;
+            self.copy_stack_offset(offset, true, loc);
         }
         self.add_next(LirNodeType::CallResult {
             params_num,
@@ -2013,11 +1734,599 @@ impl<'a> Lir<'a> {
             pop_params,
         });
 
-        if pop_params {
-            self.last_node_mut().stack_pushed_num -= params_num;
+        // if pop_params {
+        //     self.last_node_mut().stack_pushed_num -= params_num;
 
-        }
+        // }
         // self.block_end()?;
+
+    }
+
+
+
+    //google (all below)
+
+    /// Computes `last_stack_size`, `stack_size`, `stack_pushed_num`, and `local_stack_inds`
+    /// for all reachable nodes via forward CFG propagation, while validating stack balance
+    /// across blocks, labels, and gotos.
+    ///
+    /// Returns `jump_pops`: `node_ind -> amount` of values to pop before jumping for
+    /// `Goto`, `ToBlockStart`, and `ToBlockEnd` nodes.
+    fn analyze_stack(&mut self) -> Result<HashMap<usize, usize>, LirCompileError> {
+        // Assign parameter and capture stack indices for every function.
+        for func in &mut self.funcs {
+            let params_num = func.params.len();
+            for (param_ind, param) in func.params.iter_mut().enumerate() {
+                param.stack_ind = params_num - param_ind - 1;
+            }
+            for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
+                capture.stack_ind = params_num + capture_ind;
+            }
+        }
+
+        let mut entry_states: Vec<Option<StackState>> = vec![None; self.nodes.len()];
+        let mut exit_states: Vec<Option<StackState>> = vec![None; self.nodes.len()];
+        let mut jump_pops: HashMap<usize, usize> = HashMap::new();
+
+        // Collect all entry roots: top-level Root (0) + every Function node.
+        let mut entry_nodes = Vec::with_capacity(1 + self.funcs.len());
+        entry_nodes.push(0);
+        for func in &self.funcs {
+            entry_nodes.push(func.node_ind);
+        }
+
+        for entry_ind in entry_nodes {
+            let init_locals = match self.nodes[entry_ind].node_type {
+                LirNodeType::Root => self.nodes[entry_ind].local_refs.len(),
+                LirNodeType::Function { func_ind, .. } => {
+                    let func = &self.funcs[func_ind];
+                    func.params.len() + func.captures.len() + self.nodes[entry_ind].local_refs.len()
+                }
+                _ => unreachable!(),
+            };
+
+            let init_state = StackState {
+                locals: init_locals,
+                pushed: 0,
+            };
+
+            entry_states[entry_ind] = Some(init_state);
+            self.assign_local_inds(entry_ind, init_locals - self.nodes[entry_ind].local_refs.len());
+
+            let mut worklist = VecDeque::new();
+            if let Some(&first_child) = self.nodes[entry_ind].children.first() {
+                self.propagate_to_node(
+                    first_child,
+                    init_state,
+                    None,
+                    &mut entry_states,
+                    &mut jump_pops,
+                    &mut worklist,
+                )?;
+            } else {
+                exit_states[entry_ind] = Some(StackState { locals: 0, pushed: 0 });
+            }
+
+            while let Some(node_ind) = worklist.pop_front() {
+                let in_state = entry_states[node_ind].unwrap();
+                let loc = self.node_loc(node_ind);
+                let node_type = self.nodes[node_ind].node_type;
+
+                match node_type {
+                    LirNodeType::Root | LirNodeType::Function { .. } => {
+                        // Nested Function inside Root/Function acts as a single expression
+                        // that evaluates to a closure value in the outer scope (no stack change).
+                        exit_states[node_ind] = Some(in_state);
+                        self.advance_after_node(
+                            node_ind,
+                            in_state,
+                            &mut entry_states,
+                            &mut exit_states,
+                            &mut jump_pops,
+                            &mut worklist,
+                        )?;
+                    }
+
+                    LirNodeType::Block { .. } => {
+                        let local_base = in_state.total();
+                        let block_locals = self.nodes[node_ind].local_refs.len();
+                        self.assign_local_inds(node_ind, local_base);
+
+                        let body_state = StackState {
+                            locals: local_base + block_locals,
+                            pushed: 0,
+                        };
+
+                        if let Some(&first_child) = self.nodes[node_ind].children.first() {
+                            self.propagate_to_node(
+                                first_child,
+                                body_state,
+                                None,
+                                &mut entry_states,
+                                &mut jump_pops,
+                                &mut worklist,
+                            )?;
+                        } else {
+                            // Empty block exits immediately with `in_state`.
+                            exit_states[node_ind] = Some(in_state);
+                            self.advance_after_node(
+                                node_ind,
+                                in_state,
+                                &mut entry_states,
+                                &mut exit_states,
+                                &mut jump_pops,
+                                &mut worklist,
+                            )?;
+                        }
+                    }
+
+                    LirNodeType::ToBlockStart {
+                        cond,
+                        block_node_ind,
+                        ..
+                    } => {
+                        let first_child = self.nodes[block_node_ind].children[0];
+                        self.propagate_to_node(
+                            first_child,
+                            in_state,
+                            Some((node_ind, loc, false)),
+                            &mut entry_states,
+                            &mut jump_pops,
+                            &mut worklist,
+                        )?;
+
+                        if cond != JmpCond::None {
+                            exit_states[node_ind] = Some(in_state);
+                            self.advance_after_node(
+                                node_ind,
+                                in_state,
+                                &mut entry_states,
+                                &mut exit_states,
+                                &mut jump_pops,
+                                &mut worklist,
+                            )?;
+                        }
+                    }
+
+                    LirNodeType::ToBlockEnd {
+                        cond,
+                        block_node_ind,
+                        ..
+                    } => {
+                        // Target state at block exit has the block's outer `entry_state`.
+                        let block_outer_state = entry_states[block_node_ind].unwrap();
+                        if in_state.pushed != 0 {
+                            return Err(LirCompileError {
+                                loc,
+                                error_type: LirCompileErrorType::BlockToWithStack {
+                                    pushed: in_state.pushed,
+                                },
+                            });
+                        }
+
+                        // Pop all local slots allocated by `block_node_ind` and any nested blocks,
+                        // since `block_to_ends` jumps past their exit `StackPop` instructions.
+                        let dif_locals = in_state.locals - block_outer_state.locals;
+                        if dif_locals > 0 {
+                            jump_pops.insert(node_ind, dif_locals);
+                        }
+
+                        if let Some(prev_exit) = exit_states[block_node_ind] {
+                            debug_assert_eq!(prev_exit, block_outer_state);
+                        } else {
+                            exit_states[block_node_ind] = Some(block_outer_state);
+                            self.advance_after_node(
+                                block_node_ind,
+                                block_outer_state,
+                                &mut entry_states,
+                                &mut exit_states,
+                                &mut jump_pops,
+                                &mut worklist,
+                            )?;
+                        }
+
+                        if cond != JmpCond::None {
+                            exit_states[node_ind] = Some(in_state);
+                            self.advance_after_node(
+                                node_ind,
+                                in_state,
+                                &mut entry_states,
+                                &mut exit_states,
+                                &mut jump_pops,
+                                &mut worklist,
+                            )?;
+                        }
+                    }
+
+
+                    LirNodeType::Goto {
+                        cond,
+                        label_node_ind: Some(label_ind),
+                        ..
+                    } => {
+                        self.propagate_to_node(
+                            label_ind,
+                            in_state,
+                            Some((node_ind, loc, true)),
+                            &mut entry_states,
+                            &mut jump_pops,
+                            &mut worklist,
+                        )?;
+
+                        if cond != JmpCond::None {
+                            exit_states[node_ind] = Some(in_state);
+                            self.advance_after_node(
+                                node_ind,
+                                in_state,
+                                &mut entry_states,
+                                &mut exit_states,
+                                &mut jump_pops,
+                                &mut worklist,
+                            )?;
+                        }
+                    }
+
+                    LirNodeType::Goto {
+                        label_node_ind: None,
+                        ..
+                    } => unreachable!("calc_labels_gotos must run before analyze_stack"),
+
+                    _ => {
+                        let out_state = self.step_stack_state(node_type, in_state, loc)?;
+                        exit_states[node_ind] = Some(out_state);
+                        self.advance_after_node(
+                            node_ind,
+                            out_state,
+                            &mut entry_states,
+                            &mut exit_states,
+                            &mut jump_pops,
+                            &mut worklist,
+                        )?;
+                    }
+                }
+            }
+        }
+
+        // Write computed values back onto LirNode fields so bytecode emission
+        // and mark_tail_calls() work seamlessly.
+        for node_ind in 0..self.nodes.len() {
+            let entry = entry_states[node_ind].unwrap_or(StackState {
+                locals: 0,
+                pushed: 0,
+            });
+            let exit = exit_states[node_ind].unwrap_or(entry);
+            let node = &mut self.nodes[node_ind];
+            node.last_stack_size = entry.total();
+            node.stack_size = exit.total();
+            // node.stack_pushed_num = exit.pushed;
+        }
+
+        Ok(jump_pops)
+    }
+
+    fn assign_local_inds(&mut self, scope_node_ind: usize, local_base: usize) {
+        let node = &mut self.nodes[scope_node_ind];
+        for (local_ind, stack_ind) in node.local_stack_inds.iter_mut().enumerate() {
+            *stack_ind = local_base + local_ind;
+        }
+    }
+
+    fn step_stack_state(
+        &self,
+        node_type: LirNodeType<'a>,
+        mut state: StackState,
+        loc: Loc,
+    ) -> Result<StackState, LirCompileError> {
+        let require_pushed = |actual: usize, required: usize| -> Result<(), LirCompileError> {
+            if actual < required {
+                Err(LirCompileError {
+                    loc,
+                    error_type: LirCompileErrorType::NotEnoughParamsOnStack { required, actual },
+                })
+            } else {
+                Ok(())
+            }
+        };
+
+        match node_type {
+            LirNodeType::StackPush { .. } => {
+                state.pushed += 1;
+            }
+            LirNodeType::StackDup { .. } => {
+                require_pushed(state.pushed, 1)?;
+                state.pushed += 1;
+            }
+            LirNodeType::StackPop { amount, .. } => {
+                if state.pushed == 0 {
+                    return Err(LirCompileError {
+                        loc,
+                        error_type: LirCompileErrorType::StackSizeAlreadyZero,
+                    });
+                }
+                require_pushed(state.pushed, amount)?;
+                state.pushed -= amount;
+            }
+            LirNodeType::StackSwap { .. } => {
+                require_pushed(state.pushed, 2)?;
+            }
+            LirNodeType::StackRotRight { .. } | LirNodeType::StackRotLeft { .. } => {
+                require_pushed(state.pushed, 3)?;
+            }
+            LirNodeType::ResolveMethod { params_num, .. } => {
+                require_pushed(state.pushed, params_num)?;
+            }
+            LirNodeType::CopyStackOffset { stack_offset, .. } => {
+                require_pushed(state.pushed, stack_offset + 1)?;
+            }
+            LirNodeType::CallResult {
+                params_num,
+                pop_params,
+                ..
+            } => {
+                require_pushed(state.pushed, params_num)?;
+                if pop_params {
+                    state.pushed -= params_num;
+                }
+            }
+            _ => {}
+        }
+
+        Ok(state)
+    }
+
+    /// Propagates `incoming` stack state into `target_ind`.
+    /// `jump_info`: `Some((jump_node_ind, loc, is_goto))` when arriving via a jump,
+    /// or `None` when arriving via sequential fallthrough.
+    fn propagate_to_node(
+        &self,
+        target_ind: usize,
+        incoming: StackState,
+        jump_info: Option<(usize, Loc, bool)>,
+        entry_states: &mut [Option<StackState>],
+        jump_pops: &mut HashMap<usize, usize>,
+        worklist: &mut VecDeque<usize>,
+    ) -> Result<(), LirCompileError> {
+        let Some(existing) = entry_states[target_ind] else {
+            // First edge to reach `target_ind` defines its expected entry stack state.
+            entry_states[target_ind] = Some(incoming);
+            worklist.push_back(target_ind);
+            return Ok(());
+        };
+
+        // Subsequent edge merging into an already-visited node.
+        if incoming.locals != existing.locals {
+            if incoming.pushed != 0 || existing.pushed != 0 {
+                let (loc, is_goto) = jump_info
+                    .map(|(_, l, g)| (l, g))
+                    .unwrap_or_else(|| (self.node_loc(target_ind), true));
+                let pushed = incoming.pushed.max(existing.pushed);
+                return Err(LirCompileError {
+                    loc,
+                    error_type: if is_goto {
+                        LirCompileErrorType::GotoCrossBlockWithStack { pushed }
+                    } else {
+                        LirCompileErrorType::BlockToWithStack { pushed }
+                    },
+                });
+            }
+            if incoming.locals > existing.locals {
+                if let Some((jump_node_ind, ..)) = jump_info {
+                    jump_pops.insert(jump_node_ind, incoming.locals - existing.locals);
+                }
+            }
+            return Ok(());
+        }
+
+        // Same lexical scope (`incoming.locals == existing.locals`).
+        if incoming.pushed < existing.pushed {
+            let loc = jump_info
+                .map(|(_, l, _)| l)
+                .unwrap_or_else(|| self.node_loc(target_ind));
+            return Err(LirCompileError {
+                loc,
+                error_type: LirCompileErrorType::GotoStackUnderflow {
+                    min_pushed: incoming.pushed,
+                    label_pushed: existing.pushed,
+                },
+            });
+        }
+
+        if incoming.pushed > existing.pushed {
+            let (jump_node_ind, ..) = jump_info.ok_or_else(|| LirCompileError {
+                loc: self.node_loc(target_ind),
+                error_type: LirCompileErrorType::GotoStackMismatch {
+                    from: incoming.total(),
+                    to: existing.total(),
+                },
+            })?;
+            jump_pops.insert(jump_node_ind, incoming.pushed - existing.pushed);
+        }
+
         Ok(())
     }
+
+    /// Advances control flow from `node_ind` (which just finished with `out_state`)
+    /// to its next sibling, or exits its enclosing `Block` / `Function` / `Root`.
+    fn advance_after_node(
+        &self,
+        mut node_ind: usize,
+        mut out_state: StackState,
+        entry_states: &mut [Option<StackState>],
+        exit_states: &mut [Option<StackState>],
+        jump_pops: &mut HashMap<usize, usize>,
+        worklist: &mut VecDeque<usize>,
+    ) -> Result<(), LirCompileError> {
+        loop {
+            let node = &self.nodes[node_ind];
+            let Some(parent_ind) = node.parent else {
+                // Reached Root exit.
+                if out_state.pushed != 0 {
+                    return Err(LirCompileError {
+                        loc: self.node_loc(node_ind),
+                        error_type: LirCompileErrorType::PushValuesNotZero(out_state.pushed),
+                    });
+                }
+                exit_states[node_ind] = Some(StackState {
+                    locals: 0,
+                    pushed: 0,
+                });
+                return Ok(());
+            };
+
+            let parent = &self.nodes[parent_ind];
+            if node.child_ind + 1 < parent.children.len() {
+                let next_sib = parent.children[node.child_ind + 1];
+                return self.propagate_to_node(
+                    next_sib,
+                    out_state,
+                    None,
+                    entry_states,
+                    jump_pops,
+                    worklist,
+                );
+            }
+
+            // Last child of `parent_ind` finished -> exit `parent_ind`.
+            if out_state.pushed != 0 {
+                return Err(LirCompileError {
+                    loc: self.node_loc(node_ind),
+                    error_type: LirCompileErrorType::PushValuesNotZero(out_state.pushed),
+                });
+            }
+
+            match parent.node_type {
+                LirNodeType::Block { .. } => {
+                    let block_outer = entry_states[parent_ind].unwrap();
+                    if let Some(prev_exit) = exit_states[parent_ind] {
+                        debug_assert_eq!(prev_exit, block_outer);
+                        return Ok(());
+                    }
+                    exit_states[parent_ind] = Some(block_outer);
+                    out_state = block_outer;
+                    node_ind = parent_ind;
+                }
+                LirNodeType::Function { .. } | LirNodeType::Root => {
+                    exit_states[parent_ind] = Some(StackState {
+                        locals: 0,
+                        pushed: 0,
+                    });
+                    return Ok(());
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+    fn fold_call_result_pops(instrs: &mut Vec<Instruction>) {
+        if instrs.is_empty() {
+            return;
+        }
+
+        // 1. Mark every instruction index that is the target of a local Jmp.
+        let mut is_jmp_target = vec![false; instrs.len() + 1];
+        for instr in instrs.iter() {
+            if let Instruction::Jmp { instr_pos, .. } = *instr {
+                let target = instr_pos as usize;
+                if target < is_jmp_target.len() {
+                    is_jmp_target[target] = true;
+                }
+            }
+        }
+
+        // 2. Fold adjacent (CallResult { pop_params: false }, StackPop) pairs
+        //    and record old_index -> new_index for jump remapping.
+        let mut new_instrs = Vec::with_capacity(instrs.len());
+        let mut old_to_new = vec![0u32; instrs.len() + 1];
+        let mut i = 0;
+
+        while i < instrs.len() {
+            old_to_new[i] = new_instrs.len() as u32;
+
+            if i + 1 < instrs.len() && !is_jmp_target[i + 1] {
+                if let (
+                    Instruction::CallResult {
+                        params_num,
+                        call_name_ind,
+                        is_tail,
+                        loc_ind,
+                        pop_params: false,
+                        use_method,
+                        use_result,
+                        throw_error,
+                    },
+                    Instruction::StackPop {
+                        amount,
+                        loc_ind: pop_loc_ind,
+                    },
+                ) = (instrs[i], instrs[i + 1])
+                {
+                    if amount == params_num {
+                        // Exact match: fold pop into CallResult and drop StackPop.
+                        new_instrs.push(Instruction::CallResult {
+                            params_num,
+                            call_name_ind,
+                            is_tail,
+                            loc_ind,
+                            pop_params: true,
+                            use_method,
+                            use_result,
+                            throw_error,
+                        });
+                        old_to_new[i + 1] = new_instrs.len() as u32;
+                        i += 2;
+                        continue;
+                    } else if amount > params_num {
+                        // Partial match: fold params_num into CallResult, keep remainder.
+                        // Extra values still need popping after the call, so `is_tail` must be false.
+                        new_instrs.push(Instruction::CallResult {
+                            params_num,
+                            call_name_ind,
+                            is_tail: false,
+                            loc_ind,
+                            pop_params: true,
+                            use_method,
+                            use_result,
+                            throw_error,
+                        });
+                        old_to_new[i + 1] = new_instrs.len() as u32;
+                        new_instrs.push(Instruction::StackPop {
+                            amount: amount - params_num,
+                            loc_ind: pop_loc_ind,
+                        });
+                        i += 2;
+                        continue;
+                    }
+                }
+            }
+
+            // Guard: if a CallResult still has `pop_params == false` with `params_num > 0`,
+            // it cannot safely execute as a tail call without leaking stack arguments.
+            let mut instr = instrs[i];
+            if let Instruction::CallResult {
+                pop_params: false,
+                params_num,
+                ref mut is_tail,
+                ..
+            } = instr
+            {
+                if params_num > 0 {
+                    *is_tail = false;
+                }
+            }
+
+            new_instrs.push(instr);
+            i += 1;
+        }
+
+        old_to_new[instrs.len()] = new_instrs.len() as u32;
+
+        // 3. Remap local 0-based jump targets within this chunk.
+        for instr in new_instrs.iter_mut() {
+            if let Instruction::Jmp { instr_pos, .. } = instr {
+                *instr_pos = old_to_new[*instr_pos as usize];
+            }
+        }
+
+        *instrs = new_instrs;
+    }
+
 }

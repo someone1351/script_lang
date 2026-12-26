@@ -148,3 +148,17 @@ impl std::fmt::Display for SymbolId<'_> {
         }
     }
 }
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StackState {
+    pub locals: usize,
+    pub pushed: usize,
+}
+
+impl StackState {
+    #[inline]
+    pub fn total(self) -> usize {
+        self.locals + self.pushed
+    }
+}

@@ -4,8 +4,8 @@ use super::super::super::build::Loc;
 #[derive(Debug,Clone)]
 pub enum LirError {
     // LocalVarDeclPushSizeNotZero,
-    NotEnoughParamsOnStack,
-    StackSizeAlreadyZero,
+    // NotEnoughParamsOnStack,
+    // StackSizeAlreadyZero,
     // LocalVarDeclNotInBlockOrRoot,
     ClosingFunctionNotMatching,
     ClosingBlockNotMatching,
@@ -48,6 +48,8 @@ pub enum LirCompileErrorType {
     GotoCrossBlockWithStack { pushed: usize },
     BlockToWithStack { pushed: usize },
 
+    NotEnoughParamsOnStack { required: usize, actual: usize },
+    StackSizeAlreadyZero,
 }
 
 

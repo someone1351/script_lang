@@ -1,0 +1,298 @@
+
+    //
+    fn calc_stack(&mut self) {
+        for node_ind in 0..self.nodes.len() {
+            //
+            let node = &self.nodes[node_ind];
+
+            //
+            let last_stack_size = if let LirNodeType::Root=node.node_type {
+                0
+            } else {
+                let parent_node = &self.nodes[node.parent.unwrap()];
+
+                if node.child_ind == 0 {
+                    parent_node.stack_size
+                } else {
+                    let sib = &self.nodes[parent_node.children[node.child_ind - 1]];
+
+                    match sib.node_type {
+                        LirNodeType::Function { .. } | LirNodeType::Block { .. } => {
+                            sib.last_stack_size
+                        }
+                        _ => sib.stack_size,
+                    }
+                }
+            };
+
+            //
+            let local_base = if let LirNodeType::Function { func_ind, .. } = node.node_type {
+                let func = &self.funcs[func_ind];
+                func.params.len() + func.captures.len()
+            } else {
+                last_stack_size
+            };
+
+            //
+            let node = &mut self.nodes[node_ind];
+
+            //
+            for (local_ind, stack_ind) in node.local_stack_inds.iter_mut().enumerate() {
+                *stack_ind = local_base  + local_ind;
+            }
+
+            //
+            node.last_stack_size = last_stack_size;
+            // node.stack_size = last_stack_size + node.local_refs.len();
+            node.stack_size = local_base + node.local_refs.len();
+
+            //
+            match node.node_type {
+                LirNodeType::StackPush { .. } | LirNodeType::StackDup { .. } => {
+                    node.stack_size += 1;
+                }
+                LirNodeType::StackPop { amount, .. } => {
+                    node.stack_size -= amount;
+                }
+                // LirNodeType::CallMethod { params_num, .. } |
+                LirNodeType::CallResult { params_num,pop_params, .. } => {
+                    if pop_params {
+                        node.stack_size -= params_num;
+                    }
+                }
+                _ => {}
+            };
+        }
+
+        //calc func param/capture stack_inds
+        for func in &mut self.funcs {
+            let params_num = func.params.len();
+
+            for (param_ind, param) in func.params.iter_mut().enumerate() {
+                param.stack_ind = params_num - param_ind - 1;
+            }
+
+            for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
+                capture.stack_ind = params_num + capture_ind;
+            }
+        }
+    }
+	
+
+    //google
+    fn validate_block_tos(&self) -> Result<(), LirCompileError> {
+        for cur_node_ind in 0..self.nodes.len() {
+            let jump_node = self.get_node(cur_node_ind);
+            let (is_end, block_node_ind,loc) = match jump_node.node_type {
+                LirNodeType::ToBlockStart { block_node_ind, loc,.. } => (false, block_node_ind,loc),
+                LirNodeType::ToBlockEnd { block_node_ind, loc, .. } => (true, block_node_ind,loc),
+                _ => continue,
+            };
+
+            let jump_pushed = jump_node.stack_pushed_num;
+            let mut inter_locals = 0usize;
+            let mut max_boundary_pushed = jump_pushed;
+            let mut check_ind = cur_node_ind;
+
+            while let Some(parent_ind) = self.get_node(check_ind).parent {
+                let pushed = self.pushed_params_before_child(check_ind);
+                max_boundary_pushed = max_boundary_pushed.max(pushed);
+
+                if parent_ind == block_node_ind {
+                    if is_end {
+                        inter_locals += self.get_node(parent_ind).local_stack_inds.len();
+                    }
+                    break;
+                }
+
+                inter_locals += self.get_node(parent_ind).local_stack_inds.len();
+                check_ind = parent_ind;
+            }
+
+            if inter_locals > 0 && max_boundary_pushed != 0 {
+                return Err(LirCompileError {
+                    // loc: jump_node.loc,
+                    loc,
+                    error_type: LirCompileErrorType::BlockToWithStack { pushed: max_boundary_pushed },
+                });
+            }
+        }
+        Ok(())
+    }
+
+
+    //google
+    fn pushed_params_before_child(&self, child_node_ind: usize) -> usize {
+        let child = self.get_node(child_node_ind);
+        let Some(parent_ind) = child.parent else { return 0; };
+        let parent = self.get_node(parent_ind);
+
+        for &sib_ind in parent.children[..child.child_ind].iter().rev() {
+            let sib = self.get_node(sib_ind);
+
+            if !matches!(sib.node_type, LirNodeType::Function { .. }) {
+                return sib.stack_pushed_num;
+            }
+        }
+
+        0
+    }
+
+    //google
+    fn validate_gotos(&self) -> Result<(), LirCompileError> {
+        // Scan every node in the LIR tree for resolved `Goto` instructions.
+        for cur_node_ind in 0..self.nodes.len() {
+            let LirNodeType::Goto {
+                label_node_ind: Some(found_ind),
+                loc,
+                ..
+            } = self.get_node(cur_node_ind).node_type
+            else {
+                continue;
+            };
+
+            let goto_node = self.get_node(cur_node_ind);
+            let label_node = self.get_node(found_ind);
+            // Every Label lives inside a parent body (`Root`, `Function`, or `Block`).
+            let target_parent_ind = label_node.parent.unwrap();
+
+            // Number of temporary expression operands currently pushed on the stack
+            // at the jump source (`Goto`) and at the jump destination (`Label`).
+            let goto_pushed = goto_node.stack_pushed_num;
+            let label_pushed = label_node.stack_pushed_num;
+
+            // Case 1: Same-body jump (`Goto` and `Label` share the exact same parent body).
+            if goto_node.parent == Some(target_parent_ind) {
+                // Require the operand stack depth at the Goto to match the Label's depth
+                // so we neither underflow nor leak pushed values across the jump.
+                if //goto_pushed != label_pushed
+                    goto_pushed < label_pushed
+                {
+                    return Err(LirCompileError {
+                        loc,
+                        // error_type: LirCompileErrorType::GotoStackMismatch{ from: goto_pushed, to: label_pushed },
+                        error_type: LirCompileErrorType::GotoStackUnderflow {min_pushed: goto_pushed,label_pushed,},
+                    });
+                }
+
+                // If this is a backward jump (looping back to an earlier sibling),
+                // verify that no intermediate statement between the Label and Goto
+                // temporarily dipped below `label_pushed` (which would pop values
+                // that the Label expects to remain on the stack).
+                if label_node.child_ind < goto_node.child_ind {
+                    let parent_node = self.get_node(target_parent_ind);
+                    for &sib_ind in &parent_node.children[label_node.child_ind + 1..goto_node.child_ind]
+                    {
+                        let sib = self.get_node(sib_ind);
+                        // Skip nested `Function` definitions since their internal stack is isolated.
+                        if !matches!(sib.node_type, LirNodeType::Function { .. })
+                            && sib.stack_pushed_num < label_pushed
+                        {
+                            return Err(LirCompileError {
+                                loc,
+                                error_type: LirCompileErrorType::GotoStackUnderflow{ min_pushed: sib.stack_pushed_num, label_pushed },
+                            });
+                        }
+                    }
+                }
+            } else {
+                // Case 2: Cross-block jump (`Goto` is inside one or more nested `Block`s
+                // and jumps outward to a `Label` in an enclosing ancestor body).
+                let mut inter_locals = 0usize;
+                let mut min_boundary_pushed = goto_pushed;
+                let mut check_ind = cur_node_ind;
+
+                // Walk up the parent chain from the Goto until reaching the Label's parent body.
+                while let Some(parent_ind) = self.get_node(check_ind).parent {
+                    if parent_ind == target_parent_ind {
+                        break;
+                    }
+                    let parent_node = self.get_node(parent_ind);
+
+                    // Count all local variable slots allocated by intermediate blocks that
+                    // will need to be popped when unwinding out to `target_parent_ind`.
+                    inter_locals += parent_node.local_refs.len();
+
+                    // Track the minimum pushed operand count at each block entry boundary
+                    // along the path to ensure no block was entered mid-expression.
+                    let boundary_pushed = self.pushed_params_before_child(check_ind);
+                    min_boundary_pushed = min_boundary_pushed.min(boundary_pushed);
+
+                    check_ind = parent_ind;
+                }
+
+                // let valid_cross_block = if inter_locals == 0 {
+                //     // If intermediate blocks allocated zero locals, no `StackPop` frame
+                //     // unwinding occurs—so jumping is valid as long as the pushed operand
+                //     // count at the Goto matches the Label and never dipped below it.
+                //     goto_pushed == label_pushed && min_boundary_pushed >= label_pushed
+                // } else {
+                //     // If intermediate blocks allocated locals, `Goto` codegen will emit
+                //     // `StackPop` to unwind those local slots. Any pushed expression operands
+                //     // sitting on top of those locals would be clobbered or prevent popping,
+                //     // so require the operand stack to be completely empty (`0`) throughout.
+                //     goto_pushed == 0 && label_pushed == 0 && min_boundary_pushed == 0
+                // };
+
+                // if !valid_cross_block {
+                //     return Err(LirCompileError {
+                //         loc,
+                //         error_type: LirCompileErrorType::PushValuesNotZero(
+                //             goto_pushed.max(label_pushed),
+                //         ),
+                //     });
+                // }
+
+
+                if inter_locals == 0 {
+                    if //goto_pushed != label_pushed
+                        goto_pushed < label_pushed
+                    {
+                        return Err(LirCompileError {
+                            loc,
+                            // error_type: LirCompileErrorType::GotoStackMismatch {
+                            //     from: goto_pushed,
+                            //     to: label_pushed,
+                            // },
+                        error_type: LirCompileErrorType::GotoStackUnderflow {min_pushed: goto_pushed,label_pushed,},
+                        });
+                    }
+                    if min_boundary_pushed < label_pushed {
+                        return Err(LirCompileError {
+                            loc,
+                            error_type: LirCompileErrorType::GotoStackUnderflow {
+                                min_pushed: min_boundary_pushed,
+                                label_pushed,
+                            },
+                        });
+                    }
+                } else {
+                    let max_pushed = goto_pushed.max(label_pushed).max(min_boundary_pushed);
+                    if max_pushed != 0 {
+                        return Err(LirCompileError {
+                            loc,
+                            error_type: LirCompileErrorType::GotoCrossBlockWithStack {
+                                pushed: max_pushed,
+                            },
+                        });
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+    //google
+    fn body_stack_pushed_num(&self, body_ind: usize) -> usize {
+        let body = self.get_node(body_ind);
+
+        for &child_ind in body.children.iter().rev() {
+            let child = self.get_node(child_ind);
+
+            if !matches!(child.node_type, LirNodeType::Function { .. }) {
+                return child.stack_pushed_num;
+            }
+        }
+
+        0
+    }

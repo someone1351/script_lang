@@ -22,7 +22,7 @@ pub struct LirNode<'a> {
     pub local_stack_inds: Vec<usize>, // populated in calc_stack //local's ind on the stack
 
     //
-    pub stack_pushed_num : usize,
+    // pub stack_pushed_num : usize,
     pub last_stack_size : usize, //size before locals etc declared?
     pub stack_size : usize, //size after locals etc declared
 
@@ -60,7 +60,7 @@ impl<'a> LirNode<'a> {
             local_refs: Default::default(),
             local_stack_inds: Default::default(),
 
-            stack_pushed_num: 0,
+            // stack_pushed_num: 0,
             stack_size:0,
             last_stack_size:0,
 

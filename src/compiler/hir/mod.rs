@@ -758,22 +758,22 @@ fn lower_hir_step<'a>(
             lir.stack_param_push(*loc);
             lir.result_string(name, *loc);
             lir.stack_param_push(*loc);
-            lir.stack_swap(*loc).map_err(|e| HirError::from_lir(*loc, e))?;
-            lir.call_method("_field", 2, false,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.stack_swap(*loc);
+            lir.call_method("_field", 2, false,*loc);
         }
         HirAccessStep::FieldIndex(idx, loc) => {
             lir.stack_param_push(*loc);
             lir.result_int(*idx);
             lir.stack_param_push(*loc);
-            lir.stack_swap(*loc).map_err(|e| HirError::from_lir(*loc, e))?;
-            lir.call_method("_field", 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.stack_swap(*loc);
+            lir.call_method("_field", 2, false, *loc);
         }
         HirAccessStep::Index(idx_expr, loc) => {
             lir.stack_param_push(*loc);
             lower_hir_expr(idx_expr, lir, ctx)?;
             lir.stack_param_push(*loc);
-            lir.stack_swap(*loc).map_err(|e| HirError::from_lir(*loc, e))?;
-            lir.call_method("_index", 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.stack_swap(*loc);
+            lir.call_method("_index", 2, false, *loc);
         }
         HirAccessStep::Call(args, loc) => {
             lir.block_start(None, *loc);
@@ -786,7 +786,7 @@ fn lower_hir_step<'a>(
             }
 
             lir.get_var(self_var, true, *loc);
-            lir.call_result(args.len(), None, true,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_result(args.len(), None, true,*loc);
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         // HirAccessStep::CallField(field_name, args, loc) => {
@@ -810,7 +810,7 @@ fn lower_hir_step<'a>(
 
         //     lir.result_string(field_name, *loc);
         //     lir.stack_param_push(*loc);
-        //     lir.stack_swap(*loc).map_err(|e| HirError::from_lir(*loc, e))?;
+        //     lir.stack_swap(*loc);
         //     lir.call_method("_field", 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
 
         //     lir.call_result(args.len(), Some(field_name), *loc).map_err(|e| HirError::from_lir(*loc, e))?;
@@ -872,26 +872,26 @@ fn lower_hir_step<'a>(
     lir.get_var(self_var, true, *loc); //[args..]
     lir.stack_param_push(*loc); ////[args..,self]
 
-    lir.resolve_method(field_name, total_params, *loc).map_err(e)?; //[args..,self]
+    lir.resolve_method(field_name, total_params, *loc); //[args..,self]
     // Jumps to `fallback_label` with `total_params` still on the stack.
     lir.goto(JmpCond::HasNotMethod, fallback_label, *loc); //[args..,self]
 
     // Method path: `pop_params = false` keeps `stack_pushed_num` at `total_params`
     // for `fallback_label` below, while at runtime `CallResult` pops `total_params`.
-    lir.call_resolved_method(field_name, total_params, false, *loc).map_err(e)?; //[args..,self]
-    // lir.pop_params(1, *loc).map_err(e)?; //[args..]
+    lir.call_resolved_method(field_name, total_params, false, *loc); //[args..,self]
+    lir.pop_params(1, *loc); //[args..]
     lir.goto(JmpCond::None, end_label, *loc); //[args..,self]
 
     // Fallback path: `self` is on top of stack, `args` are underneath.
     lir.label(fallback_label, *loc); //[args..,self]
     lir.result_string(field_name, *loc);
     lir.stack_param_push(*loc); //[args..,self,field_name]
-    lir.stack_swap(*loc).map_err(e)?; //[args..,field_name,self]
-    lir.call_method("_field", 2, false, *loc).map_err(e)?; //[args..,]
-    lir.call_result(args.len(), Some(field_name), false,*loc).map_err(e)?; //[args..,]
+    lir.stack_swap(*loc); //[args..,field_name,self]
+    lir.call_method("_field", 2, false, *loc); //[args..,]
+    lir.call_result(args.len(), Some(field_name), false,*loc); //[args..,]
 
     lir.label(end_label, *loc); //[args..,]
-    lir.pop_params(args.len(), *loc).map_err(e)?; //[]
+    lir.pop_params(args.len(), *loc); //[]
     lir.block_end().map_err(e)?;
 }
 
@@ -979,15 +979,15 @@ fn lower_hir_expr<'a>(
         HirExpr::Unary { op, expr, loc } => {
             lower_hir_expr(expr, lir, ctx)?;
             lir.stack_param_push(*loc);
-            lir.call_method(op, 1, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_method(op, 1, false, *loc);
         }
         HirExpr::Binary { op, lhs, rhs, loc } => {
             lower_hir_expr(lhs, lir, ctx)?;
             lir.stack_param_push(*loc);
             lower_hir_expr(rhs, lir, ctx)?;
             lir.stack_param_push(*loc);
-            lir.stack_swap(*loc).map_err(|e| HirError::from_lir(*loc, e))?;
-            lir.call_method(op, 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.stack_swap(*loc);
+            lir.call_method(op, 2, false, *loc);
         }
         HirExpr::ShortCircuit { is_or, terms, loc } => {
             let cond = if *is_or { JmpCond::True } else { JmpCond::False };
@@ -1010,7 +1010,7 @@ fn lower_hir_expr<'a>(
                 lir.stack_param_push(*loc);
             }
 
-            lir.call_method(name, args.len(),*const_fallback, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_method(name, args.len(),*const_fallback, *loc);
         }
         HirExpr::CallVal {callee,call_name,args,loc,} => {
             lower_hir_expr(callee, lir, ctx)?;
@@ -1024,13 +1024,13 @@ fn lower_hir_expr<'a>(
             }
 
             lir.get_var(self_var, true, *loc);
-            lir.call_result(args.len(), *call_name, true,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_result(args.len(), *call_name, true,*loc);
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         HirExpr::Array(elems, loc) => {
             lir.block_start(None, *loc);
             let d_var = lir.alloc_temp();
-            lir.call_method("array", 0, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_method("array", 0, false, *loc);
             lir.set_var(d_var, true, *loc);
 
             for elem in elems {
@@ -1038,7 +1038,7 @@ fn lower_hir_expr<'a>(
                 lir.stack_param_push(*loc);
                 lir.get_var(d_var, true, *loc);
                 lir.stack_param_push(*loc);
-                lir.call_method("push", 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+                lir.call_method("push", 2, false, *loc);
             }
 
             lir.get_var(d_var, true, *loc);
@@ -1047,7 +1047,7 @@ fn lower_hir_expr<'a>(
         HirExpr::Dict(entries, loc) => {
             lir.block_start(None, *loc);
             let d_var = lir.alloc_temp();
-            lir.call_method("dict", 0, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_method("dict", 0, false, *loc);
             lir.set_var(d_var, true, *loc);
 
             for (key, val) in entries {
@@ -1057,7 +1057,7 @@ fn lower_hir_expr<'a>(
                 lir.stack_param_push(*loc);
                 lir.get_var(d_var, true, *loc);
                 lir.stack_param_push(*loc);
-                lir.call_method("insert", 3, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+                lir.call_method("insert", 3, false, *loc);
             }
 
             lir.get_var(d_var, true, *loc);
@@ -1106,10 +1106,10 @@ fn lower_hir_expr<'a>(
 
                 lir.stack_param_push(step_loc); //key (for writeback)
                 lir.stack_param_push(step_loc); //key (for get)
-                lir.stack_rot_left(step_loc).map_err(|e| HirError::from_lir(step_loc, e))?;
+                lir.stack_rot_left(step_loc);
 
                 //(container, key)
-                lir.call_method(func, 2, false, step_loc).map_err(|e| HirError::from_lir(step_loc, e))?; //get, result = next container
+                lir.call_method(func, 2, false, step_loc); //get, result = next container
             }
 
             // Evaluate final target key, optional compound op, and RHS
@@ -1126,10 +1126,10 @@ fn lower_hir_expr<'a>(
 
             if compound_op.is_some() {
                 lir.stack_param_push(target_loc); //target key (for get)
-                lir.stack_rot_left(target_loc).map_err(|e| HirError::from_lir(target_loc, e))?;
+                lir.stack_rot_left(target_loc);
 
                 //(target_container, target_key)
-                lir.call_method(end_field_func, 2, false, target_loc).map_err(|e| HirError::from_lir(target_loc, e))?; //result = cur_val
+                lir.call_method(end_field_func, 2, false, target_loc); //result = cur_val
                 lir.stack_param_push(target_loc); //cur_val (for compound op)
             }
 
@@ -1137,18 +1137,18 @@ fn lower_hir_expr<'a>(
 
             if let Some(op_method) = compound_op {
                 lir.stack_param_push(*op_loc); //rhs (for compound op)
-                lir.stack_swap(*op_loc).map_err(|e| HirError::from_lir(*op_loc, e))?;
+                lir.stack_swap(*op_loc);
 
                 //(current_value, rhs_value)
-                lir.call_method(op_method, 2, false, *op_loc).map_err(|e| HirError::from_lir(*op_loc, e))?; //op(cur_val,rhs)
+                lir.call_method(op_method, 2, false, *op_loc); //op(cur_val,rhs)
             }
 
             lir.stack_param_push(target_loc); //cur_val or op(cur_val,rhs)
-            lir.stack_swap(target_loc).map_err(|e| HirError::from_lir(target_loc, e))?;
-            lir.stack_rot_left(target_loc).map_err(|e| HirError::from_lir(target_loc, e))?;
+            lir.stack_swap(target_loc);
+            lir.stack_rot_left(target_loc);
 
             //(target_container, target_key, new_value)
-            lir.call_method(end_field_func, 3, false, target_loc).map_err(|e| HirError::from_lir(target_loc, e))?; //set target container, returnss void (stop) or updated target container
+            lir.call_method(end_field_func, 3, false, target_loc); //set target container, returnss void (stop) or updated target container
 
             // Write back modified copies up the chain; stop early if a setter mutates in-place (returns Void)
             let wb_end_label = ctx.alloc_synth_label();
@@ -1164,11 +1164,11 @@ fn lower_hir_expr<'a>(
 
                 lir.goto(JmpCond::Void, wb_end_label, field_loc);
                 lir.stack_param_push(field_loc); //updated target container
-                lir.stack_swap(field_loc).map_err(|e| HirError::from_lir(field_loc, e))?;
-                lir.stack_rot_left(field_loc).map_err(|e| HirError::from_lir(field_loc, e))?;
+                lir.stack_swap(field_loc);
+                lir.stack_rot_left(field_loc);
 
                 //(parent_container, step_key, updated_child_container)
-                lir.call_method(func, 3, false, field_loc).map_err(|e| HirError::from_lir(field_loc, e))?; //result = updated_container or void(stop)
+                lir.call_method(func, 3, false, field_loc); //result = updated_container or void(stop)
             }
 
             if last_call_chain_ind.is_none() {
@@ -1364,7 +1364,7 @@ fn lower_hir_expr<'a>(
             lir.block_start(None, *loc);
             lir.to_block_end(JmpCond::Undefined, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.stack_param_push(*loc);
-            lir.call_method("string", 1, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_method("string", 1, false, *loc);
             lir.to_block_end(JmpCond::None, 1, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
             lir.result_string("undefined", *loc);
