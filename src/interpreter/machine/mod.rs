@@ -462,7 +462,11 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 }
 
                 if
-                    !matches!(cond, JmpCond::None | JmpCond::Void | JmpCond::NotVoid) && //google
+                    !matches!(cond,
+                        JmpCond::None |
+                        JmpCond::HasMethod | JmpCond::HasNotMethod |
+                        JmpCond::Void | JmpCond::NotVoid
+                    ) && //google
                     self.result_val_ref().is_void()
                 {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
@@ -694,7 +698,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 } else if allow_undefined {
                     self.set_result_val(&Value::Undefined);
                 } else {
-                    return Err(MachineError::from_machine(self, MachineErrorType::GlobalOrConstNotFound(symbol.to_string()) ));
+                    return Err(MachineError::from_machine(self, MachineErrorType::ConstNotFound(symbol.to_string()) ));
                 }
             }
             Instruction::Include { include_ind, ..} => { //google says so
@@ -923,7 +927,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     let name = call_name.map(|s| s.to_string()).unwrap_or_default();
                     let param_types = self.get_stack_param_types(params_num);
                     let err = if use_method && use_result {
-                        MachineErrorType::GlobalFuncOrMethodNotFound(name, param_types)
+                        MachineErrorType::ConstOrMethodNotFound(name, param_types)
                     } else {
                         MachineErrorType::MethodNotFound(name, param_types)
                     };

@@ -357,7 +357,7 @@ fn main() {
 
     test_script3("scripts/clike/test_suite.script",false,);
     println!("");
-    test_script3("scripts/clike/test20.script",false,);
+    test_script3("scripts/clike/test20.script",true,);
     println!("");
 
     // test_methods();

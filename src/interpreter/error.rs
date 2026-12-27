@@ -20,11 +20,11 @@ pub enum MachineErrorType{
     // InvalidStackPop(usize), //
     // StackPop,
     MissingSymbol(usize), //symbol_ind
-    GlobalOrConstNotFound(String),
+    ConstNotFound(String),
     // GlobalNotAFunc(String),
     // LocalNotAFunc,
     ValueNotAFunc(String),
-    GlobalFuncOrMethodNotFound(String,Vec<String>),
+    ConstOrMethodNotFound(String,Vec<String>),
     // BoundFuncNotFound(String),
     MethodNotFound(String,Vec<String>),
     FieldNotFound(String,Vec<String>),
