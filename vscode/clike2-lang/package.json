@@ -1,0 +1,26 @@
+{
+  "name": "clike2-lang",
+  "displayName": "clike2",
+  "description": "Syntax highlighting for clike2 (.script)",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "clike2",
+        "aliases": ["clike2", "clike"],
+        "extensions": [".script"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "clike2",
+        "scopeName": "source.clike2",
+        "path": "./syntaxes/clike2.tmLanguage.json"
+      }
+    ]
+  }
+}

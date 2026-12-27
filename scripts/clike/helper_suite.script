@@ -19,4 +19,4 @@ fn helper_make_counter(start) {
     };
 }
 
-{helper_add:helper_add, helper_make_counter:helper_make_counter, is_helper_loaded:is_helper_loaded,}
+{helper_add, helper_make_counter, is_helper_loaded,}

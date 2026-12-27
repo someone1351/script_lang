@@ -648,10 +648,10 @@ fn lower_ast_format<'a>(
             }
         }
     }
-    for (i, arg) in extra_args.iter().enumerate() {
-        if has_prefix || i > 0 {
-            acc = append_str(acc, HirExpr::String(Cow::Borrowed(" "), loc), loc);
-        }
+    for (_i, arg) in extra_args.iter().enumerate() {
+        // if has_prefix || i > 0 {
+        //     acc = append_str(acc, HirExpr::String(Cow::Borrowed(" "), loc), loc);
+        // }
 
         let s = HirExpr::ToString(Box::new(lower_ast_expr(arg, ctx)?), loc);
         acc = append_str(acc, s, loc);

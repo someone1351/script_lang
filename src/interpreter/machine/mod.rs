@@ -61,6 +61,14 @@ pub enum RunStatus {
     Paused,
 }
 
+impl RunStatus {
+    pub fn as_val(self) -> Option<Value> {
+        match self {
+            RunStatus::Finished(value) => Some(value),
+            RunStatus::Paused => None,
+        }
+    }
+}
 pub struct Machine<'a,C:CoreType> { //,'b
     state: &'a mut MachineState,
     // cur_build : Option<BuildT>,
@@ -1242,10 +1250,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
             let param_types = self.get_stack_param_types(params_num);
             self.stack_pop_amount(params_num)?;
             self.state.error_state = true;
-            return Err(MachineError::from_machine(
-                self,
-                MachineErrorType::MethodNotFound(name.to_string(), param_types),
-            ));
+            return Err(MachineError::from_machine(self,MachineErrorType::MethodNotFound(name.to_string(), param_types),));
         };
 
         let res = (|| {

@@ -133,16 +133,21 @@ pub fn test_script3<P: AsRef<Path> >(path: P,debug_compile: bool,  ) {
         let res = machine.run_build(&builds.main);
 
         let time_elapsed=start_time.elapsed().as_secs_f64();
+        println!("runtime is: {time_elapsed:?}" ,);
 
-        if res.is_ok() {
-            println!("runtime is: {time_elapsed:?}" ,);
-            println!("the result is {res:?}");
-        }
-
-        if let Err(e) = &res {
-            e.eprint(None);
-            machine.print_stack_trace(false);
-            machine.print_stack();
+        match res {
+            Ok(RunStatus::Finished(v)) => {
+                // let v=machine.call_method("string", [v]);//.unwrap().as_val().unwrap().as_string();
+                println!("the result is {v:?}");
+            }
+            Ok(RunStatus::Paused) => {
+                println!("the result is paused");
+            }
+            Err(e) => {
+                e.eprint(None);
+                machine.print_stack_trace(false);
+                machine.print_stack();
+            }
         }
     }
 
@@ -352,7 +357,7 @@ fn main() {
 
     test_script3("scripts/clike/test_suite.script",false,);
     println!("");
-    test_script3("scripts/clike/test18.script",false,);
+    test_script3("scripts/clike/test20.script",false,);
     println!("");
 
     // test_methods();

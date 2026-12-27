@@ -1,0 +1,30 @@
+var cfg = {
+    name: "clike2",
+    1: "one",
+    true: "yes",
+    nil: "nothing",
+    nested: {
+        items: [10, 20, { score: 5 }],
+    },
+};
+fn assert(cond, msg) {
+    if !cond {
+        error(format("ASSERT FAILED: {}", msg));
+    }
+}
+
+var formatted = format(
+    "lang={cfg.name}, score={cfg.nested.items[2].score}, pos={}, braces={}",
+    "ok",
+    99
+);
+println(formatted)
+println("lang=clike2, score=5, pos=ok, braces=99")
+assert(
+    formatted == "lang=clike2, score=5, pos=ok, braces=99",
+    format("unexpected format output: {}", formatted)
+);
+
+
+//var a=5
+//{a}

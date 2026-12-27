@@ -1,0 +1,219 @@
+{
+  "$schema": "https://githubusercontent.com",
+  "name": "clike2",
+  "scopeName": "source.clike2",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#builtins" },
+    { "include": "#functions" },
+    { "include": "#operators" },
+    { "include": "#punctuation" },
+    { "include": "#identifiers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.clike2",
+          "match": "//[^\\r\\n]*"
+        },
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.clike2",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.clike2",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.clike2",
+          "match": "\\\\(?:[strn\\\\\"]|\\r?\\n|.)"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.clike2",
+          "match": "\\b(?:0|[1-9][0-9]*)\\.[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.clike2",
+          "match": "\\b(?:0|[1-9][0-9]*)(?!\\.[0-9])\\b"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+(_*[a-zA-Z][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.clike2" },
+            "2": { "name": "entity.name.function.clike2" }
+          }
+        },
+        {
+          "match": "\\b(var)\\s+(_*[a-zA-Z][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.variable.clike2" },
+            "2": { "name": "variable.other.readwrite.clike2" }
+          }
+        },
+        {
+          "match": "\\b(label|goto)\\s+(_*[a-zA-Z][a-zA-Z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.control.flow.clike2" },
+            "2": { "name": "entity.name.label.clike2" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.flow.clike2",
+          "match": "\\b(break|continue|elif|else|for|goto|if|in|label|return|while)\\b"
+        },
+        {
+          "name": "keyword.declaration.clike2",
+          "match": "\\b(fn|var)\\b"
+        },
+        {
+          "name": "keyword.control.import.clike2",
+          "match": "\\b(include)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.clike2",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "constant.language.null.clike2",
+          "match": "\\b(nil|void)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.clike2",
+          "match": "\\b(format|print|println)\\b(?=\\s*\\()"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "(_*[a-zA-Z][a-zA-Z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "entity.name.function.call.clike2" }
+          }
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.variadic.clike2",
+          "match": "\\.\\.\\."
+        },
+        {
+          "name": "keyword.operator.range.clike2",
+          "match": "\\.\\.=?"
+        },
+        {
+          "name": "keyword.operator.assignment.clike2",
+          "match": "(?:&&|\\|\\||[+\\-*/%^&=|])?="
+        },
+        {
+          "name": "keyword.operator.comparison.clike2",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.clike2",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.bitwise.clike2",
+          "match": "[&|^~]"
+        },
+        {
+          "name": "keyword.operator.arithmetic.clike2",
+          "match": "[+\\-*/%]"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.accessor.clike2",
+          "match": "\\."
+        },
+        {
+          "name": "punctuation.separator.comma.clike2",
+          "match": ","
+        },
+        {
+          "name": "punctuation.separator.colon.clike2",
+          "match": ":"
+        },
+        {
+          "name": "punctuation.terminator.statement.clike2",
+          "match": ";"
+        },
+        {
+          "name": "punctuation.section.brackets.begin.clike2",
+          "match": "\\["
+        },
+        {
+          "name": "punctuation.section.brackets.end.clike2",
+          "match": "\\]"
+        },
+        {
+          "name": "punctuation.section.parens.begin.clike2",
+          "match": "\\("
+        },
+        {
+          "name": "punctuation.section.parens.end.clike2",
+          "match": "\\)"
+        },
+        {
+          "name": "punctuation.section.braces.begin.clike2",
+          "match": "\\{"
+        },
+        {
+          "name": "punctuation.section.braces.end.clike2",
+          "match": "\\}"
+        }
+      ]
+    },
+    "identifiers": {
+      "patterns": [
+        {
+          "name": "variable.other.clike2",
+          "match": "\\b_*[a-zA-Z][a-zA-Z0-9_]*\\b"
+        }
+      ]
+    }
+  }
+}

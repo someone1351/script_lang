@@ -229,13 +229,10 @@ Dict        = ( "{" (
                 ) !expect("closing brace")
               ) @dict ;
 
-DictVal     = ( ( Identifier @name
-
-                | ( Int | String | "nil" | "true" | "false" ) @primitive
-                ) !expect("key")
-                ":" !expect("colon")
-                Expr
-              ) @dict_val ;
+DictVal     =  ( 
+	Identifier @name ( ":" !expect("colon") Expr )?
+	| ( Int | String | "nil" | "true" | "false" ) @primitive  !expect("key") ":" !expect("colon") Expr
+) @dict_val ;
 
 
 
@@ -247,3 +244,100 @@ Quick Notes for Future Parser Generation
 	• { at statement start is always a Block (Stmt checks Expr, and inside Val, Dict comes before Block—Wait: in Val, Dict is tried before Block! So {} or { a: 1 } parses as Dict, while { stmt... } falls back to Block).
 3. Unary +: In Prefixes, + is matched without a group tag (a no-op), while - (@neg), ! (@not), and ~ (@bit_not) emit unary calls in right-to-left order.
 4. Newline (Eol) trimming: Outside of `End`, `Eol` tokens are treated as insignificant whitespace and skipped automatically between tokens (e.g., inside `if ... { ... } \n else { ... }`, binary expressions, call arguments, arrays, and dicts), EXCEPT before postfix `Index` (`[`) and `Call` (`(`), where a leading `Eol` terminates the postfix chain so `[...]` and `(...)` at the start of a new line parse as a new statement. `Eol` is otherwise significant as a statement separator in `End`.
+
+
+
+
+
+(* ========================================================================== *)
+(* clike2 Lexical Grammar (extracted from src/langs/clike2/tokeniser2.rs)     *)
+(* ========================================================================== *)
+
+(* --- Top-Level Token Stream (Precedence Order) --- *)
+
+TokenStream      = { Token } ;
+
+Token            = Eol
+                 | Float
+                 | Int
+                 | String
+                 | Keyword
+                 | Identifier
+                 | Symbol ;
+
+(* Note: Trivia (spaces, tabs, and comments) without newlines is skipped
+   silently and emits no token. *)
+
+
+(* --- Whitespace, Newlines & Comments --- *)
+
+Eol              = { HorizontalSpace | Comment } , Newline , { Trivia } ;
+
+Trivia           = HorizontalSpace | Newline | Comment ;
+
+HorizontalSpace  = " " | "\t" ;
+
+Newline          = "\n" | "\r\n" ;
+
+Comment          = LineComment | BlockComment ;
+
+LineComment      = "//" , { ? any char except "\r" or "\n" ? } ;
+
+BlockComment     = "/*" , { BlockComment | BlockCommentChar } , "*/" ;
+BlockCommentChar = ? any char except "/*" or "*/" ? ;
+
+
+(* --- Literals --- *)
+
+Int              = "0"
+                 | NonZeroDigit , { Digit } ;
+                   (* Matched only when NOT immediately followed by "." Digit *)
+
+Float            = ( "0" | NonZeroDigit , { Digit } ) , "." , Digit , { Digit } ;
+
+String           = '"' , { StringEscape | StringChar } , '"' ;
+
+StringEscape     = "\s" | "\t" | "\r" | "\n" | "\\" | '\"'
+                 | "\" , Newline
+                 | "\" , ? any char ? ;
+
+StringChar       = ? any char except '"' or "\" ? ;
+
+
+(* --- Keywords & Identifiers --- *)
+
+Keyword          = "break"    | "continue" | "elif"   | "else"   | "false"
+
+                 | "fn"       | "for"      | "format" | "goto"   | "if"
+                 | "in"       | "include"  | "label"  | "nil"    | "print"
+                 | "println"  | "return"   | "true"   | "var"    | "void"
+                 | "while" ;
+                   (* Takes precedence over Identifier on exact word match *)
+
+Identifier       = { "_" } , Alpha , { AlphaNum | "_" } ;
+
+
+(* --- Symbols & Operators (Maximal Munch: 3 chars -> 2 chars -> 1 char) --- *)
+
+Symbol           = Symbol3 | Symbol2 | Symbol1 ;
+
+Symbol3          = "..." | "..=" | "&&=" | "||=" ;
+
+Symbol2          = ".."  | "=="  | "!="  | "<="  | ">="  | "&&"  | "||"
+
+                 | "+="  | "-="  | "*="  | "/="  | "%="  | "^="  | "&="
+                 | "|=" ;
+
+Symbol1          = "&"   | "|"   | "^"   | "~"   | "!"   | "="   | ","
+
+                 | "%"   | ";"   | "."   | ":"   | ">"   | "<"   | "+"
+                 | "-"   | "*"   | "/"   | "("   | ")"   | "["   | "]"
+                 | "{"   | "}" ;
+
+
+(* --- Character Classes --- *)
+
+NonZeroDigit     = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+Digit            = "0" | NonZeroDigit ;
+Alpha            = "a".."z" | "A".."Z" ;
+AlphaNum         = Alpha | Digit ;

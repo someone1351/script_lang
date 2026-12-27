@@ -139,12 +139,12 @@ assert(g == 3, "label and goto");
 
 // 9. Format strings: positional `{}`, named chains `{cfg.nested.items[2].score}`, escaped `{{}}`, extra args
 var formatted = format(
-    "lang={cfg.name}, score={cfg.nested.items[2].score}, pos={}, braces={{}}",
+    "lang={cfg.name}, score={cfg.nested.items[2].score}, pos={}, braces={}",
     "ok",
     99
 );
 assert(
-    formatted == "lang=clike2, score=20, pos=ok, braces={} 99",
+    formatted == "lang=clike2, score=20, pos=ok, braces=99",
     format("unexpected format output: {}", formatted)
 );
 

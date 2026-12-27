@@ -881,6 +881,7 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         if matches!(first.token_type, TokenType::Symbol(MySymbol::RBrace)) {
             return true;
         }
+        let is_ident = matches!(first.token_type, TokenType::Identifier(_));
         let valid_key = matches!(
             first.token_type,
             TokenType::Identifier(_)
@@ -899,10 +900,16 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                 break;
             }
         }
-        matches!(
-            self.tokens.get(idx).map(|t| &t.token_type),
-            Some(TokenType::Symbol(MySymbol::Colon))
-        )
+        // matches!(
+        //     self.tokens.get(idx).map(|t| &t.token_type),
+        //     Some(TokenType::Symbol(MySymbol::Colon))
+        // )
+        match self.tokens.get(idx).map(|t| &t.token_type) {
+            Some(TokenType::Symbol(MySymbol::Colon)) => true,
+            Some(TokenType::Symbol(MySymbol::Comma | MySymbol::RBrace)) if is_ident => true,
+            _ => false,
+        }
+
     }
     fn parse_dict(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         let loc = self.expect_symbol(MySymbol::LBrace, "{")?;
@@ -911,18 +918,45 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
             loop {
                 let key_tok = self.peek().ok_or_else(|| self.expected("key"))?;
                 let key_loc = key_tok.start_loc;
-                let key = match &key_tok.token_type {
-                    &TokenType::Identifier(name) => AstExpr::String(name, key_loc),
-                    &TokenType::Int(v) => AstExpr::Int(v.into(), key_loc),
-                    TokenType::String(s, _) => AstExpr::String(s.as_str(), key_loc),
-                    TokenType::Keyword(MyKeyword::True) => AstExpr::Bool(true, key_loc),
-                    TokenType::Keyword(MyKeyword::False) => AstExpr::Bool(false, key_loc),
-                    TokenType::Keyword(MyKeyword::Nil) => AstExpr::Nil(key_loc),
-                    _ => return Err(self.expected("key")),
+                // let key = match &key_tok.token_type {
+                //     &TokenType::Identifier(name) => AstExpr::String(name, key_loc),
+                //     &TokenType::Int(v) => AstExpr::Int(v.into(), key_loc),
+                //     TokenType::String(s, _) => AstExpr::String(s.as_str(), key_loc),
+                //     TokenType::Keyword(MyKeyword::True) => AstExpr::Bool(true, key_loc),
+                //     TokenType::Keyword(MyKeyword::False) => AstExpr::Bool(false, key_loc),
+                //     TokenType::Keyword(MyKeyword::Nil) => AstExpr::Nil(key_loc),
+                //     _ => return Err(self.expected("key")),
+                // };
+                // self.advance();
+                // self.expect_symbol(MySymbol::Colon, "colon")?;
+                // let val = self.parse_expr()?;
+
+                let (key, val) = match &key_tok.token_type {
+                    &TokenType::Identifier(name) => {
+                        self.advance();
+                        let val = if self.eat_symbol(MySymbol::Colon).is_some() {
+                            self.parse_expr()?
+                        } else {
+                            AstExpr::Var(name, key_loc)
+                        };
+                        (AstExpr::String(name, key_loc), val)
+                    }
+                    _ => {
+                        let key = match &key_tok.token_type {
+                            &TokenType::Int(v) => AstExpr::Int(v.into(), key_loc),
+                            TokenType::String(s, _) => AstExpr::String(s.as_str(), key_loc),
+                            TokenType::Keyword(MyKeyword::True) => AstExpr::Bool(true, key_loc),
+                            TokenType::Keyword(MyKeyword::False) => AstExpr::Bool(false, key_loc),
+                            TokenType::Keyword(MyKeyword::Nil) => AstExpr::Nil(key_loc),
+                            _ => return Err(self.expected("key")),
+                        };
+                        self.advance();
+                        self.expect_symbol(MySymbol::Colon, "colon")?;
+                        let val = self.parse_expr()?;
+                        (key, val)
+                    }
                 };
-                self.advance();
-                self.expect_symbol(MySymbol::Colon, "colon")?;
-                let val = self.parse_expr()?;
+
                 entries.push((key, val));
                 if self.eat_symbol(MySymbol::Comma).is_none() {
                     break;

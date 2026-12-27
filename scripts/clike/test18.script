@@ -1,5 +1,54 @@
-var empty_dict = {};
-type(empty_dict) == "Dict"
+
+var funcs = [];
+var step = 0;
+fn abc() { def();}
+
+label loop_start:
+    var x = step;
+    //var def=fn() {x}
+    fn def(){x}
+    funcs.push(def);
+    step += 1;
+    x*=2;
+    println("abc inner({step})={}",abc()) //first output is "abc inner(1)=0", second output is "abc inner(2)=2", third output is "abc inner(3)=4"
+    if step < 3 { goto loop_start; }
+
+println("funcs={}",[funcs[0](), funcs[1](), funcs[2]()]) //outputs "Array(0,2,4)"
+println("abc={}",abc()) //outputs "abc=4"
+
+//abc()
+
+/*
+fn def() {} // is makestackref called here, and if so, how does abc access it?
+fn ghi(){}
+fn abc() {ghi(); def();}
+abc();
+*/
+
+/*
+var funcs = [];
+var step = 0;
+
+label loop_start:
+    var x = step; //new refval for each func added to funcs
+    funcs.push(fn(){x});
+    step += 1;
+    x*=2; //make it modified so x is made to a refval
+    if step < 3 { goto loop_start; }
+
+string([funcs[0](), funcs[1](), funcs[2]()])
+*/
+
+
+
+/*
+
+fn def() {} // is makestackref called here, and if so, how does abc access it?
+abc();
+*/
+//fn assert(cond ) {}
+//var empty_dict = {};
+//assert(type(empty_dict) == "Dict", "empty {} is Dict");
 
 /*
 fn helper_make_counter() {
