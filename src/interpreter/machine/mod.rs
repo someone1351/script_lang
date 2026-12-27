@@ -1494,18 +1494,26 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let dif = func_params_num.saturating_sub(stack_params_num);
 
         if dif > 0 { //mine was stack_params_num < func.params_num
-            let range=stack_params_start..stack_params_start;
-            let nils=std::iter::repeat(Value::Nil).take(dif);
-            self.state.stack.splice(range,nils);
+            //google
+            if self.state.stack.len() + dif > self.state.stack_limit {
+                return Err(MachineError::from_machine(self,MachineErrorType::StackLimitReached(self.state.stack.len() + dif),));
+            }
+
+            if dif == 1 {
+                self.state.stack.insert(stack_params_start, Value::Nil);
+            } else {
+                self.state.stack.splice(stack_params_start..stack_params_start,std::iter::repeat_n(Value::Nil, dif),);
+                // self.state.stack.splice(stack_params_start..stack_params_start,std::iter::repeat(Value::Nil).take(dif)); //mine
+            }
         }
-
         //google says so
-        let pop_params_num = if pop_params {stack_params_num + dif} else {captures_num + dif};
+        // let pop_params_num = if pop_params {stack_params_num + dif} else {captures_num + dif};
+
+        let new_stack_params_num = stack_params_num + dif;
+        let pop_params_num = if pop_params {new_stack_params_num} else {captures_num + dif};
 
         //
-
-        //
-        let new_stack_params_num = if stack_params_num < func_params_num {func_params_num} else {stack_params_num};
+        // let new_stack_params_num = if stack_params_num < func_params_num {func_params_num} else {stack_params_num};
 
         //google says so
         let can_tail_reuse = is_tail && self.state.stack_frames.last().is_some_and(|f| if let FrameInfo::BuildFunc{..}=&f.info{true}else{false});
