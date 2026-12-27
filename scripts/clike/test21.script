@@ -1,0 +1,5 @@
+label outer_lbl:
+
+fn inner() {
+    goto outer_lbl
+}

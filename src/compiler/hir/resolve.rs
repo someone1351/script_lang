@@ -34,6 +34,8 @@ pub struct HirResolution {
     pub funcs: Vec<ResolvedFunc>,
     /// For each simulated `LirNode` (`node_ind`), whether each local slot (`local_ind`) needs `MakeStackVarRef`.
     pub node_local_refs: HashMap<usize, Vec<bool>>,
+
+    pub next_label_id: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -70,6 +72,8 @@ struct ResolveCtx {
     next_node_ind: usize,
     node_stack: Vec<usize>,
     node_local_vars: HashMap<usize, Vec<Option<VarId>>>,
+
+    next_label_id: usize,
 }
 
 impl ResolveCtx {
@@ -84,6 +88,8 @@ impl ResolveCtx {
             next_node_ind: 1,
             node_stack: vec![0],
             node_local_vars,
+
+            next_label_id: 0,
         }
     }
 
@@ -276,6 +282,8 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
         vars: resolved_vars,
         funcs,
         node_local_refs,
+
+        next_label_id: ctx.next_label_id,
     }
 }
 
@@ -290,6 +298,8 @@ fn walk_seq(stmts: &[HirExpr<'_>], ctx: &mut ResolveCtx) {
     for (stmt_idx, expr) in stmts.iter().enumerate() {
         match expr {
             HirExpr::Label(id, _, _) => {
+                // ctx.next_label_id = ctx.next_label_id.max(id.0 + 1);
+
                 seen_labels.insert(*id);
                 label_positions.insert(*id, stmt_idx);
             }
@@ -353,10 +363,13 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
         | HirExpr::GlobalConst{..}
         | HirExpr::Break(..)
         | HirExpr::Continue(..)
-        | HirExpr::Label(..)
+        // | HirExpr::Label(..)
         | HirExpr::Goto(..) => {}
         HirExpr::LocalVar{id,..} => {
             ctx.access_var(*id);
+        }
+        HirExpr::Label(id, _, _) => {
+            ctx.next_label_id = ctx.next_label_id.max(id.0 + 1);
         }
         HirExpr::VarDecl {
             id,

@@ -161,14 +161,18 @@ fn lower_ast_func<'a>(
     ctx: &mut AstToHirCtx<'a>,
 ) -> Result<HirExpr<'a>, HirError> {
     ctx.scopes.push(HashMap::new());
-    ctx.label_scopes.push(HashMap::new());
+    // ctx.label_scopes.push(HashMap::new());
+
+    let saved_label_scopes = std::mem::replace(&mut ctx.label_scopes, vec![HashMap::new()]);
     let saved_loop = ctx.loop_depth;
     let saved_cond = ctx.in_loop_cond_depth;
+
     ctx.loop_depth = 0;
     ctx.in_loop_cond_depth = 0;
     ctx.func_depth += 1;
 
     let mut hir_params = Vec::with_capacity(params.len());
+
     for &p in params {
         let pid = ctx.insert_var(p);
         hir_params.push((pid, p));
@@ -177,9 +181,12 @@ fn lower_ast_func<'a>(
     let body_res = lower_ast_seq(body, ctx);
 
     ctx.func_depth -= 1;
+
     ctx.loop_depth = saved_loop;
     ctx.in_loop_cond_depth = saved_cond;
-    ctx.label_scopes.pop();
+    ctx.label_scopes = saved_label_scopes;
+
+    // ctx.label_scopes.pop();
     ctx.scopes.pop();
 
     Ok(HirExpr::Func {
@@ -663,23 +670,30 @@ fn lower_ast_format<'a>(
 struct HirToLirCtx<'a> {
     resolution: HirResolution,
     var_access: HashMap<VarId, LirAccessVar<'a>>,
-    next_synth_label: usize,
+    // next_synth_label: usize,
     // scope_to_lir_node: Vec<usize>,
 }
 
 impl<'a> HirToLirCtx<'a> {
     fn new(resolution: HirResolution) -> Self {
+        let next_synth_label = resolution.next_label_id;
+
         Self {
             resolution,
             var_access: HashMap::new(),
-            next_synth_label: usize::MAX,
-            // scope_to_lir_node: vec![0],
+            // next_synth_label: usize::MAX,
+            // // scope_to_lir_node: vec![0],
+
+            // next_synth_label,
         }
     }
 
     fn alloc_synth_label(&mut self) -> usize {
-        let id = self.next_synth_label;
-        self.next_synth_label -= 1;
+        // let id = self.next_synth_label;
+        // // self.next_synth_label -= 1;
+        // self.next_synth_label += 1;
+        let id = self.resolution.next_label_id;
+        self.resolution.next_label_id += 1;
         id
     }
 

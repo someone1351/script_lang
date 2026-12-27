@@ -189,26 +189,55 @@ fn fold_expr<'a>(expr: &mut HirExpr<'a>) {
         }
 
         HirExpr::IfChain { branches, else_body, loc } => {
-            let mut kept_branches = Vec::with_capacity(branches.len());
-            let mut resolved_else = else_body.take();
-            for (mut cond, mut body) in std::mem::take(branches) {
-                fold_expr(&mut cond);
-                fold_constants(&mut body);
-                match cond {
-                    HirExpr::Bool(false, _) if !contains_label(&body) => {
-                        // Dead branch without labels: drop completely
-                    }
-                    HirExpr::Bool(true, _) => {
-                        // Always taken: becomes the final `else` branch and drops subsequent branches
-                        resolved_else = Some(body);
-                        break;
-                    }
-                    _ => kept_branches.push((cond, body)),
-                }
+            // let mut kept_branches = Vec::with_capacity(branches.len());
+            let mut folded_branches = std::mem::take(branches);
+            for (cond, body) in &mut folded_branches {
+                fold_expr(cond);
+                fold_constants(body);
             }
+            let mut resolved_else = else_body.take();
+
             if let Some(eb) = resolved_else.as_mut() {
                 fold_constants(eb);
             }
+
+            let mut kept_branches = Vec::with_capacity(folded_branches.len());
+            let mut iter = folded_branches.into_iter();
+
+            while let Some((cond, body)) = iter.next() {
+                match cond {
+                    HirExpr::Bool(false, _) if !contains_label(&body) => {}
+                    HirExpr::Bool(true, _) => {
+                        let remaining_has_label = iter.as_slice().iter().any(|(_, b)| contains_label(b))
+                            || resolved_else.as_ref().is_some_and(|eb| contains_label(eb));
+                        if !remaining_has_label {
+                            resolved_else = Some(body);
+                            break;
+                        }
+                        kept_branches.push((cond, body));
+                     }
+                     _ => kept_branches.push((cond, body)),
+                 }
+             }
+
+            // for (mut cond, mut body) in std::mem::take(branches) {
+            //     fold_expr(&mut cond);
+            //     fold_constants(&mut body);
+            //     match cond {
+            //         HirExpr::Bool(false, _) if !contains_label(&body) => {
+            //             // Dead branch without labels: drop completely
+            //         }
+            //         HirExpr::Bool(true, _) => {
+            //             // Always taken: becomes the final `else` branch and drops subsequent branches
+            //             resolved_else = Some(body);
+            //             break;
+            //         }
+            //         _ => kept_branches.push((cond, body)),
+            //     }
+            // }
+            // if let Some(eb) = resolved_else.as_mut() {
+            //     fold_constants(eb);
+            // }
             if kept_branches.is_empty() {
                 match resolved_else {
                     Some(eb) => *expr = HirExpr::Block(eb, *loc),
