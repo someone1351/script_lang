@@ -31,6 +31,9 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
         }; //err instead?
 
         let n=(stack_frame.stack_params_num-stack_frame.func_params_num).try_into()?;
+
+        if n == 0 { return Ok(Value::Nil); } //google
+
         let i:isize =context.param(1).as_int().try_into()?;
 
         let q=if i<0{n}else{0};
