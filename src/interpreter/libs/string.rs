@@ -54,7 +54,14 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     })
         .str().or_any().str().end()
         .str().str().or_any().end();
-
+    //ne(str,str), eq(any,str), eq(str,any)
+    lib_scope.method("ne",|context|{
+        let s0=context.param(0).as_string();
+        let s1=context.param(1).as_string();
+        Ok(s0.ne(&s1).into())
+    })
+        .str().or_any().str().end()
+        .str().str().or_any().end();
     //string(str)
     lib_scope.method("string",|context|{
         Ok(context.param(0).clone())

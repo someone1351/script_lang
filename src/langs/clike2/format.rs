@@ -413,5 +413,22 @@ fn parse_format_spec(input: &mut Input2<'_>) -> Result<FormatSpec, FormatError> 
         };
     }
 
+    if spec.sign.is_some()
+        && matches!(
+            spec.ty,
+            FormatType::Debug
+                | FormatType::Octal
+                | FormatType::LowerHex
+                | FormatType::UpperHex
+                | FormatType::Binary
+        )
+    {
+        return Err(FormatError::new(
+            input.cur_loc(),
+            FormatErrorType::InvalidSpec,
+        ));
+    }
+
     Ok(spec)
+
 }

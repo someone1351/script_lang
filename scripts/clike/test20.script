@@ -17,3 +17,4 @@ println("funcs={}",[funcs[0](), funcs[1](), funcs[2]()]) //outputs "Array(0,2,4)
 println("abc={}",abc()) //outputs "abc=4"
 //label outer_lbl:
 //fn inner() { goto outer_lbl}
+

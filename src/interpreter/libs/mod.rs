@@ -5,6 +5,7 @@ pub mod string;
 pub mod utils;
 pub mod misc;
 pub mod math;
+pub mod format;
 
 pub use math::*;
 use crate::CoreType;
@@ -22,5 +23,6 @@ pub fn register_all<C:CoreType>(lib_scope : &mut LibScope<C>) {
     string::register(lib_scope);
 
     math::register(lib_scope);
+    format::register(lib_scope);
 
 }
