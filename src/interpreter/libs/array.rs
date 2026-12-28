@@ -313,7 +313,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
                 output.push(y);
             }
-            Ok(Value::string(format!("Array({})",output.join(","))))
+            Ok(Value::string(format!("[{}]",output.join(","))))
             // Ok(data.iter().map(|x|{
 
 

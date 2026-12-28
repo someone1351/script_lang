@@ -30,11 +30,11 @@ pub enum FormatArg<'a> {
         star_prec: Option<Box<AstExpr<'a>>>,
     },
 }
-#[derive(Debug, Clone)]
-pub enum FormatArgPrecision<'a> {
-    Integer(usize),
-    Star(Box<AstExpr<'a>>),
-}
+// #[derive(Debug, Clone)]
+// pub enum FormatArgPrecision<'a> {
+//     Integer(usize),
+//     Star(Box<AstExpr<'a>>),
+// }
 
 #[derive(Debug, Clone)]
 pub enum AstExpr<'a> {

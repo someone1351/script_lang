@@ -288,6 +288,20 @@ fn eval_binary<'a>(
             }
         }
 
+        ("add", HirExpr::String(a, _), HirExpr::Int(b, _)) => {
+            Some(HirExpr::String(Cow::Owned(format!("{a}{b}")), loc))
+        }
+        ("add", HirExpr::String(a, _), HirExpr::Float(b, _)) => {
+            Some(HirExpr::String(Cow::Owned(format!("{a}{b}")), loc))
+        }
+        ("add", HirExpr::String(a, _), HirExpr::Bool(b, _)) => {
+            let s = if *b { "true" } else { "false" };
+            Some(HirExpr::String(Cow::Owned(format!("{a}{s}")), loc))
+        }
+        ("add", HirExpr::String(a, _), HirExpr::Nil(_)) => {
+            Some(HirExpr::String(Cow::Owned(format!("{a}nil")), loc))
+        }
+
         // Integer arithmetic & comparisons (checked to preserve runtime overflow/div-by-zero errors)
         ("add", HirExpr::Int(a, _), HirExpr::Int(b, _)) => a.checked_add(*b).map(|v| HirExpr::Int(v, loc)),
         ("sub", HirExpr::Int(a, _), HirExpr::Int(b, _)) => a.checked_sub(*b).map(|v| HirExpr::Int(v, loc)),

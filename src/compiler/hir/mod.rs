@@ -1,10 +1,14 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use crate::compiler::ast::{AccessStep, AstExpr, FormatAccess, FormatArg, FormatFieldType};
+use crate::compiler::ast::{
+    AccessStep, AstExpr, FormatAccess, FormatAlign, FormatArg, FormatFieldType, FormatPrecision,
+    FormatSign, FormatSpec, FormatType,
+};
 use crate::build::{JmpCond, Loc};
 
 use crate::compiler::lir::error::LirError;
 use crate::compiler::lir::{Lir, LirAccessVar, LirCapture};
+
 
 mod error;
 mod node;
@@ -591,37 +595,176 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
     }
 }
 
+fn lower_format_value<'a>(
+    mut cur: HirExpr<'a>,
+    spec: &FormatSpec,
+    star_prec: Option<&AstExpr<'a>>,
+    loc: Loc,
+    ctx: &mut AstToHirCtx<'a>,
+) -> Result<HirExpr<'a>, HirError> {
+    // Fast path 1: plain `{}` -> rely on `add(String, Any)`
+    if *spec == FormatSpec::default() {
+        return Ok(cur);
+    }
+
+    // Fast path 2: plain `{:?}` -> call `string(val)`
+    if *spec == (FormatSpec { ty: FormatType::Debug, ..Default::default() }) {
+        return Ok(HirExpr::CallMethod {
+            name: "string",
+            args: vec![cur],
+            const_fallback: false,
+            loc,
+        });
+    }
+
+    let prec_expr = match (&spec.precision, star_prec) {
+        (Some(FormatPrecision::Integer(p)), _) => Some(HirExpr::Int(*p as i64, loc)),
+        (Some(FormatPrecision::Star), Some(expr)) => Some(lower_ast_expr(expr, ctx)?),
+        _ => None,
+    };
+
+    // 1. Type & precision conversion
+    cur = match spec.ty {
+        FormatType::Display => {
+            if let Some(p) = prec_expr {
+                HirExpr::CallMethod {
+                    name: "fmt_prec",
+                    args: vec![cur, p],
+                    const_fallback: false,
+                    loc,
+                }
+            } else {
+                cur
+            }
+        }
+        FormatType::Debug | FormatType::LowerHexDbg | FormatType::UpperHexDbg => {
+            let dbg_fn = match spec.ty {
+                FormatType::Debug => "string",
+                FormatType::LowerHexDbg => "fmt_hex_dbg",
+                FormatType::UpperHexDbg => "fmt_upper_hex_dbg",
+                _ => unreachable!(),
+            };
+            let dbg_val = HirExpr::CallMethod {
+                name: dbg_fn,
+                args: vec![cur],
+                const_fallback: false,
+                loc,
+            };
+            if let Some(p) = prec_expr {
+                HirExpr::CallMethod {
+                    name: "fmt_prec",
+                    args: vec![dbg_val, p],
+                    const_fallback: false,
+                    loc,
+                }
+            } else {
+                dbg_val
+            }
+        }
+        FormatType::Octal
+        | FormatType::LowerHex
+        | FormatType::UpperHex
+        | FormatType::Pointer
+        | FormatType::Binary => {
+            let ty_fn = match spec.ty {
+                FormatType::Octal => "fmt_oct",
+                FormatType::LowerHex => "fmt_hex",
+                FormatType::UpperHex => "fmt_upper_hex",
+                FormatType::Pointer => "fmt_ptr",
+                FormatType::Binary => "fmt_bin",
+                _ => unreachable!(),
+            };
+            HirExpr::CallMethod {
+                name: ty_fn,
+                args: vec![cur],
+                const_fallback: false,
+                loc,
+            }
+        }
+        FormatType::LowerExp | FormatType::UpperExp => {
+            let exp_fn = match spec.ty {
+                FormatType::LowerExp => "fmt_exp",
+                FormatType::UpperExp => "fmt_upper_exp",
+                _ => unreachable!(),
+            };
+            let mut args = vec![cur];
+            if let Some(p) = prec_expr {
+                args.push(p);
+            }
+            HirExpr::CallMethod {
+                name: exp_fn,
+                args,
+                const_fallback: false,
+                loc,
+            }
+        }
+    };
+
+    // 2. Sign (`+`)
+    if spec.sign == Some(FormatSign::Plus) {
+        cur = HirExpr::CallMethod {
+            name: "fmt_sign_plus",
+            args: vec![cur],
+            const_fallback: false,
+            loc,
+        };
+    }
+
+    // 3. Width / fill / align / zero_pad
+    if spec.width.is_some() || spec.fill.is_some() || spec.align.is_some() || spec.zero_pad {
+        let width_expr = HirExpr::Int(spec.width.unwrap_or(0) as i64, loc);
+        let fill_str = spec.fill.unwrap_or(' ').to_string();
+        let fill_expr = HirExpr::String(Cow::Owned(fill_str), loc);
+        // -1 = unspecified, 0 = Left (<), 1 = Center (^), 2 = Right (>)
+        let align_code = match spec.align {
+            None => -1,
+            Some(FormatAlign::Left) => 0,
+            Some(FormatAlign::Center) => 1,
+            Some(FormatAlign::Right) => 2,
+        };
+        let align_expr = HirExpr::Int(align_code, loc);
+        let zero_expr = HirExpr::Bool(spec.zero_pad, loc);
+
+        cur = HirExpr::CallMethod {
+            name: "fmt_pad",
+            args: vec![cur, width_expr, fill_expr, align_expr, zero_expr],
+            const_fallback: false,
+            loc,
+        };
+    }
+
+    Ok(cur)
+}
+
 fn lower_ast_format<'a>(
-    has_prefix: bool,
+    _has_prefix: bool,
     items: &[FormatArg<'a>],
     extra_args: &[AstExpr<'a>],
     loc: Loc,
     ctx: &mut AstToHirCtx<'a>,
-) -> Result<HirExpr<'a>, HirError>
-{
+) -> Result<HirExpr<'a>, HirError> {
     let mut acc = HirExpr::String(Cow::Borrowed(""), loc);
-
     let append_str = |acc: HirExpr<'a>, rhs: HirExpr<'a>, l: Loc| HirExpr::Binary {
         op: "add",
         lhs: Box::new(acc),
         rhs: Box::new(rhs),
         loc: l,
     };
-
     for item in items {
         match item {
             FormatArg::Text(t) => {
                 acc = append_str(acc, HirExpr::String(Cow::Borrowed(t), loc), loc);
             }
-            FormatArg::Positional { expr, loc: ploc, spec, star_prec } => {
-                // let mut hexpr = lower_ast_expr(expr, ctx)?;
-                // if let HirExpr::LocalVar { allow_undefined, .. } | HirExpr::GlobalConst { allow_undefined, .. } = &mut hexpr {
-                //     *allow_undefined = true;
-                // }
-                // let s = HirExpr::ToString(Box::new(hexpr), *ploc);
-
-                let s = HirExpr::ToString(Box::new(lower_ast_expr(expr, ctx)?), *ploc);
-                acc = append_str(acc, s, *ploc);
+            FormatArg::Positional {
+                expr,
+                loc: ploc,
+                spec,
+                star_prec,
+            } => {
+                let val_hir = lower_ast_expr(expr, ctx)?;
+                let formatted =
+                    lower_format_value(val_hir, spec, star_prec.as_deref(), *ploc, ctx)?;
+                acc = append_str(acc, formatted, *ploc);
             }
             FormatArg::Var {
                 name,
@@ -631,8 +774,16 @@ fn lower_ast_format<'a>(
                 star_prec,
             } => {
                 let mut cur = match ctx.lookup_var(name) {
-                    Some(id) => HirExpr::LocalVar{id, allow_undefined:true,loc:*vloc},
-                    None => HirExpr::GlobalConst{name, allow_undefined:true, loc:*vloc},
+                    Some(id) => HirExpr::LocalVar {
+                        id,
+                        allow_undefined: true,
+                        loc: *vloc,
+                    },
+                    None => HirExpr::GlobalConst {
+                        name,
+                        allow_undefined: true,
+                        loc: *vloc,
+                    },
                 };
                 for step in chain {
                     let access = match step {
@@ -651,22 +802,19 @@ fn lower_ast_format<'a>(
                         chain: vec![access],
                     };
                 }
-
-                let s = HirExpr::ToString(Box::new(cur), *vloc);
-                acc = append_str(acc, s, *vloc);
+                let formatted =
+                    lower_format_value(cur, spec, star_prec.as_deref(), *vloc, ctx)?;
+                acc = append_str(acc, formatted, *vloc);
             }
         }
     }
-    for (_i, arg) in extra_args.iter().enumerate() {
-        // if has_prefix || i > 0 {
-        //     acc = append_str(acc, HirExpr::String(Cow::Borrowed(" "), loc), loc);
-        // }
-
-        let s = HirExpr::ToString(Box::new(lower_ast_expr(arg, ctx)?), loc);
-        acc = append_str(acc, s, loc);
+    for arg in extra_args {
+        let val_hir = lower_ast_expr(arg, ctx)?;
+        acc = append_str(acc, val_hir, loc);
     }
     Ok(acc)
 }
+
 
 
 struct HirToLirCtx<'a> {

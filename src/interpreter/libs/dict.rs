@@ -178,7 +178,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
                 element_strings.push(format!("{}:{}",k.to_value().as_string(),y)); //context.value_to_string(v)?
             } //v.as_string()
 
-            Ok(Value::string(format!("Dict({})",element_strings.join(","))))
+            Ok(Value::string(format!("{{{}}}",element_strings.join(","))))
         })
         //  {
         //     Err(x) if x.error_type==MachineErrorType::CustomDataBorrowMutError => Ok(Value::String(StringT::new("Dict(_)"))),
