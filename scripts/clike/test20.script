@@ -3,8 +3,7 @@ var funcs = [];
 var step = 0;
 fn abc() { def();}
 
-loop_start:
-    var x = step;
+loop_start: var x = step;
     // var def=fn() {x}
     fn def(){x}
     funcs.push(def);

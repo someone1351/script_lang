@@ -200,6 +200,17 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
     }
 
     fn parse_stmt_into(&mut self, out: &mut Vec<AstExpr<'a>>) -> PResult<'p, 't, ()> {
+        while matches!(self.peek().map(|t| &t.token_type), Some(TokenType::Identifier(_))) && self.peek_next_is_colon() {
+            let (name, loc) = self.expect_ident("label name")?;
+            self.expect_symbol(MySymbol::Colon, "colon")?;
+            out.push(AstExpr::Label(name, loc));
+
+            if self.is_eof() || self.is_end_token() || self.check_symbol(MySymbol::RBrace) {
+                return Ok(());
+            }
+        }
+
+        //
         match self.peek().map(|t| &t.token_type) {
             Some(TokenType::Keyword(MyKeyword::Var)) => {
                 self.parse_var_stmt(out)?;
@@ -233,24 +244,30 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                 });
             }
             // Some(TokenType::Keyword(MyKeyword::Label)) => out.push(self.parse_label()?),
-            Some(TokenType::Identifier(_)) if self.peek_next_is_colon() => {
-                out.push(self.parse_label()?);
-            }
+            // Some(TokenType::Identifier(_)) if self.peek_next_is_colon() => {
+            //     out.push(self.parse_label()?);
+            // }
             Some(TokenType::Keyword(MyKeyword::Goto)) => out.push(self.parse_goto()?),
             _ => out.push(self.parse_set_or_expr_stmt()?),
         }
         Ok(())
     }
+    #[inline]
     fn peek_next_is_colon(&self) -> bool {
-        let mut idx = self.pos + 1;
-        while let Some(tok) = self.tokens.get(idx) {
-            if matches!(tok.token_type, TokenType::Eol) {
-                idx += 1;
-            } else {
-                return matches!(tok.token_type, TokenType::Symbol(MySymbol::Colon));
-            }
-        }
-        false
+        // let mut idx = self.pos + 1;
+        // while let Some(tok) = self.tokens.get(idx) {
+        //     if matches!(tok.token_type, TokenType::Eol) {
+        //         idx += 1;
+        //     } else {
+        //         return matches!(tok.token_type, TokenType::Symbol(MySymbol::Colon));
+        //     }
+        // }
+        // false
+
+        matches!(
+            self.tokens.get(self.pos + 1).map(|t| &t.token_type),
+            Some(TokenType::Symbol(MySymbol::Colon))
+        )
     }
 
     fn parse_var_stmt(&mut self, out: &mut Vec<AstExpr<'a>>) -> PResult<'p, 't, ()> {
@@ -372,12 +389,12 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
         };
         Ok(AstExpr::Return(val, loc))
     }
-    fn parse_label(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
-        // self.advance();
-        let (name, loc) = self.expect_ident("label name")?;
-        self.expect_symbol(MySymbol::Colon, "colon")?;
-        Ok(AstExpr::Label(name, loc))
-    }
+    // fn parse_label(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
+    //     // self.advance();
+    //     let (name, loc) = self.expect_ident("label name")?;
+    //     self.expect_symbol(MySymbol::Colon, "colon")?;
+    //     Ok(AstExpr::Label(name, loc))
+    // }
     fn parse_goto(&mut self) -> PResult<'p, 't, AstExpr<'a>> {
         self.advance();
         let (name, loc) = self.expect_ident("label name")?;
