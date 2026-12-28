@@ -180,9 +180,9 @@ fn parse_placeholder<'t>(input:&mut Input2<'t>) -> Result<Option<FormatPlacehold
 
             break;
         }
-        FormatPlaceholder::Var { name, loc: var_loc, chain, }
+        FormatPlaceholder::Var { name, loc: var_loc, chain, spec: Default::default(), }
     } else {
-        FormatPlaceholder::Positional(start_loc)
+        FormatPlaceholder::Positional{loc:start_loc, spec: Default::default(),}
     };
 
     //

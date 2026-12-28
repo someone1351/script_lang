@@ -485,11 +485,11 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                     match item {
                         FormatItem::Text(t) => items_out.push(FormatArg::Text(t)),
                         FormatItem::Placeholder(placeholder) => match placeholder {
-                            FormatPlaceholder::Positional(ploc) => {
+                            FormatPlaceholder::Positional{loc:ploc,spec} => {
                                 if arg_idx < args.len() {
                                     let expr =
                                         std::mem::replace(&mut args[arg_idx], AstExpr::Nil(ploc));
-                                    items_out.push(FormatArg::Positional { expr, loc: ploc });
+                                    items_out.push(FormatArg::Positional { expr, loc: ploc,spec });
                                     arg_idx += 1;
                                 }
                             }
@@ -497,11 +497,13 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                                 name,
                                 loc: vloc,
                                 chain,
+                                spec,
                             } => {
                                 items_out.push(FormatArg::Var {
                                     name,
                                     loc: vloc,
                                     chain,
+                                    spec,
                                 });
                             }
                         },

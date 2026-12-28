@@ -1,5 +1,1 @@
-label outer_lbl:
-
-fn inner() {
-    goto outer_lbl
-}
+println("{} {}",1,2)

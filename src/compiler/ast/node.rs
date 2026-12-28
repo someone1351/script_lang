@@ -19,11 +19,13 @@ pub enum FormatArg<'a> {
     Positional {
         expr: AstExpr<'a>,
         loc: Loc,
+        spec: FormatSpec<'a>,
     },
     Var {
         name: &'a str,
         loc: Loc,
         chain: Vec<FormatAccess<'a>>,
+        spec: FormatSpec<'a>,
     },
 }
 
