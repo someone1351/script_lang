@@ -10,13 +10,13 @@
 
 use std::{collections::{HashMap, HashSet, VecDeque}, path::{Path, PathBuf}};
 
-use script_lang::BuildT;
+use script_lang::BuildVal;
 use script_lang::*;
 
 
 pub struct Builds {
-    pub main: BuildT,
-    pub includes: HashMap<PathBuf, BuildT>,
+    pub main: BuildVal,
+    pub includes: HashMap<PathBuf, BuildVal>,
 }
 
 
@@ -25,7 +25,7 @@ pub fn compile_file1(
     rel_path: &Path,
     debug_compile: bool,
     // use_new_compiler: bool,
-) -> Option<BuildT> {
+) -> Option<BuildVal> {
     let disk_path = script_dir.join(rel_path);
     let src = match std::fs::read_to_string(&disk_path) {
         Ok(src) => src,
@@ -78,9 +78,9 @@ pub fn compile_file_all1<P: AsRef<Path>, Q: AsRef<Path>>(
     let main = compile_file1(script_dir, entry_rel, debug_compile,  )?;
     let main_rel = main.path.clone().unwrap_or_else(|| entry_rel.to_path_buf());
 
-    let mut includes: HashMap<PathBuf, BuildT> = HashMap::new();
+    let mut includes: HashMap<PathBuf, BuildVal> = HashMap::new();
     let mut visited: HashSet<PathBuf> = HashSet::from([main_rel]);
-    let mut queue: VecDeque<BuildT> = VecDeque::from([main.clone()]);
+    let mut queue: VecDeque<BuildVal> = VecDeque::from([main.clone()]);
 
     while let Some(cur_build) = queue.pop_front() {
         for (inc_rel, _loc) in &cur_build.includes {
@@ -321,7 +321,7 @@ pub fn test_closure_optimizations() {
         let RunStatus::Finished(res) = machine.run_build(&build).expect("runtime failed") else {panic!("");};
 
         let dict = res.as_custom().data_clone::<Dict>().unwrap();
-        let get = |k: &str| dict.0.get(&libs::dict::ValueKey::String(StringVal::new(k))).unwrap().clone();
+        let get = |k: &str| dict.0.get(&libs::dict::ValueKey::String(k.into())).unwrap().clone();
 
         assert_eq!(get("add_offset_res").as_int(), 15.into());
         assert_eq!(get("obj_res").as_int(), 3.into());

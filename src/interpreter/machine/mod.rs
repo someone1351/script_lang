@@ -80,7 +80,7 @@ pub struct Machine<'a,C:CoreType> { //,'b
     // error_state:bool,
     gc_scope : &'a mut GcScope,
     lib_scope : &'a LibScope<C>,
-    includer : Option<Box<dyn FnMut(&Path) -> Option<BuildT> + 'a>>, //can use lifetime a for some reason?
+    includer : Option<Box<dyn FnMut(&Path) -> Option<BuildVal> + 'a>>, //can use lifetime a for some reason?
     const_scope:HashMap<&'a str,Value>,
     core_val:  C::Core<'a>, //google says so
     // stack_limit:usize,
@@ -197,7 +197,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         self.const_scope.get(n).map(|x|x.clone_root()).or_else(||self.lib_scope.get_constant(n))
     }
 
-    pub fn set_includer<F:FnMut(&Path) -> Option<BuildT> + 'a>(&mut self,f:F) {
+    pub fn set_includer<F:FnMut(&Path) -> Option<BuildVal> + 'a>(&mut self,f:F) {
         self.includer=Some(Box::new(f));
     }
 
@@ -205,7 +205,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         self.gc_scope
     }
 
-    pub fn cur_build(&self) -> Option<BuildT> {
+    pub fn cur_build(&self) -> Option<BuildVal> {
         self.state.cur_build.clone()
     }
 
@@ -693,7 +693,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 let cur_build = self.state.cur_build.as_ref().unwrap();
                 let symbol=&cur_build.symbols[symbol_ind];
 
-                if let Some(v)=self.get_constant(symbol.as_str()) {
+                if let Some(v)=self.get_constant(symbol) {
                     self.set_result_val(&v);
                 } else if allow_undefined {
                     self.set_result_val(&Value::Undefined);
@@ -901,7 +901,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                         let param_slice = ParamSlice::Reversed(&self.state.stack[params_start..]);
                         if let Some(entry) = self
                             .lib_scope
-                            .get_method_entry_by_name(resolved.name.as_str(), param_slice)
+                            .get_method_entry_by_name(&resolved.name, param_slice)
                         {
                             if self.inner_call_bound_func(params_num, &entry, pop_params  , is_tail, true, false)? {
                                 return Ok(());
@@ -978,7 +978,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     let params_start = self.state.stack.len() - resolved.params_num;
                     let param_slice = ParamSlice::Reversed(&self.state.stack[params_start..]);
                     self.lib_scope
-                        .get_method_entry_by_name(resolved.name.as_str(), param_slice)
+                        .get_method_entry_by_name(&resolved.name, param_slice)
                         .map(|entry| {
                             let arg = entry
                                 .args_path
@@ -1095,7 +1095,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     //
-    pub fn run_build(&mut self, build:&BuildT) -> Result<RunStatus,MachineError> {
+    pub fn run_build(&mut self, build:&BuildVal) -> Result<RunStatus,MachineError> {
         if self.state.error_state {
             debug_assert!(self.state.stack_frames.is_empty(), "error_state cannot be true while script frames are active");
             self.clear();
@@ -1468,7 +1468,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     //in inner_call_vm_method_entry(), inner_call_value()
-    fn inner_call_build_func(&mut self, params_num:usize, captures_num :usize, build:BuildT, func_ind:usize,finish:bool,
+    fn inner_call_build_func(&mut self, params_num:usize, captures_num :usize, build:BuildVal, func_ind:usize,finish:bool,
         pop_params: bool, //google says so
         call_name: Option<StringVal>, //google says so
         // call_name_ind: Option<usize>,
@@ -1567,11 +1567,11 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
     fn format_func_name(def_name: Option<&StringVal>, call_name: Option<&StringVal>) -> String {
         match (def_name, call_name) {
-            (Some(def), Some(call)) if def.as_str() != call.as_str() => {
-                format!("{} [{}]", call.as_str(), def.as_str()) // e.g. "def [abc]"
+            (Some(def), Some(call)) if def != call => {
+                format!("{} [{}]", call, def) // e.g. "def [abc]"
             }
-            (Some(def), _) => def.as_str().to_string(),             // e.g. "abc"
-            (None, Some(call)) => format!("{} [<anonymous>]", call.as_str()), // e.g. "def [<anonymous>]"
+            (Some(def), _) => def.to_string(),             // e.g. "abc"
+            (None, Some(call)) => format!("{} [<anonymous>]", call), // e.g. "def [<anonymous>]"
             (None, None) => "<anonymous>".to_string(),
         }
     }
@@ -1664,7 +1664,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     eprintln!();
 
                     if show_src {
-                        if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
+                        if let (Some(src), Some(loc)) = (build.src.as_ref(), loc) {
                             eprintln!("{}", error_line_src(src, loc));
                         }
                     }
@@ -1689,7 +1689,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     eprintln!();
 
                     if show_src {
-                        if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
+                        if let (Some(src), Some(loc)) = (&build.src, loc) {
                             eprintln!("{}", error_line_src(src, loc));
                         }
                     }
@@ -1707,7 +1707,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     eprintln!();
 
                     if show_src {
-                        if let (Some(src), Some(loc)) = (build.src.as_ref().map(|s| s.as_str()), loc) {
+                        if let (Some(src), Some(loc)) = (&build.src, loc) {
                             eprintln!("{}", error_line_src(src, loc));
                         }
                     }

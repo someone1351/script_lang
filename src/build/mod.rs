@@ -13,9 +13,9 @@ pub use build::*;
 
 
 #[derive(Clone,Debug)]
-pub struct BuildT(Arc<Build>);
+pub struct BuildVal(Arc<Build>);
 
-impl BuildT {
+impl BuildVal {
     pub fn new(b:Build) -> Self {
         Self(Arc::new(b))
     }
@@ -46,7 +46,7 @@ impl BuildT {
 
 }
 
-impl Deref for BuildT {
+impl Deref for BuildVal {
     type Target = Build;
 
     fn deref(&self) -> &Self::Target {
@@ -55,7 +55,7 @@ impl Deref for BuildT {
 }
 
 
-impl Default for BuildT {
+impl Default for BuildVal {
     fn default() -> Self {
         Self(Arc::new(Build::default()))
     }

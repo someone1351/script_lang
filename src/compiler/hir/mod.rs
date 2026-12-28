@@ -827,7 +827,7 @@ struct HirToLirCtx<'a> {
 
 impl<'a> HirToLirCtx<'a> {
     fn new(resolution: HirResolution) -> Self {
-        let next_synth_label = resolution.next_label_id;
+        // let next_synth_label = resolution.next_label_id;
 
         Self {
             resolution,

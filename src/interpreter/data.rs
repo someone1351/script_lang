@@ -6,7 +6,7 @@
 
 // use crate::custom_data::*;
 
-use crate::BuildT;
+use crate::BuildVal;
 
 // use super::super::common::*;
 // use super::custom::*;
@@ -33,7 +33,7 @@ pub struct Vararg;
 #[derive(Clone)]
 pub struct Closure {
     pub captures : Vec<Value>,
-    pub build:BuildT,
+    pub build:BuildVal,
     pub func_ind:usize,
 }
 

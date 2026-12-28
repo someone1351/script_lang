@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    BuildT, CoreType,  Value,
+    BuildVal, CoreType,  Value,
     interpreter::lib_scope::{LibScope, MethodEntry, ParamSlice, ParamStamp},
 };
 
@@ -78,7 +78,7 @@ impl<C: CoreType> MethodCache<C> {
     pub fn resolve_build_method_id(
         &mut self,
         lib_scope: &LibScope<C>,
-        build: &BuildT,
+        build: &BuildVal,
         symbol_ind: usize,
     ) -> Option<usize> {
         let build_ptr = build.as_ptr_usize();
@@ -91,7 +91,7 @@ impl<C: CoreType> MethodCache<C> {
         let mapped: Vec<Option<usize>> = build
             .symbols
             .iter()
-            .map(|sym| lib_scope.get_method_id(sym.as_str()))
+            .map(|sym| lib_scope.get_method_id(sym))
             .collect();
         let res = mapped.get(sym_idx).copied().flatten();
         self.build_method_ids.insert(build_ptr, mapped);
@@ -102,7 +102,7 @@ impl<C: CoreType> MethodCache<C> {
     pub fn get<'a>(
         &mut self,
         lib_scope: &'a LibScope<C>,
-        build: &BuildT,
+        build: &BuildVal,
         instr_pos: usize,
         symbol_ind: usize,
         reversed_params: &[Value],

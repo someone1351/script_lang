@@ -78,7 +78,8 @@ impl SymbolManager {
             return Err(LirCompileError{loc:*loc,error_type:LirCompileErrorType::SymbolLimitReached});
         }
         let ind = self.symbols.len() as u16;
-        self.symbols.push(StringVal::new(symbol));
+        // self.symbols.push(StringVal::new(symbol.to_string()));
+        self.symbols.push(symbol.into());
         self.inds.insert(symbol.to_string(), ind);
         Ok(ind)
     }

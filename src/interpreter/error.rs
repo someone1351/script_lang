@@ -104,7 +104,7 @@ impl From<ParseFloatError> for MachineError {
 #[derive(Debug)]
 pub struct MachineError{
     // pub path : Option<PathBuf>,
-    pub build : Option<BuildT>,
+    pub build : Option<BuildVal>,
     pub loc : Option<Loc>,
     pub error_type : MachineErrorType,
 }
@@ -178,7 +178,7 @@ impl MachineError{
             error_msg(
                 &self.error_type,
                 self.loc.unwrap_or(Loc::zero()),
-                self.build.as_ref().and_then(|b|b.src.as_ref()).map(|s|s.as_str()),
+                self.build.as_ref().and_then(|b|b.src.as_ref()).map(|s|&**s),
                 self.build.as_ref().and_then(|b|b.path()),
             ),
         );

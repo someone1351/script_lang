@@ -196,7 +196,7 @@ pub mod compiler;
 pub mod build;
 pub mod interpreter;
 pub mod custom_type;
-pub mod primitive_types;
+// pub mod primitive_types;
 // pub mod sexpr_parser;
 // pub mod sexpr_compiler;
 
@@ -214,4 +214,4 @@ pub use interpreter::*;
 
 // pub use langs::*;
 pub use custom_type::*;
-pub use primitive_types::*;
+// pub use primitive_types::*;

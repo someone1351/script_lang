@@ -1,19 +1,19 @@
 
-use crate::{interpreter::machine::state::ResolvedMethod, BuildT, StringVal, Value};
+use crate::{interpreter::machine::state::ResolvedMethod, BuildVal, StringVal, Value};
 
 //
 #[derive(Debug, Clone)]
 pub enum FrameInfo {
     Main {
-        build: BuildT,
+        build: BuildVal,
     },
     Include {
-        build: BuildT,
+        build: BuildVal,
     },
     BuildFunc {
         // def_name: Option<StringVal>,
         call_name: Option<StringVal>,
-        build: BuildT,
+        build: BuildVal,
         func_ind: usize,
         // param_types: Vec<String>, // captured once on entry, or omitted if not needed
         // capture_types: Vec<String>,
@@ -27,7 +27,7 @@ pub enum FrameInfo {
 
 #[derive(Debug,Clone)]
 pub struct StackFrame {
-    pub ret_build : Option<BuildT>,
+    pub ret_build : Option<BuildVal>,
     pub ret_instr_ind : usize,
     pub ret_instr_end : usize,
     // pub ret_stack_size : usize,

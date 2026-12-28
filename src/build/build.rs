@@ -6,7 +6,7 @@ use crate::{InstrPos, SymbolInd};
 
 use super::{Instruction, Loc, };
 
-use super::super::primitive_types::*;
+// use super::super::primitive_types::*;
 
 #[derive(Clone,Debug,Default)]
 pub struct BuildFunc {
@@ -22,6 +22,7 @@ pub struct BuildFunc {
     pub name_ind: Option<SymbolInd>, //Option<StringVal>,
 }
 
+pub type StringVal=Arc<str>;
 
 // #[derive(Clone,Debug,Default)]
 // pub struct Include {
@@ -76,7 +77,7 @@ impl Build {
         let sym = |ind: SymbolInd| -> String {
             self.symbols
                 .get(ind as usize)
-                .map(|s| format!("{:?} (#{ind})", s.as_str()))
+                .map(|s| format!("{:?} (#{ind})", s))
                 .unwrap_or_else(|| format!("<missing_sym #{ind}>"))
         };
 
@@ -184,7 +185,8 @@ impl Build {
             let name = func
                 .name_ind
                 .and_then(|ind| self.symbol(ind as usize))
-                .map(|n| n.as_str())
+                .map(|n| &**n)
+                // .as_deref()
                 .unwrap_or("<anonymous>");
             let start = func.instruct_start_pos as usize;
             let end = start + func.instruct_len as usize;

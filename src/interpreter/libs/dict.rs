@@ -68,7 +68,7 @@ impl GcTraversable for Dict {
 
 impl Into<Dict> for Vec<(&str,Value)> {
     fn into(self) -> Dict {
-        Dict(self.iter().map(|(k,v)|(ValueKey::String(StringVal::new(*k)),v.clone())).collect())
+        Dict(self.iter().map(|(k,v)|(ValueKey::String((*k).into()),v.clone())).collect())
     }
 }
 impl Into<Dict> for Vec<(String,Value)> {

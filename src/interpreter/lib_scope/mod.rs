@@ -17,7 +17,7 @@ use crate::interpreter::lib_scope::method_key::MethodLookup;
 use crate::interpreter::lib_scope::method_meta::MethodMeta;
 pub use crate::interpreter::lib_scope::method_type::MethodType;
 pub use crate::interpreter::lib_scope::param_stamp::ParamStamp;
-use crate::BuildT;
+use crate::BuildVal;
 use crate::CoreType;
 
 use crate::StringVal;
@@ -264,7 +264,7 @@ impl<C: CoreType> LibScope<C> {
     pub fn methods_build<'m, const N: usize>(
         &'m mut self,
         names: [&'m str; N],
-        build: BuildT,
+        build: BuildVal,
         // func_ind: usize,
     ) -> MethodInput<'m, C> {
         MethodInput {
@@ -283,7 +283,7 @@ impl<C: CoreType> LibScope<C> {
     pub fn method_build<'m>(
         &'m mut self,
         name: &'m str,
-        build: BuildT,
+        build: BuildVal,
         // func_ind: usize,
     ) -> MethodInput<'m, C> {
         self.methods_build(
@@ -301,7 +301,7 @@ impl<C: CoreType> LibScope<C> {
         }
         let id = self.id_to_name.len();
         self.name_to_id.insert(name.to_string(), id);
-        self.id_to_name.push(StringVal::new(name));
+        self.id_to_name.push(name.into());
         self.method_meta.push(MethodMeta::default());
         self.fallback_methods.push(Vec::new());
         id

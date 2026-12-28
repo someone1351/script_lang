@@ -6,11 +6,11 @@ mod lexer;
 pub use error::{CompileError, CompileErrorType};
 
 use std::path::Path;
-use crate::build::BuildT;
+use crate::build::BuildVal;
 use crate::compiler::lir::Lir;
 
 use crate::compiler::hir;
-use crate::primitive_types::StringVal;
+// use crate::primitive_types::StringVal;
 
 
 
@@ -19,7 +19,7 @@ pub fn compile<'p, 't>(
     version: usize,
     path: Option<&'p Path>,
     keep_src: bool,
-) -> Result<BuildT, CompileError<'p, 't>> {
+) -> Result<BuildVal, CompileError<'p, 't>> {
     let tokens = tokeniser::tokenise(src, path)?;
     let ast_exprs = parser::parse_root(&tokens, src, path)?;
 
@@ -41,7 +41,8 @@ pub fn compile<'p, 't>(
     //     error_type: CompileErrorType::Ast(e),
     // })?;
 
-    let kept_src = keep_src.then(|| StringVal::new(src));
+    // let kept_src = keep_src.then(|| StringVal::new(src));
+    let kept_src = keep_src.then(|| src.into());
     let build = lir.compile(version, path, kept_src).map_err(|e| CompileError {
         src: Some(src),
         path,
@@ -49,5 +50,5 @@ pub fn compile<'p, 't>(
         error_type: CompileErrorType::Lir(e),
     })?;
 
-    Ok(BuildT::new(build))
+    Ok(BuildVal::new(build))
 }

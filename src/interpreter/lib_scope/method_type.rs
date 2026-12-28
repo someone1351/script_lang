@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use crate::{BuildT, CoreType, FuncContext, MachineError, Value};
+use crate::{BuildVal, CoreType, FuncContext, MachineError, Value};
 
 
 
@@ -16,7 +16,7 @@ pub enum MethodType<C:CoreType> {
     Mut(FuncTypeMut<C>),
     NonMut(FuncType<C>),
     BuildFunc {
-        build: BuildT,
+        build: BuildVal,
         // func_ind: usize,
     },
 }

@@ -73,12 +73,12 @@ impl Into<Value> for StringVal {
 }
 impl Into<Value> for String {
     fn into(self) -> Value {
-        Value::string(self)
+        Value::String(self.into())
     }
 }
 impl Into<Value> for &str {
     fn into(self) -> Value {
-        Value::string(self)
+        Value::String(self.into())
     }
 }
 
@@ -226,10 +226,13 @@ impl Value {
         Self::Bool(x.into())
     }
 
-    pub fn string<S: Into<String>>(x:S) -> Self {
-        Self::String(StringVal::new(x.into()))
-    }
+    // pub fn string<S: Into<String>>(x:S) -> Self {
+    //     Self::String(StringVal::new(x.into()))
+    // }
 
+    pub fn string<S: Into<StringVal>>(x:S) -> Self {
+        Self::String(x.into())
+    }
 
     pub fn type_string(&self) -> String {
         match self {
@@ -342,7 +345,7 @@ impl Value {
             Value::Int(x)=>x,
             Value::Float(x)=>x as i64,
             Value::Bool(true) => 1,
-            Value::String(x)=>x.as_str().parse::<i64>().unwrap_or(0),
+            Value::String(x)=>x.parse::<i64>().unwrap_or(0),
             _=>0,
         }
     }
@@ -368,7 +371,7 @@ impl Value {
             Value::Int(x)=>x as f64,
             Value::Float(x)=>x,
             Value::Bool(true) => 1.0,
-            Value::String(x)=>x.as_str().parse::<f64>().unwrap_or_default(),
+            Value::String(x)=>x.parse::<f64>().unwrap_or_default(),
             _=>0.0,
         }
     }
@@ -566,7 +569,7 @@ impl ToString for Value {
             Value::Int(x)=>x.to_string(),
             Value::Float(x)=>x.to_string(),
             Value::Bool(x) => x.to_string(),
-            Value::String(x)=>x.as_str().to_string(),
+            Value::String(x)=>x.to_string(),
             Value::Custom(c)=>c.type_info().short_name().to_string(),
             Value::Nil => "nil".to_string(),
             Value::Undefined => "undefined".to_string(),

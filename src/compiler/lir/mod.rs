@@ -8,7 +8,6 @@ mod symbol_manager;
 
 
 use super::super::build::*;
-use crate::StringVal;
 use error::*;
 use include_manager::*;
 use loc_manager::*;

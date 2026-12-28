@@ -9,8 +9,8 @@ pub mod format_error;
 use crate::compiler::hir;
 use crate::compiler::lir::Lir;
 use crate::langs::clike2::tokeniser2::{tokenise2, Token};
-use crate::primitive_types::StringVal;
-use crate::BuildT;
+// use crate::primitive_types::StringVal;
+use crate::BuildVal;
 use std::path::Path;
 
 pub use error::*;
@@ -25,7 +25,7 @@ pub use error::*;
 // pub type Cmd = for<'a> fn(&mut PrimitiveIterContainer<'a>, &mut CExprBuilder<'a>) -> Result<(),BuilderError<BuilderErrorType>>;
 
 
-pub fn compile<'t,'p>(src:&'t str,path:Option<&'p Path>,) -> Result<BuildT,CompileError<'p, 't>> {
+pub fn compile<'t,'p>(src:&'t str,path:Option<&'p Path>,) -> Result<BuildVal,CompileError<'p, 't>> {
     let tokens: Vec<Token<'t>> = tokenise2(src, path)?;
 
     let mut parser = parser::Parser::new(&tokens, Some(src), path);
@@ -45,10 +45,10 @@ pub fn compile<'t,'p>(src:&'t str,path:Option<&'p Path>,) -> Result<BuildT,Compi
         src: Some(src),path,loc: e.loc,error_type: CompileErrorType::Hir(e.error_type),
     })?;
 
-    let build=lir.compile(0, path, Some(StringVal::new(src)), ).map_err(|e|CompileError{
+    let build=lir.compile(0, path, Some(src.into()), ).map_err(|e|CompileError{
         src:Some(src), path, loc: e.loc, error_type: CompileErrorType::LirCompile(e.error_type),
     })?;
 
-    Ok(BuildT::new(build))
+    Ok(BuildVal::new(build))
 }
 

@@ -11,7 +11,7 @@ use super::super::lib_scope::*;
 pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //len(str)
     lib_scope.method("len", |context|{
-        Ok(context.param(0).as_string().as_str().chars().count().try_into()?)
+        Ok(context.param(0).as_string().chars().count().try_into()?)
     })
         .str().end();
 
@@ -19,19 +19,19 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     lib_scope.method("contains", |context|{
         let string=context.param(0).as_string();
         let val=context.param(1).as_string();
-        Ok(Value::Bool(string.as_str().contains(&val.as_str())))
+        Ok(string.contains(val.as_ref()).into())
     })
         .str().str().end();
 
     //is_string(str)
     lib_scope.method("is_string", |_|{
-        Ok(Value::Bool(true))
+        Ok(true.into())
     })
         .str().end();
 
     //is_string(any)
     lib_scope.method("is_string", |_|{
-        Ok(Value::Bool(false))
+        Ok(false.into())
     })
         .any().end()
         // .end_ext(1, false)
@@ -65,13 +65,13 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     lib_scope.method("repeat",|context|{
         let s=context.param(0).as_string();
         let r: usize=context.param(1).as_int().try_into()?;
-        Ok(Value::string(s.as_str().repeat(r)))
+        Ok(Value::string(s.repeat(r)))
     }).str().int().end();
 
     //substr(str,int,int?)
     lib_scope.method("substr",|context|{
         let string=context.param(0).as_string();
-        let str_len=string.as_str().chars().count();
+        let str_len=string.chars().count();
 
         let start: usize=context.param(1).as_int().try_into()?;
         let start=start.min(str_len);
@@ -89,7 +89,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
         if start<end {
             // out=cs[start..end].iter().collect();
-            out=string.as_str().chars().skip(start).take(end-start).collect();
+            out=string.chars().skip(start).take(end-start).collect();
         }
 
         println!("start={start}, end={end}, out={out:?}");

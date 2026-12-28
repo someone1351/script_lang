@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{interpreter::machine::StackFrame, BuildT, CoreType, GcScope, LibScope, Machine, MachineError, StringVal, Value};
+use crate::{interpreter::machine::StackFrame, BuildVal, CoreType, GcScope, LibScope, Machine, StringVal, Value};
 
 
 #[derive(Debug, Clone)]
@@ -12,7 +12,7 @@ pub struct ResolvedMethod {
 
 #[derive(Clone)]
 pub struct MachineState {
-    pub(super) cur_build: Option<BuildT>,
+    pub(super) cur_build: Option<BuildVal>,
     pub(super) instr_pos: usize,
     pub(super) instr_end_pos: usize,
     pub(super) result_val: Value,
