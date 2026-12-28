@@ -1,9 +1,6 @@
-var d={a:1,b:2}
-println("{} {} {d:?}",1,2)
-
-fn assert_eq(actual, expected, labelx) {
+fn assert_eq(actual, expected, labela) {
     if actual != expected {
-        error(format("FAIL [{}]: expected {:?}, got {:?}", labelx, expected, actual));
+        error(format("FAIL [{}]: expected '{:?}', got '{:?}'", labela, expected, actual));
     }
 }
 
@@ -14,46 +11,68 @@ assert_eq(format("{} {} {} {}", 1, 2.5, true, nil), "1 2.5 true nil", "primitive
 assert_eq(format("{ }", "ok"), "ok", "trailing whitespace before }");
 
 // 2. Named arguments, field/index chains, and whitespace rules
-var user = dict("name", "Ada", "scores", array(10, 20, 30));
+var user = { name: "Ada", scores: [10, 20, 30] };
 assert_eq(format("{user.name}: {user.scores[1]}"), "Ada: 20", "dict field & array index");
 assert_eq(format("{user.name:*>6 }"), "***Ada", "var + spec + trailing ws");
 
 // 3. Debug ({:?} -> calls string(val) method)
-var arr = array(1, 2, 3);
+var arr =[1, 2, 3];
 assert_eq(format("{:?}", arr), "[1,2,3]", "array debug");
 assert_eq(format("{:>10?}", arr), "   [1,2,3]", "array debug right-aligned");
+assert_eq(format("{:10?}", arr), "[1,2,3]   ", "array debug default left-aligned");
+assert_eq(format("{:6?}", 42), "42    ", "int debug default left-aligned");
+assert_eq(format("{:06?}", 42), "000042", "int debug zero-padded");
 assert_eq(format("{:.4?}", arr), "[1,2", "array debug truncated precision");
 
-// 4. Integer bases: octal (o), hex (x / X), binary (b)
+// 4. Integer bases: octal (o), hex (x / X), binary (b) & FmtNum right-alignment
 assert_eq(format("{:o}", 8), "10", "octal");
 assert_eq(format("{:x}", 255), "ff", "lower hex");
 assert_eq(format("{:X}", 255), "FF", "upper hex");
+assert_eq(format("{:6x}", 255), "    ff", "hex default right-aligned");
 assert_eq(format("{:b}", 10), "1010", "binary");
 assert_eq(format("{:08b}", 10), "00001010", "zero-padded binary");
 assert_eq(format("{:04X}", 26), "001A", "zero-padded upper hex");
+assert_eq(format("{:.3}", 42), "42", "int precision ignored");
+assert_eq(format("{:5.3}", 42), "   42", "int precision + width right-aligned");
 
-// 5. Floating point precision & scientific notation (e / E)
+// 5. Floating point precision, FmtNum right-alignment & scientific notation (e / E)
 assert_eq(format("{:.2}", 3.14159), "3.14", "float fixed precision");
+assert_eq(format("{:8.2}", 3.14159), "    3.14", "float precision + width right-aligned");
 assert_eq(format("{:.0}", 3.6), "4", "float zero precision");
+assert_eq(format("{:.2}", -0.0), "-0.00", "negative zero precision");
+assert_eq(format("{:+}", -0.0), "-0", "negative zero plus sign");
 assert_eq(format("{:.*}", 3, 3.14159), "3.142", "star precision positional");
 assert_eq(format("{user.name:.*}", 2), "Ad", "star precision with named var");
 assert_eq(format("{:.2e}", 1234.5), "1.23e3", "lower scientific");
 assert_eq(format("{:.2E}", 1234.5), "1.23E3", "upper scientific");
+assert_eq(format("{:10e}", 12.5), "    1.25e1", "scientific default right-aligned");
 
-// 6. String precision truncation
+// 6. Non-finite floats (NaN / inf) never zero-padded
+var nan_val = 0.0 / 0.0;
+var inf_val = 1.0 / 0.0;
+var neg_inf_val = -1.0 / 0.0;
+assert_eq(format("{:06}", nan_val), "   NaN", "NaN zero-pad falls back to spaces");
+assert_eq(format("{:06}", inf_val), "   inf", "inf zero-pad falls back to spaces");
+assert_eq(format("{:06}", neg_inf_val), "  -inf", "-inf zero-pad falls back to spaces");
+assert_eq(format("{:+06}", inf_val), "  +inf", "+inf zero-pad falls back to spaces");
+
+// 7. String precision truncation (left-aligned with width)
 assert_eq(format("{:.3}", "abcdef"), "abc", "string precision");
+assert_eq(format("{:8.2}", "hello"), "he      ", "string precision + width left-aligned");
 assert_eq(format("{:.10}", "hi"), "hi", "string precision > len");
 assert_eq(format("{:.2}", "🦀🔥🚀"), "🦀🔥", "unicode char precision");
 
-// 7. Sign (+) & zero-padding ('0')
+// 8. Sign (+) & zero-padding ('0')
 assert_eq(format("{:+}", 42), "+42", "plus sign positive int");
 assert_eq(format("{:+}", -42), "-42", "plus sign negative int");
 assert_eq(format("{:-}", 42), "42", "minus sign positive int");
+assert_eq(format("{:+6}", 42), "   +42", "plus sign + width right-aligned");
 assert_eq(format("{:+06}", 42), "+00042", "plus sign + zero pad");
 assert_eq(format("{:06}", -42), "-00042", "negative + zero pad");
 assert_eq(format("{:+08.2}", 3.5), "+0003.50", "plus sign + zero pad + float prec");
+assert_eq(format("{:+.2}", 3.5), "+3.50", "plus sign + float prec");
 
-// 8. Fill & alignment (<, ^, >)
+// 9. Fill & alignment (<, ^, >)
 assert_eq(format("{:5}", 42), "   42", "default right align int");
 assert_eq(format("{:5}", "hi"), "hi   ", "default left align str");
 assert_eq(format("{:<5}", 42), "42   ", "explicit left align int");

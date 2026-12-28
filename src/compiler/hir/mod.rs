@@ -602,12 +602,9 @@ fn lower_format_value<'a>(
     loc: Loc,
     ctx: &mut AstToHirCtx<'a>,
 ) -> Result<HirExpr<'a>, HirError> {
-    // Fast path 1: plain `{}` -> rely on `add(String, Any)`
     if *spec == FormatSpec::default() {
         return Ok(cur);
     }
-
-    // Fast path 2: plain `{:?}` -> call `string(val)`
     if *spec == (FormatSpec { ty: FormatType::Debug, ..Default::default() }) {
         return Ok(HirExpr::CallMethod {
             name: "string",
@@ -616,16 +613,12 @@ fn lower_format_value<'a>(
             loc,
         });
     }
-
     let prec_expr = match (&spec.precision, star_prec) {
         (Some(FormatPrecision::Integer(p)), _) => Some(HirExpr::Int(*p as i64, loc)),
         (Some(FormatPrecision::Star), Some(expr)) => Some(lower_ast_expr(expr, ctx)?),
         _ => None,
     };
 
-    let mut is_numeric = false;
-
-    // 1. Type & precision conversion
     cur = match spec.ty {
         FormatType::Display => {
             if let Some(p) = prec_expr {
@@ -661,7 +654,6 @@ fn lower_format_value<'a>(
         | FormatType::LowerHex
         | FormatType::UpperHex
         | FormatType::Binary => {
-            is_numeric = true;
             let ty_fn = match spec.ty {
                 FormatType::Octal => "fmt_oct",
                 FormatType::LowerHex => "fmt_hex",
@@ -677,7 +669,6 @@ fn lower_format_value<'a>(
             }
         }
         FormatType::LowerExp | FormatType::UpperExp => {
-            is_numeric = true;
             let exp_fn = match spec.ty {
                 FormatType::LowerExp => "fmt_exp",
                 FormatType::UpperExp => "fmt_upper_exp",
@@ -696,9 +687,7 @@ fn lower_format_value<'a>(
         }
     };
 
-    // 2. Sign (`+`)
     if spec.sign == Some(FormatSign::Plus) {
-        is_numeric = true;
         cur = HirExpr::CallMethod {
             name: "fmt_sign_plus",
             args: vec![cur],
@@ -707,7 +696,6 @@ fn lower_format_value<'a>(
         };
     }
 
-    // 3. Width / fill / align / zero_pad
     if spec.width.is_some() || spec.fill.is_some() || spec.align.is_some() || spec.zero_pad {
         let width_expr = HirExpr::Int(spec.width.unwrap_or(0) as i64, loc);
         let fill_str = spec.fill.unwrap_or(' ').to_string();
@@ -720,16 +708,14 @@ fn lower_format_value<'a>(
         };
         let align_expr = HirExpr::Int(align_code, loc);
         let zero_expr = HirExpr::Bool(spec.zero_pad, loc);
-        let numeric_expr = HirExpr::Bool(is_numeric, loc);
 
         cur = HirExpr::CallMethod {
             name: "fmt_pad",
-            args: vec![cur, width_expr, fill_expr, align_expr, zero_expr, numeric_expr],
+            args: vec![cur, width_expr, fill_expr, align_expr, zero_expr],
             const_fallback: false,
             loc,
         };
     }
-
 
     Ok(cur)
 }
