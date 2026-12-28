@@ -391,20 +391,21 @@ fn parse_format_spec(input: &mut Input2<'_>) -> Result<FormatSpec, FormatError> 
     }
 
     // 6. [type]
-    if input.eat_str("x?") {
-        input.next();
-        spec.ty = FormatType::LowerHexDbg;
-    } else if input.eat_str("X?") {
-        input.next();
-        spec.ty = FormatType::UpperHexDbg;
-    } else if let Some(c) = input.take_one_of("?oxXpbeE") {
+    // if input.eat_str("x?") {
+    //     input.next();
+    //     spec.ty = FormatType::LowerHexDbg;
+    // } else if input.eat_str("X?") {
+    //     input.next();
+    //     spec.ty = FormatType::UpperHexDbg;
+    // } else
+    if let Some(c) = input.take_one_of("?oxXbeE") {
         input.next();
         spec.ty = match c {
             '?' => FormatType::Debug,
             'o' => FormatType::Octal,
             'x' => FormatType::LowerHex,
             'X' => FormatType::UpperHex,
-            'p' => FormatType::Pointer,
+            // 'p' => FormatType::Pointer,
             'b' => FormatType::Binary,
             'e' => FormatType::LowerExp,
             'E' => FormatType::UpperExp,

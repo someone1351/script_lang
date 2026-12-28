@@ -59,12 +59,12 @@ pub enum FormatType {
     #[default]
     Display,     // omitted
     Debug,       // '?'
-    LowerHexDbg, // 'x?'
-    UpperHexDbg, // 'X?'
+    // LowerHexDbg, // 'x?'
+    // UpperHexDbg, // 'X?'
     Octal,       // 'o'
     LowerHex,    // 'x'
     UpperHex,    // 'X'
-    Pointer,     // 'p'
+    // Pointer,     // 'p'
     Binary,      // 'b'
     LowerExp,    // 'e'
     UpperExp,    // 'E'

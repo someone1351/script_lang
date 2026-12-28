@@ -637,11 +637,12 @@ fn lower_format_value<'a>(
                 cur
             }
         }
-        FormatType::Debug | FormatType::LowerHexDbg | FormatType::UpperHexDbg => {
+        FormatType::Debug //| FormatType::LowerHexDbg | FormatType::UpperHexDbg
+        => {
             let dbg_fn = match spec.ty {
                 FormatType::Debug => "string",
-                FormatType::LowerHexDbg => "fmt_hex_dbg",
-                FormatType::UpperHexDbg => "fmt_upper_hex_dbg",
+                // FormatType::LowerHexDbg => "fmt_hex_dbg",
+                // FormatType::UpperHexDbg => "fmt_upper_hex_dbg",
                 _ => unreachable!(),
             };
             let dbg_val = HirExpr::CallMethod {
@@ -664,13 +665,13 @@ fn lower_format_value<'a>(
         FormatType::Octal
         | FormatType::LowerHex
         | FormatType::UpperHex
-        | FormatType::Pointer
+        // | FormatType::Pointer
         | FormatType::Binary => {
             let ty_fn = match spec.ty {
                 FormatType::Octal => "fmt_oct",
                 FormatType::LowerHex => "fmt_hex",
                 FormatType::UpperHex => "fmt_upper_hex",
-                FormatType::Pointer => "fmt_ptr",
+                // FormatType::Pointer => "fmt_ptr",
                 FormatType::Binary => "fmt_bin",
                 _ => unreachable!(),
             };
