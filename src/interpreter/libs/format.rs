@@ -1,5 +1,4 @@
 use crate::{CoreType, LibScope, Value};
-use super::super::value::*;
 
 #[derive(Clone, Debug)]
 pub struct FmtNum(pub String);
