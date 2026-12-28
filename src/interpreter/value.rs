@@ -68,7 +68,7 @@ pub enum Value {
 
 impl Into<Value> for StringVal {
     fn into(self) -> Value {
-        Value::String(self.clone())
+        Value::String(self)
     }
 }
 impl Into<Value> for String {
@@ -375,27 +375,32 @@ impl Value {
             _=>0.0,
         }
     }
-
     pub fn as_string(&self) -> StringVal {
         match self {
-            Value::Int(x)=>x.to_string().into(),
-            Value::Float(x)=>x.to_string().into(),
-            Value::Bool(x) => x.to_string().into(),
-            Value::String(x)=>x.clone(),
-            Value::Custom(c)=>
-                // format!(
-                //     "{}",
-                //     //"Custom({})",
-                //     c.type_info().short_name(),
-                //     // c.type_name(),
-                // )
-                c.to_string().into(),
-            Value::Nil => "nil".into(),
-            Value::Undefined => "undefined".into(),
-            Value::Void => "void".into(),
-            // _=>String::new(),
+            Value::String(x) => x.clone(),
+            other => other.to_string().into(),
         }
     }
+    // pub fn as_string(&self) -> StringVal {
+    //     match self {
+    //         Value::Int(x)=>x.to_string().into(),
+    //         Value::Float(x)=>x.to_string().into(),
+    //         Value::Bool(x) => x.to_string().into(),
+    //         Value::String(x)=>x.clone(),
+    //         Value::Custom(c)=>
+    //             // format!(
+    //             //     "{}",
+    //             //     //"Custom({})",
+    //             //     c.type_info().short_name(),
+    //             //     // c.type_name(),
+    //             // )
+    //             c.to_string().into(),
+    //         Value::Nil => "nil".into(),
+    //         Value::Undefined => "undefined".into(),
+    //         Value::Void => "void".into(),
+    //         // _=>String::new(),
+    //     }
+    // }
 
     // pub fn as_parse<T:FromStr+Default>(&self) -> T {
     //     self.get_parse::<T>().unwrap_or_default()
@@ -563,21 +568,34 @@ impl Value {
     // }
 }
 
-impl ToString for Value {
-    fn to_string(&self) -> String {
+// impl ToString for Value {
+//     fn to_string(&self) -> String {
+//         match self {
+//             Value::Int(x)=>x.to_string(),
+//             Value::Float(x)=>x.to_string(),
+//             Value::Bool(x) => x.to_string(),
+//             Value::String(x)=>x.to_string(),
+//             Value::Custom(c)=>c.type_info().short_name().to_string(),
+//             Value::Nil => "nil".to_string(),
+//             Value::Undefined => "undefined".to_string(),
+//             Value::Void => "void".to_string(),
+//         }
+//     }
+// }
+impl std::fmt::Display for Value {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Value::Int(x)=>x.to_string(),
-            Value::Float(x)=>x.to_string(),
-            Value::Bool(x) => x.to_string(),
-            Value::String(x)=>x.to_string(),
-            Value::Custom(c)=>c.type_info().short_name().to_string(),
-            Value::Nil => "nil".to_string(),
-            Value::Undefined => "undefined".to_string(),
-            Value::Void => "void".to_string(),
+            Value::Int(x) => write!(f, "{x}"),
+            Value::Float(x) => write!(f, "{x}"),
+            Value::Bool(x) => write!(f, "{x}"),
+            Value::String(x) => write!(f, "{x}"),
+            Value::Custom(c) => write!(f, "{}",c.type_info().short_name()),
+            Value::Nil => write!(f, "nil"),
+            Value::Undefined => write!(f, "undefined"),
+            Value::Void => write!(f, "void"),
         }
     }
 }
-
 // impl std::fmt::Display for Value {
 //     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 //         write!(f, "{}", self.as_string())
