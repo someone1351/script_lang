@@ -23,12 +23,12 @@ pub enum FormatAccess<'t> {
 
 #[derive(Debug, Clone)]
 pub enum FormatPlaceholder<'t> {
-    Positional{loc:Loc,spec: FormatSpec<'t>,},
+    Positional{loc:Loc,spec: FormatSpec,},
     Var {
         name: &'t str,
         loc: Loc,
         chain: Vec<FormatAccess<'t>>,
-        spec: FormatSpec<'t>,
+        spec: FormatSpec,
     },
 }
 
@@ -49,14 +49,8 @@ pub enum FormatAlign { Left, Center, Right } // '<' | '^' | '>'
 pub enum FormatSign { Plus, Minus } // '+' | '-'
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FormatCount<'t> {
+pub enum FormatPrecision {
     Integer(usize),
-    Param(&'t str), // argument '$'
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FormatPrecision<'t> {
-    Count(FormatCount<'t>),
     Star, // '*'
 }
 
@@ -77,12 +71,13 @@ pub enum FormatType {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FormatSpec<'t> {
+pub struct FormatSpec {
     pub fill: Option<char>,
     pub align: Option<FormatAlign>,
     pub sign: Option<FormatSign>,
     pub zero_pad: bool,
-    pub width: Option<FormatCount<'t>>,
-    pub precision: Option<FormatPrecision<'t>>,
+    pub width: Option<usize>,
+    pub precision: Option<FormatPrecision>,
     pub ty: FormatType,
 }
+

@@ -401,7 +401,7 @@ where
                         .into_iter()
                         .map(|expr| {
                             let arg_loc = Self::ast_loc(&expr);
-                            FormatArg::Positional { expr, loc: arg_loc, spec: Default::default(), }
+                            FormatArg::Positional { expr, loc: arg_loc, spec: Default::default(),star_prec:None }
                         })
                         .collect();
                     Ok(AstExpr::Print {

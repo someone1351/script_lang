@@ -19,14 +19,21 @@ pub enum FormatArg<'a> {
     Positional {
         expr: AstExpr<'a>,
         loc: Loc,
-        spec: FormatSpec<'a>,
+        spec: FormatSpec,
+        star_prec: Option<Box<AstExpr<'a>>>,
     },
     Var {
         name: &'a str,
         loc: Loc,
         chain: Vec<FormatAccess<'a>>,
-        spec: FormatSpec<'a>,
+        spec: FormatSpec,
+        star_prec: Option<Box<AstExpr<'a>>>,
     },
+}
+#[derive(Debug, Clone)]
+pub enum FormatArgPrecision<'a> {
+    Integer(usize),
+    Star(Box<AstExpr<'a>>),
 }
 
 #[derive(Debug, Clone)]

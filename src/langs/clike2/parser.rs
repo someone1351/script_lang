@@ -486,10 +486,17 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                         FormatItem::Text(t) => items_out.push(FormatArg::Text(t)),
                         FormatItem::Placeholder(placeholder) => match placeholder {
                             FormatPlaceholder::Positional{loc:ploc,spec} => {
+                                let star_prec = if spec.precision == Some(FormatPrecision::Star) && arg_idx < args.len() {
+                                    let p_expr = std::mem::replace(&mut args[arg_idx], AstExpr::Nil(ploc));
+                                    arg_idx += 1;
+                                    Some(Box::new(p_expr))
+                                } else {
+                                    None
+                                };
                                 if arg_idx < args.len() {
                                     let expr =
                                         std::mem::replace(&mut args[arg_idx], AstExpr::Nil(ploc));
-                                    items_out.push(FormatArg::Positional { expr, loc: ploc,spec });
+                                    items_out.push(FormatArg::Positional { expr, loc: ploc,spec,star_prec });
                                     arg_idx += 1;
                                 }
                             }
@@ -499,11 +506,19 @@ impl<'p, 't, 'a> Parser<'p, 't, 'a> {
                                 chain,
                                 spec,
                             } => {
+                                let star_prec = if spec.precision == Some(FormatPrecision::Star) && arg_idx < args.len() {
+                                    let p_expr = std::mem::replace(&mut args[arg_idx], AstExpr::Nil(vloc));
+                                    arg_idx += 1;
+                                    Some(Box::new(p_expr))
+                                } else {
+                                    None
+                                };
                                 items_out.push(FormatArg::Var {
                                     name,
                                     loc: vloc,
                                     chain,
                                     spec,
+                                    star_prec,
                                 });
                             }
                         },

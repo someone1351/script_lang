@@ -21,6 +21,6 @@ pub enum  FormatErrorType {
     ClosingBrace,
     NoIndex,
     NoField,
-    // NoVariable,
+    InvalidSpec,
     Int(ParseIntError),
 }

@@ -271,20 +271,14 @@ def build_bundle(root: Path, targets: list[tuple[str, bool]], out_name: str, opt
             print(f"  [Warning] Path not found: {target}")
 
     with out_path.open("w", encoding="utf-8", newline="\n") as writer:
-        toc_title = f"===== FILE INDEX: {out_name} ({len(entries)} files) ====="
-        toc_bar = "=" * len(toc_title)
-        writer.write(f"{toc_bar}\n{toc_title}\n{toc_bar}\n")
+        writer.write(f"# File Index: `{out_name}` ({len(entries)} files)\n\n")
         for idx, (rel_path, _, line_count, is_raw) in enumerate(entries, start=1):
-            raw_tag = " [UNSTRIPPED]" if is_raw else ""
-            writer.write(f"{idx:>3}. {rel_path} ({line_count} lines){raw_tag}\n")
-        writer.write(f"{toc_bar}\n")
+            raw_tag = " *(UNSTRIPPED)*" if is_raw else ""
+            writer.write(f"{idx}. `{rel_path}` ({line_count} lines){raw_tag}\n")
 
         for rel_path, content, _, is_raw in entries:
-            raw_tag = " [UNSTRIPPED]" if is_raw else ""
-            mid = f"===== {rel_path}{raw_tag} ======="
-            bar = "=" * len(mid)
-            header = f"\n{bar}\n{mid}\n{bar}\n"
-            writer.write(header + content + "\n")
+            raw_tag = " *(UNSTRIPPED)*" if is_raw else ""
+            writer.write(f"\n## `{rel_path}`{raw_tag}\n\n````\n{content}\n````\n")
 
     size_kb = out_path.stat().st_size / 1024
     print(f"Created {out_name} ({len(entries)} files, {size_kb:.1f} KB)")

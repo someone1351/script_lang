@@ -613,7 +613,7 @@ fn lower_ast_format<'a>(
             FormatArg::Text(t) => {
                 acc = append_str(acc, HirExpr::String(Cow::Borrowed(t), loc), loc);
             }
-            FormatArg::Positional { expr, loc: ploc, spec } => {
+            FormatArg::Positional { expr, loc: ploc, spec, star_prec } => {
                 // let mut hexpr = lower_ast_expr(expr, ctx)?;
                 // if let HirExpr::LocalVar { allow_undefined, .. } | HirExpr::GlobalConst { allow_undefined, .. } = &mut hexpr {
                 //     *allow_undefined = true;
@@ -628,6 +628,7 @@ fn lower_ast_format<'a>(
                 loc: vloc,
                 chain,
                 spec,
+                star_prec,
             } => {
                 let mut cur = match ctx.lookup_var(name) {
                     Some(id) => HirExpr::LocalVar{id, allow_undefined:true,loc:*vloc},

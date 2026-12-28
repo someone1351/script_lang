@@ -147,55 +147,66 @@ fn parse_identifier<'t>(input: &mut Input2<'t>) -> Option<(&'t str,Loc)> {
 
 
 }
-
-fn parse_placeholder<'t>(input:&mut Input2<'t>) -> Result<Option<FormatPlaceholder<'t>>,FormatError> {
+fn parse_placeholder<'t>(
+    input: &mut Input2<'t>,
+) -> Result<Option<FormatPlaceholder<'t>>, FormatError> {
     // placeholder    => [{] (var_chain)? [}]
     // var_chain      => ident (field_access | index_access)*
-
-    //
-
-    let start_loc=input.start_loc();
-
-    //
+    let start_loc = input.start_loc();
     if !input.eat_char('{') {
         return Ok(None);
     }
-
-    //because of parse_identifier's undo
     input.next();
 
-    //
-    let placeholder = if let Some((name,var_loc))=parse_identifier(input) {
+    // Optional argument := identifier (with optional field/index chain)
+    let mut var_part = None;
+    if let Some((name, var_loc)) = parse_identifier(input) {
         let mut chain = Vec::new();
-
         loop {
-            if let Some((x,loc))=parse_field(input)? {
+            if let Some((x, loc)) = parse_field(input)? {
                 chain.push(FormatAccess::Field(x, loc));
                 continue;
             }
-            if let Some((x,loc))=parse_index(input)? {
+            if let Some((x, loc)) = parse_index(input)? {
                 chain.push(FormatAccess::Index(x, loc));
                 continue;
             }
-
             break;
         }
-        FormatPlaceholder::Var { name, loc: var_loc, chain, spec: Default::default(), }
-    } else {
-        FormatPlaceholder::Positional{loc:start_loc, spec: Default::default(),}
-    };
-
-    //
-    if !input.eat_char('}') {
-        // return Err((CompileErrorType::Format(FormatErrorType::ClosingBrace), input.cur_loc(),));
-        // return Err(BuilderError { loc: input.cur_loc(), error_type: BuilderErrorType::Format(FormatErrorType::ClosingBrace), })
-        return Err(FormatError::new(input.cur_loc(), FormatErrorType::ClosingBrace));
+        var_part = Some((name, var_loc, chain));
     }
 
-    //
+    // Optional ':' format_spec
+    let spec = if input.eat_char(':') {
+        input.next();
+        parse_format_spec(input)?
+    } else {
+        FormatSpec::default()
+    };
+
+    // Trailing [ ws ] * before '}'
+    skip_ws(input);
+
+    if !input.eat_char('}') {
+        return Err(FormatError::new(
+            input.cur_loc(),
+            FormatErrorType::ClosingBrace,
+        ));
+    }
     input.next();
 
-    //
+    let placeholder = match var_part {
+        Some((name, var_loc, chain)) => FormatPlaceholder::Var {
+            name,
+            loc: var_loc,
+            chain,
+            spec,
+        },
+        None => FormatPlaceholder::Positional {
+            loc: start_loc,
+            spec,
+        },
+    };
     Ok(Some(placeholder))
 }
 
@@ -283,4 +294,123 @@ pub fn format_parse<'p,'t>(
     }
 
     Ok(items)
+}
+
+//
+
+fn skip_ws(input: &mut Input2<'_>) {
+    while input.eat_one_of(" \t\r\n") {}
+    input.next();
+}
+
+fn parse_usize(input: &mut Input2<'_>) -> Result<Option<usize>, FormatError> {
+    if !input.eat_range('0'..='9') {
+        return Ok(None);
+    }
+    while input.eat_range('0'..='9') {}
+    let val = input
+        .slice()
+        .parse::<usize>()
+        .map_err(|e| FormatError::new(input.start_loc(), FormatErrorType::Int(e)))?;
+    input.next();
+    Ok(Some(val))
+}
+
+fn is_align_char(c: char) -> bool {
+    matches!(c, '<' | '^' | '>')
+}
+
+fn parse_align_char(c: char) -> Option<FormatAlign> {
+    match c {
+        '<' => Some(FormatAlign::Left),
+        '^' => Some(FormatAlign::Center),
+        '>' => Some(FormatAlign::Right),
+        _ => None,
+    }
+}
+
+fn parse_format_spec(input: &mut Input2<'_>) -> Result<FormatSpec, FormatError> {
+    let mut spec = FormatSpec::default();
+
+    // 1. [[fill]align]
+    // Look ahead 2 chars: if the 2nd char is '<' | '^' | '>', the 1st is `fill` (must not be '{' or '}').
+    if let Some(two) = input.peek(2) {
+        let mut chars = two.chars();
+        let c1 = chars.next().unwrap();
+        let c2 = chars.next().unwrap();
+        if is_align_char(c2) {
+            if c1 == '{' || c1 == '}' {
+                return Err(FormatError::new(input.cur_loc(), FormatErrorType::InvalidSpec));
+            }
+            input.take_any();
+            input.take_any();
+            input.next();
+            spec.fill = Some(c1);
+            spec.align = parse_align_char(c2);
+        }
+    }
+    if spec.align.is_none() {
+        if let Some(c) = input.peek_char().and_then(parse_align_char) {
+            input.take_any();
+            input.next();
+            spec.align = Some(c);
+        }
+    }
+
+    // 2. [sign]
+    if input.eat_char('+') {
+        input.next();
+        spec.sign = Some(FormatSign::Plus);
+    } else if input.eat_char('-') {
+        input.next();
+        spec.sign = Some(FormatSign::Minus);
+    }
+
+    // 3. ['0']
+    if input.eat_char('0') {
+        input.next();
+        spec.zero_pad = true;
+    }
+
+    // 4. [width]
+    if let Some(w) = parse_usize(input)? {
+        spec.width = Some(w);
+    }
+
+    // 5. ['.' precision]
+    if input.eat_char('.') {
+        input.next();
+        if input.eat_char('*') {
+            input.next();
+            spec.precision = Some(FormatPrecision::Star);
+        } else if let Some(p) = parse_usize(input)? {
+            spec.precision = Some(FormatPrecision::Integer(p));
+        } else {
+            return Err(FormatError::new(input.cur_loc(), FormatErrorType::InvalidSpec));
+        }
+    }
+
+    // 6. [type]
+    if input.eat_str("x?") {
+        input.next();
+        spec.ty = FormatType::LowerHexDbg;
+    } else if input.eat_str("X?") {
+        input.next();
+        spec.ty = FormatType::UpperHexDbg;
+    } else if let Some(c) = input.take_one_of("?oxXpbeE") {
+        input.next();
+        spec.ty = match c {
+            '?' => FormatType::Debug,
+            'o' => FormatType::Octal,
+            'x' => FormatType::LowerHex,
+            'X' => FormatType::UpperHex,
+            'p' => FormatType::Pointer,
+            'b' => FormatType::Binary,
+            'e' => FormatType::LowerExp,
+            'E' => FormatType::UpperExp,
+            _ => unreachable!(),
+        };
+    }
+
+    Ok(spec)
 }
