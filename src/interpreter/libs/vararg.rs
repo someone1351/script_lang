@@ -13,11 +13,14 @@ use super::super::data::*;
 pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //len(vararg)
     lib_scope.method("len", |context|{
-        Ok(Value::int(if let Some(stack_frame) = context.stack_frame() {
-            stack_frame.stack_params_num-stack_frame.func_params_num
-        } else {
-            0
-        }))
+        // Ok(Value::int())
+        // Ok(if let Some(stack_frame) = context.stack_frame() {
+        //     stack_frame.stack_params_num-stack_frame.func_params_num
+        // } else {
+        //     0
+        // }.try_into()?)
+
+        Ok(context.stack_frame().map(|stack_frame|stack_frame.stack_params_num-stack_frame.func_params_num).unwrap_or(0).try_into()?)
     })
         .custom_ref::<Vararg>().end();
 

@@ -33,7 +33,7 @@ TODO
 *
 */
 
-use std::any::{Any,TypeId};
+use std::{any::{Any,TypeId}, num::TryFromIntError};
 // use std::cmp::Ordering;
 
 // // use crate::MachineError;
@@ -50,7 +50,7 @@ use std::any::{Any,TypeId};
 // use super::gc_scope::*;
 // // use super::FuncContext;
 pub use crate::custom_type::*;
-use crate::{FloatVal, IntVal, StringVal};
+use crate::{interpreter::error::MachineErrorType, StringVal};
 
 #[derive(Debug,Clone)]
 // #[derive(Debug,)]
@@ -59,9 +59,9 @@ pub enum Value {
     Nil,
     Void,
     Bool(bool),
-    Float(FloatVal),
-    Int(IntVal),
-    // Int(IntValue),
+    Float(f64),
+    Int(i64),
+    // Int(i64ue),
     String(StringVal),
     Custom(Custom),
 }
@@ -216,10 +216,10 @@ impl Value {
     // }
 
 
-    pub fn float<T: Into<FloatVal>>(x:T) -> Self {
+    pub fn float<T: Into<f64>>(x:T) -> Self {
         x.into().into()
     }
-    pub fn int<T: Into<IntVal>+Sized>(x:T) -> Self {
+    pub fn int<T: Into<i64>+Sized>(x:T) -> Self {
         x.into().into()
     }
     pub fn bool<T: Into<bool>+Sized>(x:T) -> Self {
@@ -292,13 +292,13 @@ impl Value {
             _=>None
         }
     }
-    pub fn get_int(&self) -> Option<IntVal> {
+    pub fn get_int(&self) -> Option<i64> {
         match self {
             Value::Int(x)=>Some(*x),
             _=>None,
         }
     }
-    pub fn get_float(&self) -> Option<FloatVal> {
+    pub fn get_float(&self) -> Option<f64> {
         match self {
             Value::Float(x)=>Some(*x),
             _=>None,
@@ -331,19 +331,19 @@ impl Value {
             &Value::Bool(x)=>x,
             // Value::String(s) if s.is_empty()=>false,
             // Value::Void => false,
-            &Value::Int(x) => !x.is_zero(),
-            &Value::Float(x) => !x.is_zero(),
+            &Value::Int(x) => x!=0,
+            &Value::Float(x) => x!=0.0,
             _=>true
         }
     }
 
-    pub fn as_int(&self) -> IntVal {
+    pub fn as_int(&self) -> i64 {
         match self.clone() {
             Value::Int(x)=>x,
-            Value::Float(x)=>x.into(),
-            Value::Bool(true) => 1.into(),
-            Value::String(x)=>x.as_str().parse::<IntVal>().unwrap_or(0.into()),
-            _=>0.into(),
+            Value::Float(x)=>x as i64,
+            Value::Bool(true) => 1,
+            Value::String(x)=>x.as_str().parse::<i64>().unwrap_or(0),
+            _=>0,
         }
     }
 
@@ -363,13 +363,13 @@ impl Value {
         }
     }
 
-    pub fn as_float(&self) -> FloatVal {
+    pub fn as_float(&self) -> f64 {
         match self.clone() {
-            Value::Int(x)=>x.try_into().unwrap_or_default(),
+            Value::Int(x)=>x as f64,
             Value::Float(x)=>x,
-            Value::Bool(true) => 1.0.into(),
-            Value::String(x)=>x.as_str().parse::<FloatVal>().unwrap_or_default(),
-            _=>0.0.into(),
+            Value::Bool(true) => 1.0,
+            Value::String(x)=>x.as_str().parse::<f64>().unwrap_or_default(),
+            _=>0.0,
         }
     }
 
@@ -622,29 +622,12 @@ impl From<i64> for Value {
     }
 }
 
-impl From<i128> for Value {
-    fn from(v: i128) -> Self {
-        Self::Int(v.into())
-    }
-}
-
-impl From<isize> for Value {
-    fn from(v: isize) -> Self {
-        Self::Int(v.into())
-    }
-}
-
 impl From<u8> for Value {
     fn from(v: u8) -> Self {
         Self::Int(v.into())
     }
 }
 
-impl From<u16> for Value {
-    fn from(v: u16) -> Self {
-        Self::Int(v.into())
-    }
-}
 
 
 impl From<u32> for Value {
@@ -653,32 +636,62 @@ impl From<u32> for Value {
     }
 }
 
-impl From<u64> for Value {
-    fn from(v: u64) -> Self {
-        Self::Int(v.into())
-    }
-}
-
-impl From<u128> for Value {
-    fn from(v: u128) -> Self {
-        Self::Int(v.into())
-    }
-}
-
-impl From<usize> for Value {
-    fn from(v: usize) -> Self {
-        Self::Int(v.into())
-    }
-}
 
 
-impl From<FloatVal> for Value {
-    fn from(v: FloatVal) -> Self {
-        Self::Float(v)
+// impl From<i128> for Value {
+//     fn from(v: i128) -> Self {
+//         Self::Int(v.into())
+//     }
+// }
+
+// impl From<isize> for Value {
+//     fn from(v: isize) -> Self {
+//         Self::Int(v.into())
+//     }
+// }
+
+// impl From<u16> for Value {
+//     fn from(v: u16) -> Self {
+//         Self::Int(v.into())
+//     }
+// }
+// impl From<u64> for Value {
+//     fn from(v: u64) -> Self {
+//         Self::Int(v.into())
+//     }
+// }
+// impl From<u128> for Value {
+//     fn from(v: u128) -> Self {
+//         Self::Int(v.into())
+//     }
+// }
+
+// impl From<usize> for Value {
+//     fn from(v: usize) -> Self {
+//         Self::Int(v.into())
+//     }
+// }
+
+
+// impl From<f64> for Value {
+//     fn from(v: f64) -> Self {
+//         Self::Float(v)
+//     }
+// }
+// impl From<i64> for Value {
+//     fn from(v: i64) -> Self {
+//         Self::Int(v)
+//     }
+// }
+impl TryFrom<usize> for Value {
+    type Error = TryFromIntError;
+
+    fn try_from(value: usize) -> Result<Self, Self::Error> {
+        Ok(Value::Int(i64::try_from(value)?))
     }
 }
-impl From<IntVal> for Value {
-    fn from(v: IntVal) -> Self {
-        Self::Int(v)
+impl From<TryFromIntError> for MachineErrorType {
+    fn from(_: TryFromIntError) -> Self {
+        MachineErrorType::IntInto
     }
 }

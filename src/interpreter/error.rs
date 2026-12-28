@@ -1,10 +1,10 @@
-use std::num::TryFromIntError;
+use std::num::{ParseFloatError, ParseIntError, TryFromIntError};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 
 // use crate::interpreter::custom::CustomError;
-use crate::{custom_type::*, CoreType, FloatValErr, IntValErr};
+use crate::{custom_type::*, CoreType, };
 
 use super::super::build::*;
 use super::machine::*;
@@ -67,6 +67,11 @@ pub enum MachineErrorType{
 
 }
 
+impl From<MachineErrorType> for MachineError {
+    fn from(value: MachineErrorType) -> Self {
+        MachineError::new(value)
+    }
+}
 impl From<CustomError> for MachineErrorType {
     fn from(value: CustomError) -> Self {
         MachineErrorType::Custom(value)
@@ -84,14 +89,14 @@ impl From<TryFromIntError> for MachineError {
         MachineError::new(MachineErrorType::IntInto)
     }
 }
-impl From<IntValErr> for MachineError {
-    fn from(_value: IntValErr) -> Self {
+impl From<ParseIntError> for MachineError {
+    fn from(_: ParseIntError) -> Self {
         MachineError::new(MachineErrorType::IntInto)
     }
 }
 
-impl From<FloatValErr> for MachineError {
-    fn from(_value: FloatValErr) -> Self {
+impl From<ParseFloatError> for MachineError {
+    fn from(_: ParseFloatError) -> Self {
         MachineError::new(MachineErrorType::FloatInto)
     }
 }

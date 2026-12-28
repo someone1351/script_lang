@@ -247,7 +247,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //len(array)
     lib_scope.method("len",|context|{
-        context.param(0).as_custom().with_data_ref_ext(|x:&Array|Ok(Value::int(x.len())))
+        context.param(0).as_custom().with_data_ref_ext(|x:&Array|Ok(x.len().try_into()?))
     }).custom_ref::<Array>().end();
 
     //is_empty(array)

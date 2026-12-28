@@ -8,14 +8,13 @@ use crate::CoreType;
 // use crate::Custom;
 // use crate::GcTraversable;
 // pub use crate::custom_type::*;
-use crate::IntVal;
+// use crate::IntVal;
 use crate::StringVal;
 
 // use super::super::super::common::*;
 
 // use super::super::func_context::*;
 use super::super::value::*;
-use super::super::error::*;
 use super::super::lib_scope::*;
 // use super::super::data::*;
 // use super::super::gc_scope::*;
@@ -29,7 +28,7 @@ pub enum ValueKey {
     // Void,
     Bool(bool),
     // Float(FloatT),
-    Int(IntVal),
+    Int(i64),
     String(StringVal),
     // Custom(Custom),
 }
@@ -128,7 +127,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //len(dict)
     lib_scope.method("len", |context|{
-        context.param(0).as_custom().with_data_ref_ext(|data:&Dict|Ok(Value::int(data.0.len())))
+        context.param(0).as_custom().with_data_ref_ext(|data:&Dict|Ok(data.0.len().try_into()?))
     }).custom_ref::<Dict>().end();
 
     //get_field(dict,any)

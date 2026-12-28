@@ -11,7 +11,7 @@ use super::super::lib_scope::*;
 pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     //len(str)
     lib_scope.method("len", |context|{
-        Ok(Value::int(context.param(0).as_string().as_str().chars().count()))
+        Ok(context.param(0).as_string().as_str().chars().count().try_into()?)
     })
         .str().end();
 
