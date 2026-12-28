@@ -130,7 +130,7 @@ assert(tail_sum(50000, 0) == 50000, "tail call recursion");
 
 // 8. Labels & goto
 var g = 0;
-label again:
+again:
 g += 1;
 if g < 3 {
     goto again;
