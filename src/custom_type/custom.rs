@@ -20,7 +20,7 @@ use super::type_info::TypeInfo;
 use super::gc::*;
 use super::error::*;
 // use super::custom::*;
-use super::gc_scope::GcScope;
+use super::gc::GcScope;
 
 // use super::gc_scope::*;
 // use super::value::*;

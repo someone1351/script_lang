@@ -57,7 +57,10 @@ pub fn register_float<C:CoreType>(lib_scope : &mut LibScope<C>) {
         let a=context.param(0).as_float();
         let b=context.param(1).as_float();
         Ok((a+b).into())
-    }).float().float().end().int().float().end().float().int().end();
+    })
+    .float().float().end()
+    .int().float().end()
+    .float().int().end();
 
     //sub(float,float), sub(int,float), sub(float,int)
     lib_scope.method("sub", |context|{

@@ -18,9 +18,9 @@ TODO 2
 use std::sync::{Arc, Mutex};
 
 // use crate::interpreter::custom::WeakValueInner;
-use super::custom::WeakValueInner;
+use super::super::custom::WeakValueInner;
 
-use super::gc::*;
+use super::data::*;
 // use super::error::*;
 #[derive(Default)]
 

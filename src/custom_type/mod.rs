@@ -1,5 +1,4 @@
 mod custom;
-mod gc_scope;
 mod gc;
 mod type_info;
 mod error;
@@ -9,5 +8,5 @@ mod error;
 
 pub use custom::Custom;
 pub use error::CustomError;
-pub use gc_scope::GcScope;
+pub use gc::GcScope;
 pub use gc::{GcTraversable,Traverser,GcValue};
