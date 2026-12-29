@@ -8,5 +8,5 @@ mod error;
 
 pub use custom::Custom;
 pub use error::CustomError;
-pub use gc::GcScope;
-pub use gc::{GcTraversable,Traverser,GcValue};
+
+pub use gc::{GcScope,GcTraversable,Traverser,GcValue};
