@@ -9,7 +9,7 @@ pub fn fold_constants<'a>(exprs: &mut Vec<HirExpr<'a>>) {
 
 fn contains_label(exprs: &[HirExpr<'_>]) -> bool {
     exprs.iter().any(|e| match e {
-        HirExpr::Label(_, _, _) => true,
+        HirExpr::Label{..} => {true}
         HirExpr::Block(stmts, _) | HirExpr::Func { body: stmts, .. } => {
             contains_label(stmts)
         }
@@ -45,8 +45,8 @@ fn fold_expr<'a>(expr: &mut HirExpr<'a>) {
         | HirExpr::GlobalConst{..}
         | HirExpr::Break(_)
         | HirExpr::Continue(_)
-        | HirExpr::Label(_, _, _)
-        | HirExpr::Goto(_, _) => {}
+        | HirExpr::Label{..}
+        | HirExpr::Goto{..} => {}
 
         HirExpr::VarDecl { init: Some(init), .. } => fold_expr(init),
         HirExpr::VarDecl { init: None, .. } => {}

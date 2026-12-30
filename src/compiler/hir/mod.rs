@@ -115,11 +115,6 @@ fn lower_ast_seq<'a>(
     for (i, expr) in exprs.iter().enumerate() {
         match expr {
             AstExpr::VarDecl { name, init, loc } => {
-                // let no_writeback = init
-                //     .as_ref()
-                //     .map(|e| matches!(e.as_ref(), AstExpr::Array(_, _) | AstExpr::Dict(_, _)))
-                //     .unwrap_or(false);
-
                 let init_hir = if let Some(x)=init {
                     Some(Box::new(lower_ast_expr(x, ctx)?))
                 } else {
@@ -127,10 +122,7 @@ fn lower_ast_seq<'a>(
                 };
 
                 let id = ctx.insert_var(name);
-                out.push(HirExpr::VarDecl {id,name,init: init_hir,
-                    // no_writeback,
-                    loc: *loc,
-                });
+                out.push(HirExpr::VarDecl {id,name,init: init_hir, loc: *loc, });
             }
             AstExpr::Func {name,params,variadic,body,loc,} => {
                 let var_id = pre_vars.get(&i).copied().or_else(|| name.map(|n| ctx.insert_var(n)));
@@ -138,9 +130,11 @@ fn lower_ast_seq<'a>(
             }
             AstExpr::Label(name, loc) => {
                 let id = label_ids[&i];
-                out.push(HirExpr::Label(id, name, *loc));
+                out.push(HirExpr::Label{label_id:id, name, loc:*loc});
             }
-            _ => out.push(lower_ast_expr(expr, ctx)?),
+            _ => {
+                out.push(lower_ast_expr(expr, ctx)?)
+            }
         }
     }
     Ok(out)
@@ -166,9 +160,9 @@ fn lower_ast_func<'a>(
     body: &[AstExpr<'a>],
     loc: Loc,
     ctx: &mut AstToHirCtx<'a>,
-) -> Result<HirExpr<'a>, HirError> {
+) -> Result<HirExpr<'a>, HirError>
+{
     ctx.scopes.push(HashMap::new());
-    // ctx.label_scopes.push(HashMap::new());
 
     let saved_label_scopes = std::mem::replace(&mut ctx.label_scopes, vec![HashMap::new()]);
     let saved_loop = ctx.loop_depth;
@@ -188,12 +182,10 @@ fn lower_ast_func<'a>(
     let body_res = lower_ast_seq(body, ctx);
 
     ctx.func_depth -= 1;
-
     ctx.loop_depth = saved_loop;
     ctx.in_loop_cond_depth = saved_cond;
     ctx.label_scopes = saved_label_scopes;
 
-    // ctx.label_scopes.pop();
     ctx.scopes.pop();
 
     Ok(HirExpr::Func {
@@ -213,16 +205,20 @@ fn lower_ast_step<'a>(step: &AccessStep<'a>, ctx: &mut AstToHirCtx<'a>) -> Resul
         AccessStep::Index(e, l) => HirAccessStep::Index(lower_ast_expr(e, ctx)?, *l),
         AccessStep::Call(args, l) => {
             let mut hargs = Vec::with_capacity(args.len());
+
             for a in args {
                 hargs.push(lower_ast_expr(a, ctx)?);
             }
+
             HirAccessStep::Call(hargs, *l)
         }
         AccessStep::CallField(n, args, l) => {
             let mut hargs = Vec::with_capacity(args.len());
+
             for a in args {
                 hargs.push(lower_ast_expr(a, ctx)?);
             }
+
             HirAccessStep::CallField(n, hargs, *l)
         }
     })
@@ -258,9 +254,11 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
 
         AstExpr::ShortCircuit { is_or, terms, loc } => {
             let mut hterms = Vec::with_capacity(terms.len());
+
             for t in terms {
                 hterms.push(lower_ast_expr(t, ctx)?);
             }
+
             Ok(HirExpr::ShortCircuit {
                 is_or: *is_or,
                 terms: hterms,
@@ -271,9 +269,11 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         AstExpr::GetChain { base, chain } => {
             let hbase = Box::new(lower_ast_expr(base, ctx)?);
             let mut hchain = Vec::with_capacity(chain.len());
+
             for s in chain {
                 hchain.push(lower_ast_step(s, ctx)?);
             }
+
             Ok(HirExpr::GetChain { base: hbase, chain: hchain })
         }
 
@@ -286,9 +286,11 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         } => {
             let hbase = Box::new(lower_ast_expr(base, ctx)?);
             let mut hchain = Vec::with_capacity(chain.len());
+
             for s in chain {
                 hchain.push(lower_ast_step(s, ctx)?);
             }
+
             Ok(HirExpr::SetChain {
                 base: hbase,
                 chain: hchain,
@@ -299,20 +301,17 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         }
 
         AstExpr::VarDecl { name, init, loc } => {
-            // let no_writeback = init
-            //     .as_ref()
-            //     .map(|e| matches!(e.as_ref(), AstExpr::Array(_, _) | AstExpr::Dict(_, _)))
-            //     .unwrap_or(false);
             let init_hir = match init {
                 Some(e) => Some(Box::new(lower_ast_expr(e, ctx)?)),
                 None => None,
             };
+
             let id = ctx.insert_var(name);
+
             Ok(HirExpr::VarDecl {
                 id,
                 name,
                 init: init_hir,
-                // no_writeback,
                 loc: *loc,
             })
         }
@@ -324,12 +323,11 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             op_loc,
         } => {
             let Some(id) = ctx.lookup_var(name) else {
-                return Err(HirError::new(
-                    *name_loc,
-                    HirErrorType::VarNotDecl((*name).to_string()),
-                ));
+                return Err(HirError::new(*name_loc, HirErrorType::VarNotDecl((*name).to_string()), ));
             };
+
             let mut rhs_hir = lower_ast_expr(rhs, ctx)?;
+
             if let Some(op) = compound_op {
                 rhs_hir = HirExpr::Binary {
                     op,
@@ -338,6 +336,7 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                     loc: *op_loc,
                 };
             }
+
             Ok(HirExpr::SetLocal {
                 id,
                 rhs: Box::new(rhs_hir),
@@ -351,16 +350,19 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             loc,
         } => {
             let mut hbranches = Vec::with_capacity(branches.len());
+
             for (cond, body) in branches {
                 hbranches.push((
                     lower_ast_expr(cond, ctx)?,
                     lower_ast_scoped_block(body, ctx)?,
                 ));
             }
+
             let helse = match else_body {
                 Some(eb) => Some(lower_ast_scoped_block(eb, ctx)?),
                 None => None,
             };
+
             Ok(HirExpr::IfChain {
                 branches: hbranches,
                 else_body: helse,
@@ -375,6 +377,7 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             ctx.loop_depth += 1;
             let body_res = lower_ast_scoped_block(body, ctx);
             ctx.loop_depth -= 1;
+
             let mut loop_stmts = vec![HirExpr::IfChain {
                 branches: vec![(
                     HirExpr::Unary {
@@ -387,7 +390,9 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                 else_body: None,
                 loc: *loc,
             }];
+
             loop_stmts.extend(body_res?);
+
             Ok(HirExpr::Loop {
                 body: loop_stmts,
                 step: None,
@@ -398,6 +403,7 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             ctx.loop_depth += 1;
             let body_res = lower_ast_scoped_block(body, ctx);
             ctx.loop_depth -= 1;
+
             Ok(HirExpr::Loop {
                 body: body_res?,
                 step: None,
@@ -414,16 +420,23 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         } => {
             let from_hir = lower_ast_expr(from, ctx)?;
             let to_hir = lower_ast_expr(to, ctx)?;
+
             ctx.scopes.push(HashMap::new());
             ctx.label_scopes.push(HashMap::new());
+
             let limit_id = ctx.alloc_var();
             let var_id = ctx.insert_var(var);
+
             ctx.loop_depth += 1;
+
             let body_res = lower_ast_scoped_block(body, ctx);
+
             ctx.loop_depth -= 1;
             ctx.label_scopes.pop();
             ctx.scopes.pop();
+
             let cmp_op = if *inclusive { "gt" } else { "ge" };
+
             let mut loop_stmts = vec![HirExpr::IfChain {
                 branches: vec![(
                     HirExpr::Binary {
@@ -437,7 +450,9 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                 else_body: None,
                 loc: *loc,
             }];
+
             loop_stmts.extend(body_res?);
+
             let step_stmts = vec![HirExpr::SetLocal {
                 id: var_id,
                 rhs: Box::new(HirExpr::Binary {
@@ -448,20 +463,19 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                 }),
                 loc: *loc,
             }];
+
             Ok(HirExpr::Block(
                 vec![
                     HirExpr::VarDecl {
                         id: limit_id,
                         name: "$for_limit",
                         init: Some(Box::new(to_hir)),
-                        // no_writeback: false,
                         loc: *loc,
                     },
                     HirExpr::VarDecl {
                         id: var_id,
                         name: var,
                         init: Some(Box::new(from_hir)),
-                        // no_writeback: false,
                         loc: *loc,
                     },
                     HirExpr::Loop {
@@ -477,37 +491,41 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             if ctx.loop_depth == 0 {
                 return Err(HirError::new(*loc, HirErrorType::BreakNotInLoop));
             }
+
             Ok(HirExpr::Break(*loc))
         }
         AstExpr::Continue(loc) => {
             if ctx.loop_depth == 0 || ctx.in_loop_cond_depth > 0 {
                 return Err(HirError::new(*loc, HirErrorType::ContinueNotInLoop));
             }
+
             Ok(HirExpr::Continue(*loc))
         }
         AstExpr::Return(val, loc) => {
             if ctx.func_depth == 0 {
                 return Err(HirError::new(*loc, HirErrorType::ReturnNotInFunc));
             }
+
             let hval = match val {
                 Some(v) => Some(Box::new(lower_ast_expr(v, ctx)?)),
                 None => None,
             };
+
             Ok(HirExpr::Return(hval, *loc))
         }
         AstExpr::Label(name, loc) => {
             let id = ctx.alloc_label();
+
             ctx.label_scopes.last_mut().unwrap().insert(name, id);
-            Ok(HirExpr::Label(id, name, *loc))
+
+            Ok(HirExpr::Label{label_id:id, name, loc:*loc})
         }
         AstExpr::Goto(name, loc) => {
             let Some(id) = ctx.lookup_label(name) else {
-                return Err(HirError::new(
-                    *loc,
-                    HirErrorType::LabelNotFound((*name).to_string()),
-                ));
+                return Err(HirError::new(*loc,HirErrorType::LabelNotFound((*name).to_string()),));
             };
-            Ok(HirExpr::Goto(id, *loc))
+
+            Ok(HirExpr::Goto{label_id:id, loc:*loc})
         }
         AstExpr::Func {
             name,
@@ -521,9 +539,11 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         }
         AstExpr::CallFunc { name, args, loc } => {
             let mut hargs = Vec::with_capacity(args.len());
+
             for a in args {
                 hargs.push(lower_ast_expr(a, ctx)?);
             }
+
             if let Some(id) = ctx.lookup_var(name) {
                 Ok(HirExpr::CallVal {
                     callee: Box::new(HirExpr::LocalVar{id, allow_undefined:false,loc:*loc}),
@@ -543,9 +563,11 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         AstExpr::CallVal { callee, args, loc } => {
             let hcallee = Box::new(lower_ast_expr(callee, ctx)?);
             let mut hargs = Vec::with_capacity(args.len());
+
             for a in args {
                 hargs.push(lower_ast_expr(a, ctx)?);
             }
+
             Ok(HirExpr::CallVal {
                 callee: hcallee,
                 call_name: None,
@@ -555,16 +577,20 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         }
         AstExpr::Array(elems, loc) => {
             let mut helems = Vec::with_capacity(elems.len());
+
             for e in elems {
                 helems.push(lower_ast_expr(e, ctx)?);
             }
+
             Ok(HirExpr::Array(helems, *loc))
         }
         AstExpr::Dict(entries, loc) => {
             let mut hentries = Vec::with_capacity(entries.len());
+
             for (k, v) in entries {
                 hentries.push((lower_ast_expr(k, ctx)?, lower_ast_expr(v, ctx)?));
             }
+
             Ok(HirExpr::Dict(hentries, *loc))
         }
         AstExpr::Format {
@@ -572,7 +598,9 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
             items,
             extra_args,
             loc,
-        } => lower_ast_format(*has_prefix, items, extra_args, *loc, ctx),
+        } => {
+            lower_ast_format(*has_prefix, items, extra_args, *loc, ctx)
+        }
         AstExpr::Print { expr, newline, loc } => {
             let hexpr = lower_ast_expr(expr, ctx)?;
 
@@ -604,10 +632,12 @@ fn lower_format_value<'a>(
     star_prec: Option<&AstExpr<'a>>,
     loc: Loc,
     ctx: &mut AstToHirCtx<'a>,
-) -> Result<HirExpr<'a>, HirError> {
+) -> Result<HirExpr<'a>, HirError>
+{
     if *spec == FormatSpec::default() {
         return Ok(cur);
     }
+
     if *spec == (FormatSpec { ty: FormatType::Debug, ..Default::default() }) {
         return Ok(HirExpr::CallMethod {
             name: "string",
@@ -616,6 +646,7 @@ fn lower_format_value<'a>(
             loc,
         });
     }
+
     let prec_expr = match (&spec.precision, star_prec) {
         (Some(FormatPrecision::Integer(p)), _) => Some(HirExpr::Int(*p as i64, loc)),
         (Some(FormatPrecision::Star), Some(expr)) => Some(lower_ast_expr(expr, ctx)?),
@@ -642,6 +673,7 @@ fn lower_format_value<'a>(
                 const_fallback: false,
                 loc,
             };
+
             if let Some(p) = prec_expr {
                 HirExpr::CallMethod {
                     name: "fmt_prec",
@@ -653,10 +685,7 @@ fn lower_format_value<'a>(
                 dbg_val
             }
         }
-        FormatType::Octal
-        | FormatType::LowerHex
-        | FormatType::UpperHex
-        | FormatType::Binary => {
+        FormatType::Octal | FormatType::LowerHex | FormatType::UpperHex | FormatType::Binary => {
             let ty_fn = match spec.ty {
                 FormatType::Octal => "fmt_oct",
                 FormatType::LowerHex => "fmt_hex",
@@ -664,6 +693,7 @@ fn lower_format_value<'a>(
                 FormatType::Binary => "fmt_bin",
                 _ => unreachable!(),
             };
+
             HirExpr::CallMethod {
                 name: ty_fn,
                 args: vec![cur],
@@ -677,10 +707,13 @@ fn lower_format_value<'a>(
                 FormatType::UpperExp => "fmt_upper_exp",
                 _ => unreachable!(),
             };
+
             let mut args = vec![cur];
+
             if let Some(p) = prec_expr {
                 args.push(p);
             }
+
             HirExpr::CallMethod {
                 name: exp_fn,
                 args,
@@ -703,12 +736,14 @@ fn lower_format_value<'a>(
         let width_expr = HirExpr::Int(spec.width.unwrap_or(0) as i64, loc);
         let fill_str = spec.fill.unwrap_or(' ').to_string();
         let fill_expr = HirExpr::String(Cow::Owned(fill_str), loc);
+
         let align_code = match spec.align {
             None => -1,
             Some(FormatAlign::Left) => 0,
             Some(FormatAlign::Center) => 1,
             Some(FormatAlign::Right) => 2,
         };
+
         let align_expr = HirExpr::Int(align_code, loc);
         let zero_expr = HirExpr::Bool(spec.zero_pad, loc);
 
@@ -729,14 +764,17 @@ fn lower_ast_format<'a>(
     extra_args: &[AstExpr<'a>],
     loc: Loc,
     ctx: &mut AstToHirCtx<'a>,
-) -> Result<HirExpr<'a>, HirError> {
+) -> Result<HirExpr<'a>, HirError>
+{
     let mut acc = HirExpr::String(Cow::Borrowed(""), loc);
+
     let append_str = |acc: HirExpr<'a>, rhs: HirExpr<'a>, l: Loc| HirExpr::Binary {
         op: "add",
         lhs: Box::new(acc),
         rhs: Box::new(rhs),
         loc: l,
     };
+
     for item in items {
         match item {
             FormatArg::Text(t) => {
@@ -772,6 +810,7 @@ fn lower_ast_format<'a>(
                         loc: *vloc,
                     },
                 };
+
                 for step in chain {
                     let access = match step {
                         FormatAccess::Field(FormatFieldType::Name(n), fl) => {
@@ -784,49 +823,42 @@ fn lower_ast_format<'a>(
                             HirAccessStep::Index(HirExpr::Int(*i, *il), *il)
                         }
                     };
+
                     cur = HirExpr::GetChain {
                         base: Box::new(cur),
                         chain: vec![access],
                     };
                 }
-                let formatted =
-                    lower_format_value(cur, spec, star_prec.as_deref(), *vloc, ctx)?;
+
+                let formatted = lower_format_value(cur, spec, star_prec.as_deref(), *vloc, ctx)?;
                 acc = append_str(acc, formatted, *vloc);
             }
         }
     }
+
     for arg in extra_args {
         let val_hir = lower_ast_expr(arg, ctx)?;
         acc = append_str(acc, val_hir, loc);
     }
+
     Ok(acc)
 }
-
-
 
 struct HirToLirCtx<'a> {
     resolution: HirResolution,
     var_access: HashMap<VarId, LirAccessVar<'a>>,
-    // next_synth_label: usize,
-    // scope_to_lir_node: Vec<usize>,
     next_scope_id: usize,
     scope_to_lir_node: HashMap<ScopeId, usize>,
 }
 
 impl<'a> HirToLirCtx<'a> {
     fn new(resolution: HirResolution) -> Self {
-        // let next_synth_label = resolution.next_label_id;
-
         let mut scope_to_lir_node = HashMap::new();
         scope_to_lir_node.insert(ScopeId(0), 0); // Root scope -> Lir node 0
 
         Self {
             resolution,
             var_access: HashMap::new(),
-            // next_synth_label: usize::MAX,
-            // // scope_to_lir_node: vec![0],
-
-            // next_synth_label,
             next_scope_id: 1,
             scope_to_lir_node,
         }
@@ -838,42 +870,25 @@ impl<'a> HirToLirCtx<'a> {
         self.scope_to_lir_node.insert(id, lir_node_ind);
         id
     }
+
     fn alloc_synth_label(&mut self) -> usize {
-        // let id = self.next_synth_label;
-        // // self.next_synth_label -= 1;
-        // self.next_synth_label += 1;
         let id = self.resolution.next_label_id;
         self.resolution.next_label_id += 1;
         id
     }
 
-    // fn var_is_ref(&self, id: VarId) -> bool {
-    //     self.resolution.vars.get(&id).is_some_and(|v| v.is_ref)
-    // }
-
     fn lookup_var_access(&self, id: VarId) -> LirAccessVar<'a> {
         self.var_access[&id]
     }
 
-    // fn start_block(&mut self, lir: &mut Lir<'a>, label: Option<&'a str>, loc: Loc) {
-    //     lir.block_start(label, loc);
-    //     self.scope_to_lir_node.push(lir.body_node_ind);
-    // }
-
     fn bind_var(&mut self, id: VarId, lir: &mut Lir<'a>, loc: Loc) -> LirAccessVar<'a> {
         match self.resolution.vars[&id].storage {
-            // VarStorage::Env { owner_node, slot_ind } => {
-            //     let access = LirAccessVar::Env { owner_node, slot_ind };
-            //     self.var_access.insert(id, access);
-            //     access
-            // }
             VarStorage::Env { owner_scope, slot_ind } => {
                 let owner_node = self.scope_to_lir_node[&owner_scope];
                 let access = LirAccessVar::Env { owner_node, slot_ind };
                 self.var_access.insert(id, access);
                 access
             }
-
             VarStorage::Local { .. } => {
                 let access = lir.decl_local(false, loc);
                 self.var_access.insert(id, access);
@@ -893,19 +908,15 @@ fn predeclare_hir_seq<'a>(
     for expr in exprs {
         if let HirExpr::Func { var_id: Some(id), loc, .. } = expr {
             if !ctx.var_access.contains_key(id) {
-                // let is_ref = ctx.var_is_ref(*id);
-                // let access = lir.decl_local(is_ref,*loc);
                 let access = ctx.bind_var(*id, lir, *loc);
 
                 debug_assert_eq!(
                     access,
                     match ctx.resolution.vars[&id].storage {
                         VarStorage::Local { local_ind,.. } => LirAccessVar::Local {
-                            // node_ind, //: ctx.scope_to_lir_node[node_ind],
                             node_ind: lir.body_node_ind,
                             local_ind,
                         },
-                        // VarStorage::Env{ owner_node, slot_ind } => LirAccessVar::Env { owner_node, slot_ind, },
                         VarStorage::Env { owner_scope, slot_ind } => LirAccessVar::Env {
                             owner_node: ctx.scope_to_lir_node[&owner_scope],
                             slot_ind,
@@ -915,6 +926,7 @@ fn predeclare_hir_seq<'a>(
                     "node_ind/local_ind mismatch for {:?}",
                     id,
                 );
+
                 ctx.var_access.insert(*id, access);
             }
         }
@@ -925,7 +937,8 @@ fn lower_hir_seq<'a>(
     exprs: &'a [HirExpr<'a>],
     lir: &mut Lir<'a>,
     ctx: &mut HirToLirCtx<'a>,
-) -> Result<(), HirError> {
+) -> Result<(), HirError>
+{
     predeclare_hir_seq(exprs, lir, ctx);
 
     for (i, expr) in exprs.iter().enumerate() {
@@ -935,29 +948,31 @@ fn lower_hir_seq<'a>(
             lir.result_void();
         }
     }
+
     Ok(())
 }
 
 pub fn lower_hir_to_lir<'a>(exprs: &'a [HirExpr<'a>], lir: &mut Lir<'a>) -> Result<(), HirError> {
     let resolution = resolve_hir(exprs);
     let mut ctx = HirToLirCtx::new(resolution);
+
     lower_hir_seq(exprs, lir, &mut ctx)?;
-    // lir.init_envs(&ctx.resolution.node_env_slots);
 
     let lir_node_env_slots: HashMap<usize, usize> = ctx.resolution.node_env_slots.iter()
         .map(|(scope_id, &slots)| (ctx.scope_to_lir_node[scope_id], slots))
         .collect();
+
     lir.init_envs(&lir_node_env_slots);
 
     Ok(())
 }
 
-
 fn lower_hir_step<'a>(
     step: &'a HirAccessStep<'a>,
     lir: &mut Lir<'a>,
     ctx: &mut HirToLirCtx<'a>,
-) -> Result<(), HirError> {
+) -> Result<(), HirError>
+{
     match step {
         HirAccessStep::FieldName(name, loc) => {
             lir.stack_param_push(*loc);
@@ -994,122 +1009,49 @@ fn lower_hir_step<'a>(
             lir.call_result(args.len(), None, true,*loc);
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
-        // HirAccessStep::CallField(field_name, args, loc) => {
-        //     lir.block_start(None, *loc);
 
-        //     let self_var = lir.alloc_temp();
-        //     lir.set_var(self_var, true, *loc);
+        HirAccessStep::CallField(field_name, args, loc) => {
+            let e = |err| HirError::from_lir(*loc, err);
+            let total_params = args.len() + 1;
+            let fallback_label = ctx.alloc_synth_label();
+            let end_label = ctx.alloc_synth_label();
 
-        //     lir.block_start(None, *loc);
+            lir.block_start(None, *loc);
+            let self_var = lir.alloc_temp();
+            lir.set_var(self_var, true, *loc);
 
-        //     for arg in args.iter().rev() {
-        //         lower_hir_expr(arg, lir, ctx)?;
-        //         lir.stack_param_push(*loc);
-        //     }
+            //params
+            for arg in args.iter().rev() {
+                lower_hir_expr(arg, lir, ctx)?;
+                lir.stack_param_push(*loc);
+            }
 
-        //     lir.get_var(self_var, true, *loc);
-        //     lir.stack_param_push(*loc);
-        //     lir.try_call_method(field_name, args.len() + 1, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            //
+            lir.get_var(self_var, true, *loc); //[args..]
+            lir.stack_param_push(*loc); ////[args..,self]
 
-        //     lir.to_block_end(JmpCond::NotUndefined, 0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.resolve_method(field_name, total_params, *loc); //[args..,self]
 
-        //     lir.result_string(field_name, *loc);
-        //     lir.stack_param_push(*loc);
-        //     lir.stack_swap(*loc);
-        //     lir.call_method("_field", 2, false, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            // Jumps to `fallback_label` with `total_params` still on the stack.
+            lir.goto(JmpCond::HasNotMethod, fallback_label, 0,*loc); //[args..,self]
 
-        //     lir.call_result(args.len(), Some(field_name), *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+            lir.call_resolved_method(field_name, total_params, true, *loc); // => []
 
-        //     lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
-        //     lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
-        // }
-        // HirAccessStep::CallField(field_name, args, loc) => {
-        //     let e = |err| HirError::from_lir(*loc, err);
-        //     let total_params = args.len() + 1;
-        //     let fallback_label = ctx.alloc_synth_label();
-        //     let end_label = ctx.alloc_synth_label();
+            lir.goto(JmpCond::None, end_label, 0,*loc); //[args..]
 
-        //     lir.block_start(None, *loc);
-        //     let self_var = lir.alloc_temp();
-        //     lir.set_var(self_var, true, *loc);
+            // Fallback path: `self` is on top of stack, `args` are underneath.
+            lir.label(fallback_label, *loc); //[args..,self]
+            lir.result_string(field_name, *loc);
+            lir.stack_param_push(*loc); //[args..,self,field_name]
+            lir.stack_swap(*loc); //[args..,field_name,self]
+            lir.call_method("_field", 2, false, *loc); //=> [args..,]
+            lir.call_result(args.len(), Some(field_name), true,*loc); //=>[]
 
-        //     for arg in args.iter().rev() {
-        //         lower_hir_expr(arg, lir, ctx)?;
-        //         lir.stack_param_push(*loc);
-        //     }
-        //     lir.get_var(self_var, true, *loc);
-        //     lir.stack_param_push(*loc);
-
-        //     lir.resolve_method(field_name, total_params, *loc).map_err(e)?;
-        //     lir.goto(JmpCond::HasNotMethod, fallback_label, *loc);
-
-        //     lir.call_resolved_method(field_name, total_params, *loc).map_err(e)?;
-        //     lir.goto(JmpCond::None, end_label, *loc);
-
-        //     lir.label(fallback_label, *loc);
-        //     lir.result_string(field_name, *loc);
-        //     lir.stack_param_push(*loc);
-        //     lir.stack_swap(*loc).map_err(e)?;
-        //     lir.call_method("_field", 2, false, *loc).map_err(e)?;
-        //     lir.call_result(args.len(), Some(field_name), *loc).map_err(e)?;
-
-        //     lir.label(end_label, *loc);
-        //     lir.block_end().map_err(e)?;
-        // }
- HirAccessStep::CallField(field_name, args, loc) => {
-    let e = |err| HirError::from_lir(*loc, err);
-    let total_params = args.len() + 1;
-    let fallback_label = ctx.alloc_synth_label();
-    let end_label = ctx.alloc_synth_label();
-
-    lir.block_start(None, *loc);
-    let self_var = lir.alloc_temp();
-    lir.set_var(self_var, true, *loc);
-
-
-    //params
-    for arg in args.iter().rev() {
-        lower_hir_expr(arg, lir, ctx)?;
-        lir.stack_param_push(*loc);
+            lir.label(end_label, *loc); //[args..,]
+            lir.block_end().map_err(e)?;
+        }
     }
 
-    //
-    lir.get_var(self_var, true, *loc); //[args..]
-    lir.stack_param_push(*loc); ////[args..,self]
-
-    lir.resolve_method(field_name, total_params, *loc); //[args..,self]
-    // Jumps to `fallback_label` with `total_params` still on the stack.
-    lir.goto(JmpCond::HasNotMethod, fallback_label, 0,*loc); //[args..,self]
-
-    // Method path: `pop_params = false` keeps `stack_pushed_num` at `total_params`
-    // for `fallback_label` below, while at runtime `CallResult` pops `total_params`.
-
-    // lir.call_resolved_method(field_name, total_params, false, *loc); //[args..,self]
-    // lir.pop_params(1, *loc); //[args..]
-
-    lir.call_resolved_method(field_name, total_params, true, *loc); // => []
-
-    lir.goto(JmpCond::None, end_label, 0,*loc); //[args..]
-
-    // Fallback path: `self` is on top of stack, `args` are underneath.
-    lir.label(fallback_label, *loc); //[args..,self]
-    lir.result_string(field_name, *loc);
-    lir.stack_param_push(*loc); //[args..,self,field_name]
-    lir.stack_swap(*loc); //[args..,field_name,self]
-    lir.call_method("_field", 2, false, *loc); //=> [args..,]
-    // lir.call_result(args.len(), Some(field_name), false,*loc); //[args..,]
-    lir.call_result(args.len(), Some(field_name), true,*loc); //=>[]
-
-    // lir.pop_params(args.len(), *loc); //[]
-    lir.label(end_label, *loc); //[args..,]
-    // lir.pop_params(args.len(), *loc); //[]
-    lir.block_end().map_err(e)?;
-}
-
-
-
-
-    }
     Ok(())
 }
 
@@ -1158,22 +1100,15 @@ fn lower_hir_expr<'a>(
             lir.get_var(LirAccessVar::Const{name}, *allow_undefined, *loc);
         }
         HirExpr::VarDecl {id,init,loc,..} => {
-            // let is_ref = ctx.var_is_ref(*id);
-            // let access = lir.decl_local(is_ref,*loc);
             let access = ctx.bind_var(*id, lir, *loc);
 
             debug_assert_eq!(
                 access,
                 match ctx.resolution.vars[&id].storage {
                     VarStorage::Local { local_ind,.. } => LirAccessVar::Local {
-                        // node_ind, //: ctx.scope_to_lir_node[node_ind],
                         node_ind: lir.body_node_ind,
                         local_ind,
                     },
-                    // VarStorage::Env { owner_node, slot_ind } => LirAccessVar::Env {
-                    //     owner_node,
-                    //     slot_ind,
-                    // },
                     VarStorage::Env { owner_scope, slot_ind } => LirAccessVar::Env {
                         owner_node: ctx.scope_to_lir_node[&owner_scope],
                          slot_ind,
@@ -1183,6 +1118,7 @@ fn lower_hir_expr<'a>(
                 "node_ind/local_ind mismatch for {:?}",
                 id,
             );
+
             ctx.var_access.insert(*id, access);
 
             if let Some(init_expr) = init {
@@ -1237,6 +1173,7 @@ fn lower_hir_expr<'a>(
         HirExpr::CallVal {callee,call_name,args,loc,} => {
             lower_hir_expr(callee, lir, ctx)?;
             lir.block_start(None, *loc);
+
             let self_var = lir.alloc_temp();
             lir.set_var(self_var, true, *loc);
 
@@ -1251,6 +1188,7 @@ fn lower_hir_expr<'a>(
         }
         HirExpr::Array(elems, loc) => {
             lir.block_start(None, *loc);
+
             let d_var = lir.alloc_temp();
             lir.call_method("array", 0, false, *loc);
             lir.set_var(d_var, true, *loc);
@@ -1504,37 +1442,19 @@ fn lower_hir_expr<'a>(
                 }
             }
         }
-        HirExpr::Label(id, _, loc) => {
+        HirExpr::Label{label_id:id, loc,..} => {
             lir.label(id.0, *loc);
         }
-        HirExpr::Goto(id, loc) => {
+        HirExpr::Goto{label_id:id, loc} => {
             lir.goto(JmpCond::None, id.0,0, *loc);
         }
         HirExpr::Func {var_id,name,params,variadic,body,loc,} => {
             let func_ind = lir.funcs.len();
             let resolved_func = &ctx.resolution.funcs[func_ind];
-
-            // let in_params: Vec<(&'a str, bool)> = params.iter().enumerate().map(|(i, &(_, pname))| {
-            //     // let is_ref = resolved_func.param_is_ref.get(i).copied().unwrap_or(false);
-            //     let is_ref=false;
-            //     (pname, is_ref)
-            // }).collect();
             let in_params: Vec<&'a str> = params.iter().map(|&(_, pname)|pname).collect();
-            // let captures: Vec<LirCapture<'a>> = resolved_func.capture_vars.iter()
-            //     .zip(resolved_func.captures.iter())
-            //             .map(|(&cap_var_id, cap)| LirCapture {
-            //         var: ctx.var_access[&cap_var_id],
-            //         stack_ind: 0,
-            //         is_ref: cap.is_ref,
-            //     }
-            // ).collect();
-
             let has_env=resolved_func.has_env;
 
-            let actual_func_ind = lir.func_start(in_params,
-                // captures
-                has_env
-                , *variadic, *name, *loc)
+            let actual_func_ind = lir.func_start(in_params,has_env,*variadic,*name,*loc)
                 .map_err(|e| HirError::from_lir(*loc, e))?;
 
             debug_assert_eq!(actual_func_ind, func_ind);
@@ -1543,14 +1463,8 @@ fn lower_hir_expr<'a>(
             //
             lir.block_start(Some("func"), *loc);
             ctx.record_scope(lir.body_node_ind);
+
             let mut prev_bindings: Vec<(VarId, Option<LirAccessVar<'a>>)> = Vec::new();
-
-            // for (capture_ind, &capture_var_id) in resolved_func.capture_vars.iter().enumerate() {
-            //     let capture_access_var=LirAccessVar::Capture {func_ind,capture_ind,};
-            //     let prev = ctx.var_access.insert(capture_var_id,capture_access_var);
-            //     prev_bindings.push((capture_var_id, prev));
-            // }
-
             let non_var_len = if *variadic && !params.is_empty() {params.len() - 1} else {params.len()};
 
             for (param_ind, &(param_var_id, _)) in params[..non_var_len].iter().enumerate() {
@@ -1558,17 +1472,12 @@ fn lower_hir_expr<'a>(
 
                 //
                 let binding = match ctx.resolution.vars[&param_var_id].storage {
-                    // VarStorage::Env { owner_node, slot_ind } => {
-                    //     let env_access = LirAccessVar::Env { owner_node, slot_ind };
-                    //     lir.get_var(param_access, false, *loc);
-                    //     lir.set_var(env_access, false, *loc);
-                    //     env_access
-                    // }
                     VarStorage::Env { owner_scope, slot_ind } => {
                         let env_access = LirAccessVar::Env {
                             owner_node: ctx.scope_to_lir_node[&owner_scope],
                             slot_ind,
                         };
+
                         lir.get_var(param_access, false, *loc);
                         lir.set_var(env_access, false, *loc);
                         env_access
@@ -1577,20 +1486,18 @@ fn lower_hir_expr<'a>(
                 };
 
                 //
-                // let prev = ctx.var_access.insert(param_var_id,param_access_var);
                 let prev = ctx.var_access.insert(param_var_id,binding);
                 prev_bindings.push((param_var_id, prev));
             }
 
             if *variadic {
                 if let Some(&(vararg_pid, _)) = params.last() {
-                    // let is_ref = ctx.var_is_ref(vararg_pid);
                     lir.result_vararg();
-                    // let access = lir.decl_local(is_ref,*loc);
 
                     let access = ctx.bind_var(vararg_pid, lir, *loc);
 
                     lir.set_var(access, false, *loc);
+
                     let prev = ctx.var_access.insert(vararg_pid, access);
                     prev_bindings.push((vararg_pid, prev));
                 }
@@ -1613,24 +1520,6 @@ fn lower_hir_expr<'a>(
                 let access = if let Some(&existing) = ctx.var_access.get(id) {
                     existing
                 } else {
-                    // let is_ref = ctx.var_is_ref(*id);
-                    // let access = lir.decl_local(is_ref,*loc);
-                    // debug_assert_eq!(
-                    //     access,
-                    //     match ctx.resolution.vars[&id].storage {
-                    //         VarStorage::Local { node_ind, local_ind } => LirAccessVar::Local {
-                    //             node_ind, //: ctx.scope_to_lir_node[node_ind],
-                    //             local_ind,
-                    //         },
-                    //         other => panic!("expected Local storage for {:?}, got {:?}", id, other),
-                    //     },
-                    //     "node_ind/local_ind mismatch for {:?}",
-                    //     id,
-                    // );
-                    // // ctx.scope_to_lir_node.push(lir.body_node_ind);
-                    // ctx.var_access.insert(*id, access);
-                    // access
-
                     ctx.bind_var(*id, lir, *loc)
                 };
 
@@ -1653,4 +1542,3 @@ fn lower_hir_expr<'a>(
 
     Ok(())
 }
-

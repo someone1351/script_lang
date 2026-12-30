@@ -35,7 +35,6 @@ pub enum HirExpr<'a> {
         id: VarId,
         name: &'a str,
         init: Option<Box<HirExpr<'a>>>,
-        // no_writeback: bool,
         loc: Loc,
     },
     SetLocal {
@@ -107,8 +106,8 @@ pub enum HirExpr<'a> {
     Return(Option<Box<HirExpr<'a>>>, Loc),
 
     // Resolved Labels & Gotos
-    Label(LabelId, &'a str, Loc),
-    Goto(LabelId, Loc),
+    Label{label_id:LabelId, name:&'a str, loc:Loc},
+    Goto{label_id:LabelId, loc:Loc},
 
     // Functions
     Func {
