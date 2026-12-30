@@ -157,7 +157,6 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
     walk_seq(exprs, &mut ctx);
 
     // 1. Group captured variables by their owning lexical node_ind
-    // let mut node_captured_vars: HashMap<usize, Vec<VarId>> = HashMap::new();
     let mut node_captured_vars: HashMap<ScopeId, Vec<VarId>> = HashMap::new();
 
     for (&var_id, meta) in &ctx.vars {
