@@ -1,29 +1,32 @@
 
-#[derive(Debug,Clone)]
-pub struct LirCapture<'a> {
-    // // pub name : &'a str,
-    // pub name : SymbolId<'a>,
-    pub var : LirAccessVar<'a>,
-    pub stack_ind : usize,
-    pub is_ref: bool, //google
-}
+// #[derive(Debug,Clone)]
+// pub struct LirCapture<'a> {
+//     // // pub name : &'a str,
+//     // pub name : SymbolId<'a>,
+//     pub var : LirAccessVar<'a>,
+//     pub stack_ind : usize,
+//     pub is_ref: bool, //google
+// }
 
 #[derive(Debug,Clone)]
 pub struct LirFuncParam<'a> {
     pub name : &'a str,
-    // pub captured : bool,
+    // // pub captured : bool,
     pub stack_ind : usize,
-    // pub modified : bool, //never used?
-    pub is_ref: bool, //google new
+    // // pub modified : bool, //never used?
+    // pub is_ref: bool, //google new
 }
 
 #[derive(Debug,Clone)]
 pub struct LirFunc<'a> {
     pub params:Vec<LirFuncParam<'a>>,
     pub variadic:bool,
-    pub captures : Vec<LirCapture<'a>>,
+    // pub captures : Vec<LirCapture<'a>>,
     pub node_ind:usize,
     pub name: Option<&'a str>,
+
+    pub has_env: bool,
+    // pub env_stack_ind: usize,
 }
 
 
@@ -70,10 +73,16 @@ pub enum LirAccessVar<'a> { //
         local_ind : usize,
         // // anon : bool,
     },
-    Capture{ //aka capture param, an additional param representing captured variables (from outside func scope) to funcs
-        func_ind:usize,
-        capture_ind:usize,
-    }, //refers to capture "param" (not a param or a local var in the current scope that has been captured) that is passed to a func
+    // Capture{ //aka capture param, an additional param representing captured variables (from outside func scope) to funcs
+    //     func_ind:usize,
+    //     capture_ind:usize,
+    // }, //refers to capture "param" (not a param or a local var in the current scope that has been captured) that is passed to a func
+
+    Env {
+        owner_node: usize,
+        slot_ind: usize,
+    },
+
     Const {
         // name_ind: Option<usize>,
         name:&'a str,
@@ -88,19 +97,19 @@ pub enum LirAccessVar<'a> { //
 //     pub anon_id : Option<usize>,
 // }
 
-#[derive(Debug,Clone)]
-pub struct LirLocalDecl<'a> {
-    // pub name : &'a str,
-    // pub anon : bool,
-    // pub name : VarName<'a>,
-    pub name : SymbolId<'a>,
-    pub captured : bool,
-    pub modified: bool, //google
-    pub stack_ind : usize,
+// #[derive(Debug,Clone)]
+// pub struct LirLocalDecl<'a> {
+//     // pub name : &'a str,
+//     // pub anon : bool,
+//     // pub name : VarName<'a>,
+//     pub name : SymbolId<'a>,
+//     pub captured : bool,
+//     pub modified: bool, //google
+//     pub stack_ind : usize,
 
-    pub no_writeback: bool, //google
-    pub has_writeback: bool, //google
-}
+//     pub no_writeback: bool, //google
+//     pub has_writeback: bool, //google
+// }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AnonId(pub usize);

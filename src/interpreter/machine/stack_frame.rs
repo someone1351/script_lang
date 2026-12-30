@@ -15,9 +15,10 @@ pub enum FrameInfo {
         call_name: Option<StringVal>,
         build: BuildVal,
         func_ind: usize,
-        // param_types: Vec<String>, // captured once on entry, or omitted if not needed
-        // capture_types: Vec<String>,
-        captures_num: usize,
+        // // param_types: Vec<String>, // captured once on entry, or omitted if not needed
+        // // capture_types: Vec<String>,
+        // captures_num: usize,
+        has_env: bool,
     },
     // BoundFunc {
     //     name: StringVal,
@@ -41,4 +42,6 @@ pub struct StackFrame {
     pub ret_method_val: Option<ResolvedMethod>,
     pub copy_writeback_stack_ind: Option<usize>,
     pub restore_result_val: Option<Value>,
+
+    pub env_stack_len: usize,
 }

@@ -1,0 +1,8 @@
+var x = true;
+
+fn abc() {
+    var c = 0;
+    return fn() {
+        c += 1;
+    };
+}

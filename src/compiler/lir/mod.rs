@@ -181,8 +181,10 @@ impl<'a> Lir<'a> {
 
     pub fn func_start(
         &mut self,
-        in_params: Vec<(&'a str, bool)>, //name,is_ref
-        captures: Vec<LirCapture<'a>>,   //new
+        // in_params: Vec<(&'a str, bool)>, //name,is_ref
+        in_params: Vec<&'a str>,
+        // captures: Vec<LirCapture<'a>>,   //new
+        has_env: bool,
         variadic: bool,
         name: Option<&'a str>,
         loc: Loc,
@@ -194,7 +196,7 @@ impl<'a> Lir<'a> {
         //
         let mut seen_params = HashSet::with_capacity(in_params.len());
 
-        for (i, &(param, _)) in in_params.iter().enumerate() {
+        for (i, &param) in in_params.iter().enumerate() {
             if !seen_params.insert(param) {
                 return Err(LirError::DuplicateFuncParam(i, param.to_string()));
             }
@@ -211,21 +213,23 @@ impl<'a> Lir<'a> {
         let func_params = in_params
             .iter()
             .enumerate()
-            .filter_map(|(i, &(param_name, is_ref))| {
+            .filter_map(|(i, &param_name)| {
                 (!variadic || i != in_params.len() - 1).then_some(LirFuncParam {
                     name: param_name,
                     stack_ind: 0,
-                    is_ref,
+                    // is_ref,
                 })
             })
             .collect::<Vec<_>>();
 
         self.funcs.push(LirFunc {
             params: func_params,
-            captures,
+            // captures,
             variadic,
             node_ind,
             name,
+            has_env,
+            // env_stack_ind: 0,
         });
 
         //
@@ -562,9 +566,10 @@ impl<'a> Lir<'a> {
         &self,
         var: LirAccessVar<'a>,
         stack_size: usize,
-    ) -> Option<(usize, bool)> {
+    ) -> Option<usize> //Option<(usize, bool)>
+    {
         match var {
-            LirAccessVar::Const { .. } => None,
+            LirAccessVar::Const { .. } | LirAccessVar::Env { .. } => None,
             LirAccessVar::Local {
                 node_ind,
                 local_ind,
@@ -572,8 +577,9 @@ impl<'a> Lir<'a> {
                 let node = self.get_node(node_ind);
                 let local_stack_ind = node.local_stack_inds[local_ind];
                 let stack_offset = stack_size - local_stack_ind - 1;
-                let is_ref = node.local_refs[local_ind];
-                Some((stack_offset, is_ref))
+                // let is_ref = node.local_refs[local_ind];
+                // Some((stack_offset, is_ref))
+                Some(stack_offset)
             }
             LirAccessVar::Param {
                 func_ind,
@@ -581,16 +587,17 @@ impl<'a> Lir<'a> {
             } => {
                 let param = &self.funcs[func_ind].params[param_ind];
                 let stack_offset = stack_size - param.stack_ind - 1;
-                Some((stack_offset, param.is_ref))
+                // Some((stack_offset, param.is_ref))
+                Some(stack_offset)
             }
-            LirAccessVar::Capture {
-                func_ind,
-                capture_ind,
-            } => {
-                let capture = &self.funcs[func_ind].captures[capture_ind];
-                let stack_offset = stack_size - capture.stack_ind - 1;
-                Some((stack_offset, capture.is_ref))
-            }
+            // LirAccessVar::Capture {
+            //     func_ind,
+            //     capture_ind,
+            // } => {
+            //     let capture = &self.funcs[func_ind].captures[capture_ind];
+            //     let stack_offset = stack_size - capture.stack_ind - 1;
+            //     Some((stack_offset, capture.is_ref))
+            // }
         }
     }
 
@@ -816,26 +823,41 @@ impl<'a> Lir<'a> {
 
             match cur_node.node_type {
                 LirNodeType::Root if exited => {
-                    let loc = if let Some(last_child_node_ind) = self.get_node(0).children.last().cloned()
-                    {
-                        self.node_loc(last_child_node_ind)
-                    } else {
-                        Loc::one()
-                    };
+
+                    // let loc = if let Some(last_child_node_ind) = self.get_node(0).children.last().cloned()
+                    // {
+                    //     self.node_loc(last_child_node_ind)
+                    // } else {
+                    //     Loc::one()
+                    // };
+
+                    let loc = self.get_node(0).children.last().cloned()
+                        .map(|id| self.node_loc(id))
+                        .unwrap_or(Loc::zero());
+
+
                     let loc_ind = loc_inds.get(&loc)?;
+                    if cur_node.env_slots_num > 0 {
+                        instructions.push(Instruction::PopEnv { loc_ind });
+                    }
+
+
                     if !cur_node.local_refs.is_empty() {
                         let amount = to_u16(cur_node.local_refs.len(), loc, "stack_amount")?;
                         instructions.push(Instruction::StackPop { amount, loc_ind });
                     }
                 }
                 LirNodeType::Root => {
-                    let loc = if let Some(first_child_node_ind) =
-                        self.get_node(0).children.first().cloned()
-                    {
-                        self.node_loc(first_child_node_ind)
-                    } else {
-                        Loc::zero()
-                    };
+                    // let loc = if let Some(first_child_node_ind) =
+                    //     self.get_node(0).children.first().cloned()
+                    // {
+                    //     self.node_loc(first_child_node_ind)
+                    // } else {
+                    //     Loc::zero()
+                    // };
+                    let loc = self.get_node(0).children.first().cloned()
+                        .map(|id| self.node_loc(id))
+                        .unwrap_or(Loc::zero());
                     let loc_ind = loc_inds.get(&loc)?;
                     node_stk.push((cur_node_ind, true));
                     node_stk.extend(cur_node.children.iter().rev().map(|&x| (x, false)));
@@ -855,9 +877,24 @@ impl<'a> Lir<'a> {
                     //         });
                     //     }
                     // }
+
+                    if cur_node.env_slots_num > 0 {
+                        let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
+                        instructions.push(Instruction::MakeEnv {
+                            slots_num,
+                            has_parent: false,
+                            loc_ind,
+                        });
+                    }
                 }
                 LirNodeType::Block { loc, .. } if exited => {
                     let loc_ind = loc_inds.get(&loc)?;
+
+
+                    if cur_node.env_slots_num > 0 {
+                        instructions.push(Instruction::PopEnv { loc_ind });
+                    }
+
                     if !cur_node.local_refs.is_empty() {
                         let amount = to_u16(cur_node.local_refs.len(), loc, "stack_amount")?;
                         instructions.push(Instruction::StackPop { amount, loc_ind });
@@ -896,11 +933,25 @@ impl<'a> Lir<'a> {
                     //         });
                     //     }
                     // }
+
+                    if cur_node.env_slots_num > 0 {
+                        let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
+                        instructions.push(Instruction::MakeEnv {
+                            slots_num,
+                            has_parent: self.has_parent_env(cur_node_ind),
+                            loc_ind,
+                        });
+                    }
+
                     block_start_instr_inds.insert(cur_node_ind, instructions.len());
                 }
                 LirNodeType::Function { func_ind, loc, .. } if exited => {
                     let loc_ind = loc_inds.get(&loc)?;
-                    let captures_num = self.funcs[func_ind].captures.len();
+                    // let captures_num = self.funcs[func_ind].captures.len();
+
+                    if cur_node.env_slots_num > 0 {
+                        instructions.push(Instruction::PopEnv { loc_ind });
+                    }
 
                     if !cur_node.local_refs.is_empty() {
                         let amount = to_u16(cur_node.local_refs.len(), loc, "stack_amount")?;
@@ -910,32 +961,55 @@ impl<'a> Lir<'a> {
                     instr_stk_inds.pop().unwrap();
                     instructions = instrs_stk.get_mut(*instr_stk_inds.last().unwrap()).unwrap();
 
-                    for (capture_ind, capture) in self.funcs[func_ind].captures.iter().enumerate() {
-                        let stack_size = capture_ind + cur_node.last_stack_size;
+                    // for (capture_ind, capture) in self.funcs[func_ind].captures.iter().enumerate() {
+                    //     let stack_size = capture_ind + cur_node.last_stack_size;
 
-                        let (stack_offset, _) = self.calc_var_stack_offset(capture.var, stack_size).unwrap();
-                        let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
+                    //     let (stack_offset, _) = self.calc_var_stack_offset(capture.var, stack_size).unwrap();
+                    //     let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
 
-                        instructions.push(Instruction::GetStackVar {
-                            stack_offset,
-                            allow_undefined: false,
-                            loc_ind,
-                        });
+                    //     instructions.push(Instruction::GetStackVar {
+                    //         stack_offset,
+                    //         allow_undefined: false,
+                    //         loc_ind,
+                    //     });
 
-                        instructions.push(Instruction::StackPush { loc_ind });
-                    }
+                    //     instructions.push(Instruction::StackPush { loc_ind });
+                    // }
 
-                    let func_ind = to_u16(func_ind, loc, "func_ind")?;
-                    let captures_num = to_u16(captures_num, loc, "captures_num")?;
+                    //
+                    // let env_offset = if self.funcs[func_ind].has_env {
+                    //     let env_stack_ind = self.find_parent_env_stack_ind(cur_node_ind)
+                    //         .expect("function has_env=true but no enclosing active Env");
+                    //     Some(to_u16(
+                    //         cur_node.last_stack_size - env_stack_ind - 1,
+                    //         loc,
+                    //         "stack_offset",
+                    //     )?)
+                    // } else {
+                    //     None
+                    // };
+
+                    // //
+                    // let func_ind = to_u16(func_ind, loc, "func_ind")?;
+                    // let captures_num = to_u16(captures_num, loc, "captures_num")?;
+                    // instructions.push(Instruction::ResultFunc {
+                    //     lambda_ind: func_ind,
+                    //     captures_num,
+                    // });
+
+                    //
+                    let lambda_ind = to_u16(func_ind, loc, "func_ind")?;
                     instructions.push(Instruction::ResultFunc {
-                        lambda_ind: func_ind,
-                        captures_num,
+                        lambda_ind,
+                        // env_offset,
+                        has_env: self.funcs[func_ind].has_env,
                     });
+                    //
                     continue;
                 }
                 LirNodeType::Function { func_ind, loc, .. } => {
                     let loc_ind = loc_inds.get(&loc)?;
-                    let func = &self.funcs[func_ind];
+                    // let func = &self.funcs[func_ind];
 
                     instr_stk_inds.push(func_ind + 1);
                     instructions = instrs_stk.get_mut(*instr_stk_inds.last().unwrap()).unwrap();
@@ -947,20 +1021,9 @@ impl<'a> Lir<'a> {
                         let amount = to_u16(cur_node.local_refs.len(), loc, "stack_amount")?;
                         instructions.push(Instruction::StackLocals { amount, loc_ind });
                     }
-                    for param in func.params.iter() {
-                        if param.is_ref {
-                            let stack_offset = cur_node.stack_size - param.stack_ind - 1;
-                            let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
-                            instructions.push(Instruction::MakeStackVarRef {
-                                stack_offset,
-                                loc_ind,
-                            });
-                        }
-                    }
-                    // for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
-                    //     if is_ref {
-                    //         let stack_offset =
-                    //             cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
+                    // for param in func.params.iter() {
+                    //     if param.is_ref {
+                    //         let stack_offset = cur_node.stack_size - param.stack_ind - 1;
                     //         let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
                     //         instructions.push(Instruction::MakeStackVarRef {
                     //             stack_offset,
@@ -968,6 +1031,28 @@ impl<'a> Lir<'a> {
                     //         });
                     //     }
                     // }
+                    // // for (local_ind, &is_ref) in cur_node.local_refs.iter().enumerate() {
+                    // //     if is_ref {
+                    // //         let stack_offset =
+                    // //             cur_node.stack_size - cur_node.local_stack_inds[local_ind] - 1;
+                    // //         let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
+                    // //         instructions.push(Instruction::MakeStackVarRef {
+                    // //             stack_offset,
+                    // //             loc_ind,
+                    // //         });
+                    // //     }
+                    // // }
+
+
+                    if cur_node.env_slots_num > 0 {
+                        let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
+                        instructions.push(Instruction::MakeEnv {
+                            slots_num,
+                            has_parent: self.has_parent_env(cur_node_ind),
+                            loc_ind,
+                        });
+                    }
+
                 }
                 LirNodeType::ToBlockStart {
                     cond,
@@ -978,21 +1063,39 @@ impl<'a> Lir<'a> {
                     // let to_node = self.get_node(block_node_ind);
                     // let dif_stack_size = cur_node.stack_size - to_node.stack_size;
                     let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
-                    let jmp_cond = if dif_stack_size > 0 {
+
+                    let pop_envs = self.count_exited_envs(cur_node_ind, block_node_ind);
+                    let cleanup_instrs = usize::from(dif_stack_size > 0) + pop_envs;
+
+                    let jmp_cond = if
+                        // dif_stack_size > 0
+                        cleanup_instrs > 0
+                    {
                         if cond != JmpCond::None {
                             let not_cond = cond.not();
-                            let instr_pos = to_u32(instructions.len() + 3, loc, "instruction")?;
+                            // let instr_pos = to_u32(instructions.len() + 3, loc, "instruction")?;
+                            let instr_pos = to_u32(instructions.len() + cleanup_instrs + 1, loc, "instruction")?;
+
                             instructions.push(Instruction::Jmp {
                                 cond: not_cond,
                                 instr_pos,
                                 loc_ind,
                             });
                         }
-                        let dif_stack_size = to_u16(dif_stack_size, loc, "stack_amount")?;
-                        instructions.push(Instruction::StackPop {
-                            amount: dif_stack_size,
-                            loc_ind,
-                        });
+
+                        for _ in 0..pop_envs {
+                            instructions.push(Instruction::PopEnv { loc_ind });
+                        }
+
+                        if dif_stack_size > 0 {
+                            let dif_stack_size = to_u16(dif_stack_size, loc, "stack_amount")?;
+
+                            instructions.push(Instruction::StackPop {
+                                amount: dif_stack_size,
+                                loc_ind,
+                            });
+                        }
+
                         JmpCond::None
                     } else {
                         cond
@@ -1016,21 +1119,37 @@ impl<'a> Lir<'a> {
                     let loc_ind = loc_inds.get(&loc)?;
                     // let dif_stack_size = cur_node.stack_size - to_node.last_stack_size;
                     let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
-                    let jmp_cond = if dif_stack_size > 0 {
+
+
+                    let pop_envs = self.count_exited_envs(cur_node_ind, block_node_ind);
+                    let cleanup_instrs = usize::from(dif_stack_size > 0) + pop_envs;
+
+
+                    let jmp_cond = if
+                        // dif_stack_size > 0
+                        cleanup_instrs > 0
+                    {
                         if cond != JmpCond::None {
                             let not_cond = cond.not();
-                            let instr_pos = to_u32(instructions.len() + 3, loc, "instruction")?;
+                            // let instr_pos = to_u32(instructions.len() + 3, loc, "instruction")?;
+                            let instr_pos = to_u32(instructions.len() + cleanup_instrs + 1, loc, "instruction")?;
+
                             instructions.push(Instruction::Jmp {
                                 cond: not_cond,
                                 instr_pos,
                                 loc_ind,
                             });
                         }
-                        let dif_stack_size = to_u16(dif_stack_size, loc, "stack_amount")?;
-                        instructions.push(Instruction::StackPop {
-                            amount: dif_stack_size,
-                            loc_ind,
-                        });
+                        for _ in 0..pop_envs {
+                            instructions.push(Instruction::PopEnv { loc_ind });
+                        }
+                        if dif_stack_size > 0 {
+                            let dif_stack_size = to_u16(dif_stack_size, loc, "stack_amount")?;
+                            instructions.push(Instruction::StackPop {
+                                amount: dif_stack_size,
+                                loc_ind,
+                            });
+                        }
                         JmpCond::None
                     } else {
                         cond
@@ -1170,14 +1289,14 @@ impl<'a> Lir<'a> {
                         loc_ind,
                     });
                 }
-                LirNodeType::DeclVar { local_ind, loc  } => {
-                    let parent_node = &self.nodes[cur_node.parent.unwrap()];
-                    if parent_node.local_refs[local_ind] {
-                        let loc_ind = loc_inds.get(&loc)?;
-                        let stack_ind = parent_node.local_stack_inds[local_ind];
-                        let stack_offset = to_u16(cur_node.stack_size - stack_ind - 1, loc, "stack_offset")?;
-                        instructions.push(Instruction::MakeStackVarRef { stack_offset, loc_ind });
-                    }
+                LirNodeType::DeclVar { .. } => {
+                    // let parent_node = &self.nodes[cur_node.parent.unwrap()];
+                    // if parent_node.local_refs[local_ind] {
+                    //     let loc_ind = loc_inds.get(&loc)?;
+                    //     let stack_ind = parent_node.local_stack_inds[local_ind];
+                    //     let stack_offset = to_u16(cur_node.stack_size - stack_ind - 1, loc, "stack_offset")?;
+                    //     instructions.push(Instruction::MakeStackVarRef { stack_offset, loc_ind });
+                    // }
                 }
                 LirNodeType::GetVar {
                     var,
@@ -1185,33 +1304,63 @@ impl<'a> Lir<'a> {
                     loc,
                 } => {
                     let loc_ind = loc_inds.get(&loc)?;
-                    if let Some((stack_offset, is_ref)) =
-                        self.calc_var_stack_offset(var, cur_node.stack_size)
-                    {
-                        let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
-                        if is_ref {
-                            instructions.push(Instruction::GetStackVarDeref {
-                                stack_offset,
-                                allow_undefined,
-                                loc_ind,
-                            });
-                        } else {
-                            instructions.push(Instruction::GetStackVar {
-                                stack_offset,
+                    // if let Some((stack_offset, is_ref)) =
+                    //     self.calc_var_stack_offset(var, cur_node.stack_size)
+                    // {
+                    //     let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
+                    //     if is_ref {
+                    //         instructions.push(Instruction::GetStackVarDeref {
+                    //             stack_offset,
+                    //             allow_undefined,
+                    //             loc_ind,
+                    //         });
+                    //     } else {
+                    //         instructions.push(Instruction::GetStackVar {
+                    //             stack_offset,
+                    //             allow_undefined,
+                    //             loc_ind,
+                    //         });
+                    //     }
+                    // } else if let LirAccessVar::Const{name} = var {
+                    //     let symbol_ind = symbol_inds.get(name, &loc)?;
+                    //     instructions.push(Instruction::GetConst {
+                    //         symbol_ind,
+                    //         loc_ind,
+                    //         allow_undefined,
+                    //     });
+                    // } else {
+                    //     panic!();
+                    // }
+
+                    match var {
+                        LirAccessVar::Env { owner_node, slot_ind } => {
+                            let (upvalues_depth, slot_ind) =
+                                self.resolve_env_access(cur_node_ind, owner_node, slot_ind);
+                            instructions.push(Instruction::GetEnvVar {
+                                upvalues_depth: to_u16(upvalues_depth, loc, "upvalues_depth")?,
+                                slot_ind: to_u16(slot_ind, loc, "slot_ind")?,
                                 allow_undefined,
                                 loc_ind,
                             });
                         }
-                    } else if let LirAccessVar::Const{name} = var {
-                        let symbol_ind = symbol_inds.get(name, &loc)?;
-                        instructions.push(Instruction::GetConst {
-                            symbol_ind,
-                            loc_ind,
-                            allow_undefined,
-                        });
-                    } else {
-                        panic!();
+                        LirAccessVar::Const { name } => {
+                            let symbol_ind = symbol_inds.get(name, &loc)?;
+                            instructions.push(Instruction::GetConst {
+                                symbol_ind,
+                                loc_ind,
+                                allow_undefined,
+                            });
+                        }
+                        _ => {
+                            let stack_offset = self.calc_var_stack_offset(var, cur_node.stack_size).unwrap();
+                            instructions.push(Instruction::GetStackVar {
+                                stack_offset: to_u16(stack_offset, loc, "stack_offset")?,
+                                allow_undefined,
+                                loc_ind,
+                            });
+                        }
                     }
+
                 }
                 LirNodeType::SetVar {
                     var,
@@ -1219,23 +1368,44 @@ impl<'a> Lir<'a> {
                     loc,
                 } => {
                     let loc_ind = loc_inds.get(&loc)?;
-                    let (stack_offset, is_ref) = self.calc_var_stack_offset(var, cur_node.stack_size).unwrap();
-                    let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
+                    // let (stack_offset, is_ref) = self.calc_var_stack_offset(var, cur_node.stack_size).unwrap();
+                    // let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
 
-                    if is_ref {
-                        let init = matches!(var, LirAccessVar::Local { .. });
-                        instructions.push(Instruction::SetStackVarDeref {
-                            stack_offset,
-                            init,
-                            allow_void,
-                            loc_ind,
-                        });
-                    } else {
-                        instructions.push(Instruction::SetStackVar {
-                            stack_offset,
-                            allow_void,
-                            loc_ind,
-                        });
+                    // if is_ref {
+                    //     let init = matches!(var, LirAccessVar::Local { .. });
+                    //     instructions.push(Instruction::SetStackVarDeref {
+                    //         stack_offset,
+                    //         init,
+                    //         allow_void,
+                    //         loc_ind,
+                    //     });
+                    // } else {
+                    //     instructions.push(Instruction::SetStackVar {
+                    //         stack_offset,
+                    //         allow_void,
+                    //         loc_ind,
+                    //     });
+                    // }
+
+                    match var {
+                        LirAccessVar::Env { owner_node, slot_ind } => {
+                            let (upvalues_depth, slot_ind) =
+                                self.resolve_env_access(cur_node_ind, owner_node, slot_ind);
+                            instructions.push(Instruction::SetEnvVar {
+                                upvalues_depth: to_u16(upvalues_depth, loc, "upvalues_depth")?,
+                                slot_ind: to_u16(slot_ind, loc, "slot_ind")?,
+                                allow_void,
+                                loc_ind,
+                            });
+                        }
+                        _ => {
+                            let stack_offset = self.calc_var_stack_offset(var, cur_node.stack_size).unwrap();
+                            instructions.push(Instruction::SetStackVar {
+                                stack_offset: to_u16(stack_offset, loc, "stack_offset")?,
+                                allow_void,
+                                loc_ind,
+                            });
+                        }
                     }
                 }
                 LirNodeType::Goto {
@@ -1286,6 +1456,13 @@ impl<'a> Lir<'a> {
                     //     });
                     // };
 
+                    let label_scope_ind = self.nodes[label_node_ind].parent.unwrap();
+                    let pop_envs = self.count_exited_envs(cur_node_ind, label_scope_ind);
+
+                    for _ in 0..pop_envs {
+                        instructions.push(Instruction::PopEnv { loc_ind });
+                    }
+
                     if dif_stack_size > 0 {
                         let dif_stack_size = to_u16(dif_stack_size, loc, "stack_amount")?;
                         instructions.push(Instruction::StackPop {
@@ -1296,7 +1473,7 @@ impl<'a> Lir<'a> {
 
                     if let Some(decls) = goto_decls.get(&cur_node_ind) {
                         for &decl_var in decls {
-                            if let Some((stack_offset, is_ref)) = self.calc_var_stack_offset(decl_var, to_stack_size)
+                            if let Some(stack_offset) = self.calc_var_stack_offset(decl_var, to_stack_size)
                             {
                                 let stack_offset = to_u16(stack_offset, loc, "stack_offset")?;
                                 instructions.push(Instruction::ResultUndefined);
@@ -1316,9 +1493,9 @@ impl<'a> Lir<'a> {
                                 // }
                                 instructions.push(Instruction::SetStackVar {stack_offset, allow_void: false, loc_ind, });
 
-                                if is_ref {
-                                    instructions.push(Instruction::MakeStackVarRef { stack_offset, loc_ind, });
-                                }
+                                // if is_ref {
+                                //     instructions.push(Instruction::MakeStackVarRef { stack_offset, loc_ind, });
+                                // }
                             }
                         }
                     }
@@ -1428,7 +1605,14 @@ impl<'a> Lir<'a> {
             functions.push(BuildFunc {
                 instruct_start_pos: to_u32(start_pos, func_loc, "instruct_start_pos")?,
                 instruct_len: to_u32(instruct_len, func_loc, "instruct_len")?,
-                params_num: to_u16(func.params.len() + func.captures.len(), func_loc, "params_num")?,
+                // params_num: to_u16(func.params.len() + func.captures.len(), func_loc, "params_num")?,
+                params_num: to_u16(func.params.len(), func_loc, "params_num")?,
+                // params_num: to_u16(
+                //     func.params.len() + usize::from(func.has_env),
+                //     func_loc,
+                //     "params_num",
+                // )?,
+
                 name_ind,
             });
             instructions.append(func_instrs);
@@ -1694,9 +1878,12 @@ impl<'a> Lir<'a> {
             for (param_ind, param) in func.params.iter_mut().enumerate() {
                 param.stack_ind = params_num - param_ind - 1;
             }
-            for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
-                capture.stack_ind = params_num + capture_ind;
-            }
+            // // for (capture_ind, capture) in func.captures.iter_mut().enumerate() {
+            // //     capture.stack_ind = params_num + capture_ind;
+            // // }
+            // if func.has_env {
+            //     func.env_stack_ind = params_num;
+            // }
         }
 
         let mut entry_states: Vec<Option<StackState>> = vec![None; self.nodes.len()];
@@ -1715,8 +1902,12 @@ impl<'a> Lir<'a> {
             let init_locals = match self.nodes[entry_ind].node_type {
                 LirNodeType::Root => self.nodes[entry_ind].local_refs.len(),
                 LirNodeType::Function { func_ind, .. } => {
-                    let func = &self.funcs[func_ind];
-                    func.params.len() + func.captures.len() + self.nodes[entry_ind].local_refs.len()
+                    // let func = &self.funcs[func_ind];
+                    // // func.params.len() + func.captures.len() + self.nodes[entry_ind].local_refs.len()
+                    // func.params.len() + usize::from(func.has_env) + self.nodes[entry_ind].local_refs.len()
+
+                    self.funcs[func_ind].params.len() + self.nodes[entry_ind].local_refs.len()
+
                 }
                 _ => unreachable!(),
             };
@@ -2432,6 +2623,93 @@ impl<'a> Lir<'a> {
             LirNodeType::Block { .. } => scope_entry.total() + scope_node.local_refs.len(),
             _ => unreachable!(),
         }
+    }
+    /// Reserves 1 hidden local slot (`local_ind`) on every lexical node
+    /// that owns at least one captured variable (`slots_num > 0`).
+    pub fn init_envs(&mut self, node_env_slots: &HashMap<usize, usize>) {
+        for (&node_ind, &slots_num) in node_env_slots {
+            if slots_num > 0 {
+                let node = &mut self.nodes[node_ind];
+                // let local_ind = node.local_refs.len();
+                // node.local_refs.push(false);
+                // node.local_stack_inds.push(0);
+                node.env_slots_num = slots_num;
+                // node.env_local_ind = Some(local_ind);
+            }
+        }
+    }
+
+    // /// Finds the stack_ind and owning node_ind of the nearest active Env
+    // /// visible inside `from_node_ind` (including `from_node_ind` itself).
+    // fn find_active_env(&self, mut cur: usize) -> Option<(usize, usize)> {
+    //     loop {
+    //         let node = &self.nodes[cur];
+    //         if let Some(local_ind) = node.env_local_ind {
+    //             return Some((node.local_stack_inds[local_ind], cur));
+    //         }
+    //         if let LirNodeType::Function { func_ind, .. } = node.node_type {
+    //             let func = &self.funcs[func_ind];
+    //             if func.has_env {
+    //                 return Some((func.env_stack_ind, cur));
+    //             }
+    //         }
+    //         cur = node.parent?;
+    //     }
+    // }
+
+    // /// Finds the stack_ind of the active Env visible *outside* `node_ind`
+    // /// (used as `parent_offset` when `node_ind` creates a new Env, or when
+    // /// creating a closure at `node_ind`).
+    // fn find_parent_env_stack_ind(&self, node_ind: usize) -> Option<usize> {
+    //     let parent = self.nodes[node_ind].parent?;
+    //     self.find_active_env(parent).map(|(stack_ind, _)| stack_ind)
+    // }
+
+    /// Returns true if any strict ancestor of `node_ind` has an active `Env`
+    /// (either via `env_slots_num > 0` or an enclosing function's `has_env`).
+    fn has_parent_env(&self, mut cur: usize) -> bool {
+        while let Some(parent) = self.nodes[cur].parent {
+            let pnode = &self.nodes[parent];
+            if pnode.env_slots_num > 0 {
+                return true;
+            }
+            if let LirNodeType::Function { func_ind, .. } = pnode.node_type {
+                if self.funcs[func_ind].has_env {
+                    return true;
+                }
+            }
+            cur = parent;
+        }
+        false
+    }
+    /// Computes `(upvalues_depth, slot_ind)` from `access_node_ind` to `owner_node`
+    /// by counting intermediate lexical nodes that pushed an `Env` onto `state.envs`.
+    fn resolve_env_access(
+        &self,
+        mut cur_node: usize,
+        owner_node: usize,
+        slot_ind: usize,
+    ) -> (usize, usize) {
+        let mut upvalues_depth = 0;
+        while cur_node != owner_node {
+            if self.nodes[cur_node].env_slots_num > 0 {
+                upvalues_depth += 1;
+            }
+            cur_node = self.nodes[cur_node].parent.unwrap();
+        }
+        (upvalues_depth, slot_ind)
+    }
+    /// Counts how many `Block` nodes strictly inside `target_scope_ind`
+    /// (from `from_node_ind` up to `target_scope_ind`) allocated an `Env`.
+    fn count_exited_envs(&self, mut cur: usize, target_scope_ind: usize) -> usize {
+        let mut count = 0;
+        while cur != target_scope_ind {
+            if self.nodes[cur].env_slots_num > 0 {
+                count += 1;
+            }
+            cur = self.nodes[cur].parent.unwrap();
+        }
+        count
     }
 
 }

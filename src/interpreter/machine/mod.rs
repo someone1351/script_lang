@@ -40,6 +40,7 @@ use state::*;
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use super::super::build::*;
 use super::value::*;
@@ -166,13 +167,12 @@ impl<'a,C:CoreType> Machine<'a,C> {
         self.set_result_val(&Value::Nil);
         self.state.method_val = None;
 
-
         self.state.stack.clear();
         self.state.stack_frames.clear();
 
-
         self.state.zero_capture_closures.clear();
 
+        self.state.envs.clear();
     }
 
     //google says so
@@ -243,6 +243,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             self.state.instr_end_pos=stack_frame.ret_instr_end;
 
             self.state.method_val = stack_frame.ret_method_val;
+
+            self.state.envs.truncate(stack_frame.env_stack_len);
 
             //google says so
             if stack_frame.pop_params_num > 0 { //mine used stack_params_num
@@ -521,43 +523,177 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.set_result_val(&Value::custom_unmanaged(Vararg));
             }
 
-            Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } => {
-                let func_ind=func_ind as usize;
-                let captures_num=captures_num as usize;
+            // Instruction::ResultFunc{ lambda_ind:func_ind, captures_num } => {
+            //     let func_ind=func_ind as usize;
+            //     let captures_num=captures_num as usize;
 
-                if captures_num==0 {
-                    //google
-                    let build = self.state.cur_build.as_ref().unwrap();
+            //     if captures_num==0 {
+            //         //google
+            //         let build = self.state.cur_build.as_ref().unwrap();
+            //         let key = (build.as_ptr_usize(), func_ind);
+
+            //         let v = self.state.zero_capture_closures.entry(key)
+            //             .or_insert_with(|| Value::custom_unmanaged(Closure {
+            //                 captures: Vec::new(), build: build.clone(), func_ind,
+            //             }) ).clone();
+            //         self.set_result_val(&v);
+            //     } else {
+            //         let captures=self.stack_params_iter(captures_num).rev()
+            //             .map(|capture|capture.clone_leaf())
+            //             .collect::<Vec<_>>();
+
+            //         //google
+            //         let has_managed = captures.iter().any(|c| c.is_managed());
+
+            //         //
+            //         self.stack_pop_amount(captures_num)?;
+            //         let closure=Closure{ captures, build: self.state.cur_build.clone().unwrap(), func_ind, };
+
+
+            //         //
+            //         if !has_managed //captures_num==0
+            //         {
+            //             self.set_result_val(&Value::custom_unmanaged(closure));
+            //         } else {
+            //             let v=Value::custom_managed(closure, self.gc_scope);
+            //             self.set_result_val(&v);
+            //         }
+            //     }
+            // }
+            Instruction::ResultFunc {
+                lambda_ind: func_ind,
+                has_env,
+            } => {
+                let func_ind = func_ind as usize;
+                let build = self.state.cur_build.as_ref().unwrap();
+                if !has_env {
                     let key = (build.as_ptr_usize(), func_ind);
-
-                    let v = self.state.zero_capture_closures.entry(key)
-                        .or_insert_with(|| Value::custom_unmanaged(Closure {
-                            captures: Vec::new(), build: build.clone(), func_ind,
-                        }) ).clone();
+                    let v = self
+                        .state
+                        .zero_capture_closures
+                        .entry(key)
+                        .or_insert_with(|| {
+                            Value::custom_unmanaged(Closure {
+                                env: None,
+                                build: build.clone(),
+                                func_ind,
+                            })
+                        })
+                        .clone();
                     self.set_result_val(&v);
                 } else {
-                    let captures=self.stack_params_iter(captures_num).rev()
-                        .map(|capture|capture.clone_leaf())
-                        .collect::<Vec<_>>();
-
-                    //google
-                    let has_managed = captures.iter().any(|c| c.is_managed());
-
-                    //
-                    self.stack_pop_amount(captures_num)?;
-                    let closure=Closure{ captures, build: self.state.cur_build.clone().unwrap(), func_ind, };
-
-
-                    //
-                    if !has_managed //captures_num==0
-                    {
-                        self.set_result_val(&Value::custom_unmanaged(closure));
-                    } else {
-                        let v=Value::custom_managed(closure, self.gc_scope);
-                        self.set_result_val(&v);
-                    }
+                    let env = self
+                        .state
+                        .envs
+                        .last()
+                        .expect("ResultFunc has_env=true with empty envs")
+                        .clone();
+                    let closure = Closure {
+                        env: Some(EnvRef::Strong(env)),
+                        build: build.clone(),
+                        func_ind,
+                    };
+                    self.set_result_val(&Value::custom_unmanaged(closure));
                 }
             }
+            Instruction::MakeEnv {
+                slots_num,
+                has_parent,
+                ..
+            } => {
+                let parent = if has_parent {
+                    Some(
+                        self.state
+                            .envs
+                            .last()
+                            .expect("MakeEnv has_parent=true with empty envs")
+                            .clone(),
+                    )
+                } else {
+                    None
+                };
+                self.state.envs.push(Env::new(slots_num as usize, parent));
+            }
+            Instruction::PopEnv { .. } => {
+                self.state.envs.pop().expect("PopEnv with empty envs");
+            }
+            Instruction::GetEnvVar {
+                upvalues_depth,
+                slot_ind,
+                allow_undefined,
+                ..
+            } => {
+                let cur_env = self
+                    .state
+                    .envs
+                    .last()
+                    .expect("GetEnvVar with empty envs");
+                let target_env = cur_env.ancestor(upvalues_depth as usize);
+                let mut v = target_env.slots[slot_ind as usize]
+                    .lock()
+                    .unwrap()
+                    .clone_leaf();
+                if !allow_undefined && v.is_undefined() {
+                    return Err(MachineError::from_machine(
+                        self,
+                        MachineErrorType::GetUndefinedVar,
+                    ));
+                }
+                // Upgrade Weak(Env) -> Strong(Env) when reading a cyclic closure out of an Env slot
+                if let Some(custom) = v.get_custom() {
+                    if let Ok(closure) = custom.data_clone::<Closure>() {
+                        if matches!(closure.env, Some(EnvRef::Weak(_))) {
+                            let upgraded = closure.env.as_ref().and_then(|e| e.to_strong()).ok_or_else(
+                                || MachineError::from_machine(self, MachineErrorType::GetUndefinedVar),
+                            )?;
+                            v = Value::custom_unmanaged(Closure {
+                                env: Some(upgraded),
+                                build: closure.build,
+                                func_ind: closure.func_ind,
+                            });
+                        }
+                    }
+                }
+                self.set_result_val(&v);
+            }
+            Instruction::SetEnvVar {
+                upvalues_depth,
+                slot_ind,
+                allow_void,
+                ..
+            } => {
+                if !allow_void && self.result_val_ref().is_void() {
+                    return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
+                }
+                let mut to_val = self.result_val();
+                if to_val.is_void() && !self.result_val_ref().is_void() {
+                    return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
+                }
+                let cur_env = self
+                    .state
+                    .envs
+                    .last()
+                    .expect("SetEnvVar with empty envs");
+                let target_env = cur_env.ancestor(upvalues_depth as usize);
+
+                // Break same-scope cycles: if storing a Closure whose Strong(Env) points to `target_env`,
+                // downgrade it to Weak(Env) inside `target_env.slots`.
+                if let Some(custom) = to_val.get_custom() {
+                    if let Ok(closure) = custom.data_clone::<Closure>() {
+                        if let Some(EnvRef::Strong(ref c_env)) = closure.env {
+                            if Arc::ptr_eq(c_env, target_env) {
+                                to_val = Value::custom_unmanaged(Closure {
+                                    env: Some(EnvRef::Weak(Arc::downgrade(c_env))),
+                                    build: closure.build,
+                                    func_ind: closure.func_ind,
+                                });
+                            }
+                        }
+                    }
+                }
+                *target_env.slots[slot_ind as usize].lock().unwrap() = to_val;
+            }
+
             Instruction::StackPush{ ..} => {
 
                 let v=self.result_val();
@@ -632,60 +768,60 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
                 self.set_result_val(&v);
             }
-            Instruction::MakeStackVarRef{ stack_offset, ..} => {
+            // Instruction::MakeStackVarRef{ stack_offset, ..} => {
 
-                let stack_offset=stack_offset as usize;
-                // let v = self.copy_val()?.clone_leaf(); //why copy?
-                let v=self.get_stack_offset_val(stack_offset)?.clone_leaf();
-                let v2=Value::custom_managed_mut(v, self.gc_scope);
-                self.set_stack_offset_val(stack_offset, v2)?;
-            }
-            Instruction::SetStackVarDeref{ stack_offset, init, allow_void, ..} => {
+            //     let stack_offset=stack_offset as usize;
+            //     // let v = self.copy_val()?.clone_leaf(); //why copy?
+            //     let v=self.get_stack_offset_val(stack_offset)?.clone_leaf();
+            //     let v2=Value::custom_managed_mut(v, self.gc_scope);
+            //     self.set_stack_offset_val(stack_offset, v2)?;
+            // }
+            // Instruction::SetStackVarDeref{ stack_offset, init, allow_void, ..} => {
 
-                let stack_offset=stack_offset as usize;
-                // let result_val=self.result_val();
+            //     let stack_offset=stack_offset as usize;
+            //     // let result_val=self.result_val();
 
-                //
-                if !allow_void && self.result_val_ref().is_void() {
-                    return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
-                }
+            //     //
+            //     if !allow_void && self.result_val_ref().is_void() {
+            //         return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
+            //     }
 
-                //
-                // let to_val=self.copy_val(self.result_val())?; //.clone_leaf() //why copy ? because sets always copy?
-                let to_val=self.result_val();
+            //     //
+            //     // let to_val=self.copy_val(self.result_val())?; //.clone_leaf() //why copy ? because sets always copy?
+            //     let to_val=self.result_val();
 
-                if to_val.is_void() && !self.result_val_ref().is_void()  {
-                    return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
-                }
+            //     if to_val.is_void() && !self.result_val_ref().is_void()  {
+            //         return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
+            //     }
 
-                //
-                let custom=self.get_stack_offset_val(stack_offset)?.as_custom();
+            //     //
+            //     let custom=self.get_stack_offset_val(stack_offset)?.as_custom();
 
-                custom.with_data_mut_ext(|data:&mut Value|{
-                    if !init && data.is_undefined() {
-                        Err(MachineError::from_machine(self, MachineErrorType::SetUndefinedVar ))
-                    } else {
-                        *data=to_val;
-                        Ok(())
-                    }
-                }).map_err(|e| e.with_machine(self))?;
-            }
-            Instruction::GetStackVarDeref{ stack_offset, allow_undefined, ..} => {
+            //     custom.with_data_mut_ext(|data:&mut Value|{
+            //         if !init && data.is_undefined() {
+            //             Err(MachineError::from_machine(self, MachineErrorType::SetUndefinedVar ))
+            //         } else {
+            //             *data=to_val;
+            //             Ok(())
+            //         }
+            //     }).map_err(|e| e.with_machine(self))?;
+            // }
+            // Instruction::GetStackVarDeref{ stack_offset, allow_undefined, ..} => {
 
-                let stack_offset=stack_offset as usize;
-                let custom=self.get_stack_offset_val(stack_offset)?.as_custom();
+            //     let stack_offset=stack_offset as usize;
+            //     let custom=self.get_stack_offset_val(stack_offset)?.as_custom();
 
-                custom.with_data_ref_ext(|data:& Value|{
-                    if !allow_undefined && data.is_undefined() {
-                        return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar ));
-                    }
+            //     custom.with_data_ref_ext(|data:& Value|{
+            //         if !allow_undefined && data.is_undefined() {
+            //             return Err(MachineError::from_machine(self, MachineErrorType::GetUndefinedVar ));
+            //         }
 
-                    // let v=self.copy_val(data.clone_leaf())?; //leaf, to skip incr root count //why copy?
-                    let v=data.clone_leaf();
-                    self.set_result_val(&v);
-                    Ok(())
-                }).map_err(|e| e.with_machine(self))?;
-            }
+            //         // let v=self.copy_val(data.clone_leaf())?; //leaf, to skip incr root count //why copy?
+            //         let v=data.clone_leaf();
+            //         self.set_result_val(&v);
+            //         Ok(())
+            //     }).map_err(|e| e.with_machine(self))?;
+            // }
 
             Instruction::GetConst{symbol_ind,allow_undefined, ..} => {
 
@@ -751,6 +887,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     ret_method_val: self.state.method_val.take(),
                     copy_writeback_stack_ind: None,
                     restore_result_val: None,
+
+                    env_stack_len: self.state.envs.len(),
                 });
 
                 self.state.cur_build = Some(include_build);
@@ -1115,6 +1253,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             ret_method_val: self.state.method_val.take(), //google
             copy_writeback_stack_ind: None, //google
             restore_result_val: None, //google
+
+            env_stack_len: self.state.envs.len(),
         });
 
         //
@@ -1367,9 +1507,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
         };
 
         //
-        if // !v.is_custom::<Closure>()
-            !custom.is_type::<Closure>() //google
-        {
+        if !custom.is_type::<Closure>() { //google
             return Err(MachineError::from_machine(self,  MachineErrorType::ValueNotAFunc(v.type_string()) ));
         }
 
@@ -1384,16 +1522,27 @@ impl<'a,C:CoreType> Machine<'a,C> {
         // }
 
         //google
-        let (func_build, func_ind, captures_num) = custom.with_data_ref_ext(|data: &Closure| {
-            for x in data.captures.iter() {
-                self.push_stack_val(x.clone_root())?;
-            }
+        let (func_build, func_ind, env) = custom.with_data_ref_ext(|data: &Closure| {
+            // for x in data.captures.iter() {
+            //     self.push_stack_val(x.clone_root())?;
+            // }
 
-            Ok::<_, MachineError>((data.build.clone(), data.func_ind, data.captures.len()))
+            // Ok::<_, MachineError>((data.build.clone(), data.func_ind, data.captures.len()))
+
+            let env = match &data.env {
+                Some(env_ref) => Some(
+                    env_ref.as_strong_arc().ok_or_else(|| MachineError::from_machine(self, MachineErrorType::GetUndefinedVar))?,
+                ),
+                None => None,
+            };
+            Ok::<_, MachineError>((data.build.clone(), data.func_ind, env))
         }).map_err(|e| e.with_machine(self))?;
 
         //
-        self.inner_call_build_func(params_num, captures_num, func_build, func_ind, finish,pop_params,call_name, is_tail)?; //google says so
+        self.inner_call_build_func(params_num,
+            // captures_num,
+            env,
+            func_build, func_ind, finish,pop_params,call_name, is_tail)?; //google says so
 
         //
         Ok(())
@@ -1437,7 +1586,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
             }
             MethodType::BuildFunc { build } if allow_build_func => {
                 let name=Some(entry.name.clone());
-                self.inner_call_build_func(params_num, 0, build.clone(), 0, finish,pop_params,name,is_tail,)?;
+                self.inner_call_build_func(params_num, None, build.clone(), 0, finish,pop_params,name,is_tail,)?;
                 Ok(None)
             }
             MethodType::BuildFunc { .. } => {
@@ -1468,7 +1617,11 @@ impl<'a,C:CoreType> Machine<'a,C> {
     }
 
     //in inner_call_vm_method_entry(), inner_call_value()
-    fn inner_call_build_func(&mut self, params_num:usize, captures_num :usize, build:BuildVal, func_ind:usize,finish:bool,
+    fn inner_call_build_func(&mut self,
+        params_num:usize,
+        // captures_num :usize,
+        env: Option<Arc<Env>>,
+        build:BuildVal, func_ind:usize,finish:bool,
         pop_params: bool, //google says so
         call_name: Option<StringVal>, //google says so
         // call_name_ind: Option<usize>,
@@ -1476,7 +1629,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
     ) -> Result<(),MachineError> {
         //
         // let call_name=call_name_ind.map(|call_name_ind|build.symbols[call_name_ind as usize].clone());
-        let stack_params_num=params_num+captures_num;
+        // let stack_params_num=params_num+captures_num;
+        let stack_params_num = params_num;
         let stack_params_start=self.state.stack.len()-stack_params_num; //todo error check?
         let func = build.functions.get(func_ind).unwrap();
 
@@ -1510,7 +1664,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
         // let pop_params_num = if pop_params {stack_params_num + dif} else {captures_num + dif};
 
         let new_stack_params_num = stack_params_num + dif;
-        let pop_params_num = if pop_params {new_stack_params_num} else {captures_num + dif};
+        // let pop_params_num = if pop_params {new_stack_params_num} else {captures_num + dif};
+        let pop_params_num = if pop_params {new_stack_params_num} else {dif};
 
         //
         // let new_stack_params_num = if stack_params_num < func_params_num {func_params_num} else {stack_params_num};
@@ -1519,12 +1674,15 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let can_tail_reuse = is_tail && self.state.stack_frames.last().is_some_and(|f| if let FrameInfo::BuildFunc{..}=&f.info{true}else{false});
 
         //
-        let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,captures_num,};
+        // let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,captures_num,};
+        let has_env = env.is_some();
+        let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,has_env,};
 
         //
         if can_tail_reuse {
             let old_start = self.state.stack_frames.last().unwrap().stack_params_start;
             self.state.stack.drain(old_start..stack_params_start);
+
             self.gc_scope.remove_norefs();
 
             let frame = self.state.stack_frames.last_mut().unwrap();
@@ -1534,7 +1692,21 @@ impl<'a,C:CoreType> Machine<'a,C> {
             frame.info = frame_info;
 
             self.state.method_val = None;
+
+            //
+            let base_env_len = frame.env_stack_len;
+            // Truncate the caller's active Envs BEFORE pushing the tail-callee's Env
+            self.state.envs.truncate(base_env_len);
+            if let Some(env_arc) = env {
+                self.state.envs.push(env_arc);
+            }
         } else {
+            let env_stack_len = self.state.envs.len();
+
+            if let Some(env_arc) = env {
+                self.state.envs.push(env_arc);
+            }
+
             self.state.stack_frames.push(StackFrame {
                 ret_build: self.state.cur_build.clone(),
                 ret_instr_ind: self.state.instr_pos + (if finish { 0 } else { 1 }),
@@ -1550,6 +1722,9 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 ret_method_val: self.state.method_val.take(),
                 copy_writeback_stack_ind: None,
                 restore_result_val: None,
+
+                // env_stack_len: self.state.envs.len(),
+                env_stack_len,
             });
         }
 
@@ -1609,35 +1784,44 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     call_name,
                     build,
                     func_ind,
-                    captures_num,
+                    // captures_num,
+                    has_env,
+
                 } => {
                     let def_name = build.functions.get(*func_ind)
                         .and_then(|f| f.name_ind).and_then(|i| build.symbol(i as usize));
                     let func_display = Self::format_func_name(def_name, call_name.as_ref());
 
                     let end = frame.stack_params_start + frame.stack_params_num;
-                    let split = end.saturating_sub(*captures_num);
+                    // let split = end.saturating_sub(*captures_num);
+
+                    // // User parameters sit in reverse push order at [stack_params_start .. split]
+                    // let params = self.state.stack[frame.stack_params_start..split]
+                    //     .iter()
+                    //     .rev()
+                    //     .map(|v| v.type_string())
+                    //     .collect::<Vec<_>>()
+                    //     .join(", ");
 
                     // User parameters sit in reverse push order at [stack_params_start .. split]
-                    let params = self.state.stack[frame.stack_params_start..split]
-                        .iter()
-                        .rev()
+                    let params = self.state.stack[frame.stack_params_start..end].iter().rev()
                         .map(|v| v.type_string())
-                        .collect::<Vec<_>>()
-                        .join(", ");
+                        .collect::<Vec<_>>().join(", ");
 
-                    // Captured variables sit in reverse push order at [split .. end]
-                    let captures = if *captures_num == 0 {
-                        String::new()
-                    } else {
-                        let cap_str = self.state.stack[split..end]
-                            .iter()
-                            .rev()
-                            .map(|v| v.type_string())
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        format!("[{cap_str}]")
-                    };
+                    let env_tag = if *has_env { "[env]" } else { "" };
+
+                    // // Captured variables sit in reverse push order at [split .. end]
+                    // let captures = if *captures_num == 0 {
+                    //     String::new()
+                    // } else {
+                    //     let cap_str = self.state.stack[split..end]
+                    //         .iter()
+                    //         .rev()
+                    //         .map(|v| v.type_string())
+                    //         .collect::<Vec<_>>()
+                    //         .join(", ");
+                    //     format!("[{cap_str}]")
+                    // };
 
                     let path = build
                         .path
@@ -1655,7 +1839,7 @@ impl<'a,C:CoreType> Machine<'a,C> {
 
 
                     eprint!(
-                        "\tBuildFunc({path:?},{func_ind},{instr_rel_ind}/{instr_rel_len}) :: {func_display}({params}){captures}"
+                        "\tBuildFunc({path:?},{func_ind},{instr_rel_ind}/{instr_rel_len}) :: {func_display}({params}){env_tag}" //{captures}
                     );
 
                     if let Some(loc) = loc {

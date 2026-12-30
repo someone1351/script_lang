@@ -5,6 +5,7 @@
 /src?*/
 #/del/
 #*.txt
+/concat/
 concat*.txt
 #.gitignore
 Cargo.lock

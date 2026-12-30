@@ -1,6 +1,6 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
-use crate::{interpreter::machine::StackFrame, BuildVal, CoreType, GcScope, LibScope, Machine, StringVal, Value};
+use crate::{interpreter::machine::StackFrame, BuildVal, CoreType, Env, GcScope, LibScope, Machine, StringVal, Value};
 
 
 #[derive(Debug, Clone)]
@@ -22,6 +22,7 @@ pub struct MachineState {
     pub(super) error_state: bool,
     pub(super) zero_capture_closures: HashMap<(usize, usize), Value>,
     pub stack_limit: usize,
+    pub(super) envs: Vec<Arc<Env>>
     // pub instr_limit: Option<usize>,
 }
 
@@ -38,7 +39,9 @@ impl Default for MachineState {
             error_state: false,
             zero_capture_closures: HashMap::new(),
             stack_limit: 1024,
+            envs: Default::default(),
             // instr_limit: None,
+
         }
     }
 }

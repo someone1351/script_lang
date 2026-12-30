@@ -7,7 +7,7 @@ use crate::compiler::ast::{
 use crate::build::{JmpCond, Loc};
 
 use crate::compiler::lir::error::LirError;
-use crate::compiler::lir::{Lir, LirAccessVar, LirCapture};
+use crate::compiler::lir::{Lir, LirAccessVar};
 
 
 mod error;
@@ -115,10 +115,10 @@ fn lower_ast_seq<'a>(
     for (i, expr) in exprs.iter().enumerate() {
         match expr {
             AstExpr::VarDecl { name, init, loc } => {
-                let no_writeback = init
-                    .as_ref()
-                    .map(|e| matches!(e.as_ref(), AstExpr::Array(_, _) | AstExpr::Dict(_, _)))
-                    .unwrap_or(false);
+                // let no_writeback = init
+                //     .as_ref()
+                //     .map(|e| matches!(e.as_ref(), AstExpr::Array(_, _) | AstExpr::Dict(_, _)))
+                //     .unwrap_or(false);
 
                 let init_hir = if let Some(x)=init {
                     Some(Box::new(lower_ast_expr(x, ctx)?))
@@ -127,7 +127,10 @@ fn lower_ast_seq<'a>(
                 };
 
                 let id = ctx.insert_var(name);
-                out.push(HirExpr::VarDecl {id,name,init: init_hir,no_writeback,loc: *loc,});
+                out.push(HirExpr::VarDecl {id,name,init: init_hir,
+                    // no_writeback,
+                    loc: *loc,
+                });
             }
             AstExpr::Func {name,params,variadic,body,loc,} => {
                 let var_id = pre_vars.get(&i).copied().or_else(|| name.map(|n| ctx.insert_var(n)));
@@ -296,10 +299,10 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
         }
 
         AstExpr::VarDecl { name, init, loc } => {
-            let no_writeback = init
-                .as_ref()
-                .map(|e| matches!(e.as_ref(), AstExpr::Array(_, _) | AstExpr::Dict(_, _)))
-                .unwrap_or(false);
+            // let no_writeback = init
+            //     .as_ref()
+            //     .map(|e| matches!(e.as_ref(), AstExpr::Array(_, _) | AstExpr::Dict(_, _)))
+            //     .unwrap_or(false);
             let init_hir = match init {
                 Some(e) => Some(Box::new(lower_ast_expr(e, ctx)?)),
                 None => None,
@@ -309,7 +312,7 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                 id,
                 name,
                 init: init_hir,
-                no_writeback,
+                // no_writeback,
                 loc: *loc,
             })
         }
@@ -451,14 +454,14 @@ fn lower_ast_expr<'a>(expr: &AstExpr<'a>, ctx: &mut AstToHirCtx<'a>) -> Result<H
                         id: limit_id,
                         name: "$for_limit",
                         init: Some(Box::new(to_hir)),
-                        no_writeback: false,
+                        // no_writeback: false,
                         loc: *loc,
                     },
                     HirExpr::VarDecl {
                         id: var_id,
                         name: var,
                         init: Some(Box::new(from_hir)),
-                        no_writeback: false,
+                        // no_writeback: false,
                         loc: *loc,
                     },
                     HirExpr::Loop {
@@ -806,11 +809,16 @@ struct HirToLirCtx<'a> {
     var_access: HashMap<VarId, LirAccessVar<'a>>,
     // next_synth_label: usize,
     // scope_to_lir_node: Vec<usize>,
+    next_scope_id: usize,
+    scope_to_lir_node: HashMap<ScopeId, usize>,
 }
 
 impl<'a> HirToLirCtx<'a> {
     fn new(resolution: HirResolution) -> Self {
         // let next_synth_label = resolution.next_label_id;
+
+        let mut scope_to_lir_node = HashMap::new();
+        scope_to_lir_node.insert(ScopeId(0), 0); // Root scope -> Lir node 0
 
         Self {
             resolution,
@@ -819,9 +827,17 @@ impl<'a> HirToLirCtx<'a> {
             // // scope_to_lir_node: vec![0],
 
             // next_synth_label,
+            next_scope_id: 1,
+            scope_to_lir_node,
         }
     }
 
+    fn record_scope(&mut self, lir_node_ind: usize) -> ScopeId {
+        let id = ScopeId(self.next_scope_id);
+        self.next_scope_id += 1;
+        self.scope_to_lir_node.insert(id, lir_node_ind);
+        id
+    }
     fn alloc_synth_label(&mut self) -> usize {
         // let id = self.next_synth_label;
         // // self.next_synth_label -= 1;
@@ -831,9 +847,9 @@ impl<'a> HirToLirCtx<'a> {
         id
     }
 
-    fn var_is_ref(&self, id: VarId) -> bool {
-        self.resolution.vars.get(&id).is_some_and(|v| v.is_ref)
-    }
+    // fn var_is_ref(&self, id: VarId) -> bool {
+    //     self.resolution.vars.get(&id).is_some_and(|v| v.is_ref)
+    // }
 
     fn lookup_var_access(&self, id: VarId) -> LirAccessVar<'a> {
         self.var_access[&id]
@@ -843,6 +859,30 @@ impl<'a> HirToLirCtx<'a> {
     //     lir.block_start(label, loc);
     //     self.scope_to_lir_node.push(lir.body_node_ind);
     // }
+
+    fn bind_var(&mut self, id: VarId, lir: &mut Lir<'a>, loc: Loc) -> LirAccessVar<'a> {
+        match self.resolution.vars[&id].storage {
+            // VarStorage::Env { owner_node, slot_ind } => {
+            //     let access = LirAccessVar::Env { owner_node, slot_ind };
+            //     self.var_access.insert(id, access);
+            //     access
+            // }
+            VarStorage::Env { owner_scope, slot_ind } => {
+                let owner_node = self.scope_to_lir_node[&owner_scope];
+                let access = LirAccessVar::Env { owner_node, slot_ind };
+                self.var_access.insert(id, access);
+                access
+            }
+
+            VarStorage::Local { .. } => {
+                let access = lir.decl_local(false, loc);
+                self.var_access.insert(id, access);
+                access
+            }
+            _ => unreachable!(),
+        }
+    }
+
 }
 
 fn predeclare_hir_seq<'a>(
@@ -853,14 +893,22 @@ fn predeclare_hir_seq<'a>(
     for expr in exprs {
         if let HirExpr::Func { var_id: Some(id), loc, .. } = expr {
             if !ctx.var_access.contains_key(id) {
-                let is_ref = ctx.var_is_ref(*id);
-                let access = lir.decl_local(is_ref,*loc);
+                // let is_ref = ctx.var_is_ref(*id);
+                // let access = lir.decl_local(is_ref,*loc);
+                let access = ctx.bind_var(*id, lir, *loc);
+
                 debug_assert_eq!(
                     access,
                     match ctx.resolution.vars[&id].storage {
-                        VarStorage::Local { node_ind, local_ind } => LirAccessVar::Local {
-                            node_ind, //: ctx.scope_to_lir_node[node_ind],
+                        VarStorage::Local { local_ind,.. } => LirAccessVar::Local {
+                            // node_ind, //: ctx.scope_to_lir_node[node_ind],
+                            node_ind: lir.body_node_ind,
                             local_ind,
+                        },
+                        // VarStorage::Env{ owner_node, slot_ind } => LirAccessVar::Env { owner_node, slot_ind, },
+                        VarStorage::Env { owner_scope, slot_ind } => LirAccessVar::Env {
+                            owner_node: ctx.scope_to_lir_node[&owner_scope],
+                            slot_ind,
                         },
                         other => panic!("expected Local storage for {:?}, got {:?}", id, other),
                     },
@@ -893,7 +941,15 @@ fn lower_hir_seq<'a>(
 pub fn lower_hir_to_lir<'a>(exprs: &'a [HirExpr<'a>], lir: &mut Lir<'a>) -> Result<(), HirError> {
     let resolution = resolve_hir(exprs);
     let mut ctx = HirToLirCtx::new(resolution);
-    lower_hir_seq(exprs, lir, &mut ctx)
+    lower_hir_seq(exprs, lir, &mut ctx)?;
+    // lir.init_envs(&ctx.resolution.node_env_slots);
+
+    let lir_node_env_slots: HashMap<usize, usize> = ctx.resolution.node_env_slots.iter()
+        .map(|(scope_id, &slots)| (ctx.scope_to_lir_node[scope_id], slots))
+        .collect();
+    lir.init_envs(&lir_node_env_slots);
+
+    Ok(())
 }
 
 
@@ -1102,14 +1158,25 @@ fn lower_hir_expr<'a>(
             lir.get_var(LirAccessVar::Const{name}, *allow_undefined, *loc);
         }
         HirExpr::VarDecl {id,init,loc,..} => {
-            let is_ref = ctx.var_is_ref(*id);
-            let access = lir.decl_local(is_ref,*loc);
+            // let is_ref = ctx.var_is_ref(*id);
+            // let access = lir.decl_local(is_ref,*loc);
+            let access = ctx.bind_var(*id, lir, *loc);
+
             debug_assert_eq!(
                 access,
                 match ctx.resolution.vars[&id].storage {
-                    VarStorage::Local { node_ind, local_ind } => LirAccessVar::Local {
-                        node_ind, //: ctx.scope_to_lir_node[node_ind],
+                    VarStorage::Local { local_ind,.. } => LirAccessVar::Local {
+                        // node_ind, //: ctx.scope_to_lir_node[node_ind],
+                        node_ind: lir.body_node_ind,
                         local_ind,
+                    },
+                    // VarStorage::Env { owner_node, slot_ind } => LirAccessVar::Env {
+                    //     owner_node,
+                    //     slot_ind,
+                    // },
+                    VarStorage::Env { owner_scope, slot_ind } => LirAccessVar::Env {
+                        owner_node: ctx.scope_to_lir_node[&owner_scope],
+                         slot_ind,
                     },
                     other => panic!("expected Local storage for {:?}, got {:?}", id, other),
                 },
@@ -1341,14 +1408,18 @@ fn lower_hir_expr<'a>(
         }
         HirExpr::Block(stmts, loc) => {
             lir.block_start(None, *loc);
+            ctx.record_scope(lir.body_node_ind);
             lower_hir_seq(stmts, lir, ctx)?;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         HirExpr::IfChain {branches,else_body,loc,} => {
             lir.block_start(None, *loc);
+            ctx.record_scope(lir.body_node_ind);
 
             for (cond, body) in branches {
                 lir.block_start(None, *loc);
+                ctx.record_scope(lir.body_node_ind);
+
                 lower_hir_expr(cond, lir, ctx)?;
                 lir.to_block_end(JmpCond::False, 0, None,0,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
                 lower_hir_seq(body, lir, ctx)?;
@@ -1366,12 +1437,15 @@ fn lower_hir_expr<'a>(
         }
         HirExpr::Loop { body, step, loc } => {
             lir.block_start(None, *loc);
+            ctx.record_scope(lir.body_node_ind);
 
             let r_val = lir.alloc_temp();
             lir.result_void();
             lir.set_var(r_val, true, *loc);
             lir.block_start(Some("loop"), *loc);
+            ctx.record_scope(lir.body_node_ind);
             lir.block_start(Some("continue"), *loc);
+            ctx.record_scope(lir.body_node_ind);
 
             lir.result_void();
             lower_hir_seq(body, lir, ctx)?;
@@ -1440,48 +1514,81 @@ fn lower_hir_expr<'a>(
             let func_ind = lir.funcs.len();
             let resolved_func = &ctx.resolution.funcs[func_ind];
 
-            let in_params: Vec<(&'a str, bool)> = params.iter().enumerate().map(|(i, &(_, pname))| {
-                let is_ref = resolved_func.param_is_ref.get(i).copied().unwrap_or(false);
-                (pname, is_ref)
-            }).collect();
+            // let in_params: Vec<(&'a str, bool)> = params.iter().enumerate().map(|(i, &(_, pname))| {
+            //     // let is_ref = resolved_func.param_is_ref.get(i).copied().unwrap_or(false);
+            //     let is_ref=false;
+            //     (pname, is_ref)
+            // }).collect();
+            let in_params: Vec<&'a str> = params.iter().map(|&(_, pname)|pname).collect();
+            // let captures: Vec<LirCapture<'a>> = resolved_func.capture_vars.iter()
+            //     .zip(resolved_func.captures.iter())
+            //             .map(|(&cap_var_id, cap)| LirCapture {
+            //         var: ctx.var_access[&cap_var_id],
+            //         stack_ind: 0,
+            //         is_ref: cap.is_ref,
+            //     }
+            // ).collect();
 
-            let captures: Vec<LirCapture<'a>> = resolved_func.capture_vars.iter()
-                .zip(resolved_func.captures.iter())
-                        .map(|(&cap_var_id, cap)| LirCapture {
-                    var: ctx.var_access[&cap_var_id],
-                    stack_ind: 0,
-                    is_ref: cap.is_ref,
-                }
-            ).collect();
+            let has_env=resolved_func.has_env;
 
-            let actual_func_ind = lir.func_start(in_params, captures, *variadic, *name, *loc)
+            let actual_func_ind = lir.func_start(in_params,
+                // captures
+                has_env
+                , *variadic, *name, *loc)
                 .map_err(|e| HirError::from_lir(*loc, e))?;
 
             debug_assert_eq!(actual_func_ind, func_ind);
+            ctx.record_scope(lir.body_node_ind) ;
 
             //
             lir.block_start(Some("func"), *loc);
+            ctx.record_scope(lir.body_node_ind);
             let mut prev_bindings: Vec<(VarId, Option<LirAccessVar<'a>>)> = Vec::new();
 
-            for (capture_ind, &capture_var_id) in resolved_func.capture_vars.iter().enumerate() {
-                let capture_access_var=LirAccessVar::Capture {func_ind,capture_ind,};
-                let prev = ctx.var_access.insert(capture_var_id,capture_access_var);
-                prev_bindings.push((capture_var_id, prev));
-            }
+            // for (capture_ind, &capture_var_id) in resolved_func.capture_vars.iter().enumerate() {
+            //     let capture_access_var=LirAccessVar::Capture {func_ind,capture_ind,};
+            //     let prev = ctx.var_access.insert(capture_var_id,capture_access_var);
+            //     prev_bindings.push((capture_var_id, prev));
+            // }
 
             let non_var_len = if *variadic && !params.is_empty() {params.len() - 1} else {params.len()};
 
             for (param_ind, &(param_var_id, _)) in params[..non_var_len].iter().enumerate() {
-                let param_access_var=LirAccessVar::Param {func_ind,param_ind,};
-                let prev = ctx.var_access.insert(param_var_id,param_access_var);
+                let param_access=LirAccessVar::Param {func_ind,param_ind,};
+
+                //
+                let binding = match ctx.resolution.vars[&param_var_id].storage {
+                    // VarStorage::Env { owner_node, slot_ind } => {
+                    //     let env_access = LirAccessVar::Env { owner_node, slot_ind };
+                    //     lir.get_var(param_access, false, *loc);
+                    //     lir.set_var(env_access, false, *loc);
+                    //     env_access
+                    // }
+                    VarStorage::Env { owner_scope, slot_ind } => {
+                        let env_access = LirAccessVar::Env {
+                            owner_node: ctx.scope_to_lir_node[&owner_scope],
+                            slot_ind,
+                        };
+                        lir.get_var(param_access, false, *loc);
+                        lir.set_var(env_access, false, *loc);
+                        env_access
+                    }
+                    _ => param_access,
+                };
+
+                //
+                // let prev = ctx.var_access.insert(param_var_id,param_access_var);
+                let prev = ctx.var_access.insert(param_var_id,binding);
                 prev_bindings.push((param_var_id, prev));
             }
 
             if *variadic {
                 if let Some(&(vararg_pid, _)) = params.last() {
-                    let is_ref = ctx.var_is_ref(vararg_pid);
+                    // let is_ref = ctx.var_is_ref(vararg_pid);
                     lir.result_vararg();
-                    let access = lir.decl_local(is_ref,*loc);
+                    // let access = lir.decl_local(is_ref,*loc);
+
+                    let access = ctx.bind_var(vararg_pid, lir, *loc);
 
                     lir.set_var(access, false, *loc);
                     let prev = ctx.var_access.insert(vararg_pid, access);
@@ -1506,23 +1613,25 @@ fn lower_hir_expr<'a>(
                 let access = if let Some(&existing) = ctx.var_access.get(id) {
                     existing
                 } else {
-                    let is_ref = ctx.var_is_ref(*id);
-                    let access = lir.decl_local(is_ref,*loc);
-                    debug_assert_eq!(
-                        access,
-                        match ctx.resolution.vars[&id].storage {
-                            VarStorage::Local { node_ind, local_ind } => LirAccessVar::Local {
-                                node_ind, //: ctx.scope_to_lir_node[node_ind],
-                                local_ind,
-                            },
-                            other => panic!("expected Local storage for {:?}, got {:?}", id, other),
-                        },
-                        "node_ind/local_ind mismatch for {:?}",
-                        id,
-                    );
-                    // ctx.scope_to_lir_node.push(lir.body_node_ind);
-                    ctx.var_access.insert(*id, access);
-                    access
+                    // let is_ref = ctx.var_is_ref(*id);
+                    // let access = lir.decl_local(is_ref,*loc);
+                    // debug_assert_eq!(
+                    //     access,
+                    //     match ctx.resolution.vars[&id].storage {
+                    //         VarStorage::Local { node_ind, local_ind } => LirAccessVar::Local {
+                    //             node_ind, //: ctx.scope_to_lir_node[node_ind],
+                    //             local_ind,
+                    //         },
+                    //         other => panic!("expected Local storage for {:?}, got {:?}", id, other),
+                    //     },
+                    //     "node_ind/local_ind mismatch for {:?}",
+                    //     id,
+                    // );
+                    // // ctx.scope_to_lir_node.push(lir.body_node_ind);
+                    // ctx.var_access.insert(*id, access);
+                    // access
+
+                    ctx.bind_var(*id, lir, *loc)
                 };
 
                 lir.set_var(access, false, *loc);

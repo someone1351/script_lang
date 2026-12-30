@@ -36,6 +36,9 @@ pub struct LirNode<'a> {
 
     pub depth : usize,
     // pub loc : Loc,
+
+    pub env_slots_num: usize,
+    // pub env_local_ind: Option<usize>,
 }
 
 impl<'a> LirNode<'a> {
@@ -69,6 +72,9 @@ impl<'a> LirNode<'a> {
             // stack_size : 0,
             // relative_stack_var_size : 0,
             // relative_stack_push_size : 0,
+
+            env_slots_num: 0,
+            // env_local_ind: None,
         }
     }
 }

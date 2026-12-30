@@ -212,9 +212,15 @@ impl Build {
         let loc_ind = match self.instructions.get(instr_pos)? {
             Instruction::Include { loc_ind, .. }
             | Instruction::Jmp { loc_ind, .. }
-            | Instruction::MakeStackVarRef { loc_ind, .. }
-            | Instruction::SetStackVarDeref { loc_ind, .. }
-            | Instruction::GetStackVarDeref { loc_ind, .. }
+            // | Instruction::MakeStackVarRef { loc_ind, .. }
+            // | Instruction::SetStackVarDeref { loc_ind, .. }
+            // | Instruction::GetStackVarDeref { loc_ind, .. }
+
+            | Instruction::MakeEnv { loc_ind, .. }
+            | Instruction::SetEnvVar { loc_ind, .. }
+            | Instruction::GetEnvVar { loc_ind, .. }
+            | Instruction::PopEnv { loc_ind }
+
             | Instruction::SetStackVar { loc_ind, .. }
             | Instruction::GetStackVar { loc_ind, .. }
             | Instruction::StackPush { loc_ind }

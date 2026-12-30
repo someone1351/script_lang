@@ -35,7 +35,7 @@ pub enum HirExpr<'a> {
         id: VarId,
         name: &'a str,
         init: Option<Box<HirExpr<'a>>>,
-        no_writeback: bool,
+        // no_writeback: bool,
         loc: Loc,
     },
     SetLocal {
