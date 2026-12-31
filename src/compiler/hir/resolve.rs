@@ -1,7 +1,13 @@
 use super::{HirAccessStep, HirExpr, VarId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct CompId {
+    pub scope: ScopeId,
+    pub comp_ind: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash,PartialOrd, Ord)]
 pub struct ScopeId(pub usize);
 
 
@@ -13,7 +19,8 @@ pub enum VarStorage {
 
     // Variable lives in an Env allocated at `owner_node` at `slot_ind`.
     // (When accessed from `cur_node`, `upvalues_depth` is computed via `HirResolution::upvalues_depth`)
-    Env { owner_scope: ScopeId, slot_ind: usize },
+
+    Env { owner_scope: ScopeId, comp_ind: usize, slot_ind: usize },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -26,8 +33,9 @@ pub struct ResolvedVar {
 
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedFunc {
-    // True if this function accesses ANY variable from an outer Env (i.e., needs an incoming Env slot)
-    pub has_env: bool,
+    /// Source `env_ind`s in the enclosing frame's active `Env` stack
+    /// needed to populate `Closure.envs` at `ResultFunc`.
+    pub capture_env_inds: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -35,7 +43,11 @@ pub struct HirResolution {
     pub vars: HashMap<VarId, ResolvedVar>,
     pub funcs: Vec<ResolvedFunc>,
     pub next_label_id: usize,
-    pub node_env_slots: HashMap<ScopeId, usize>,
+
+    /// For each `ScopeId`, ordered list of component slot counts (`comp_ind -> slots_num`).
+    pub scope_env_comps: HashMap<ScopeId, Vec<usize>>,
+    /// Maps `(accessing_scope, owner_scope, comp_ind)` -> flat `env_ind` in that frame's `state.envs`.
+    pub env_indices: HashMap<(ScopeId, ScopeId, usize), usize>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -55,7 +67,10 @@ struct VarMeta {
 
 struct FuncState {
     func_ind: usize,
-    has_env: bool,
+    enclosing_scope: ScopeId,
+    body_scope: ScopeId,
+    parent_func: Option<usize>,
+    direct_captures: HashSet<VarId>,
 }
 
 struct ResolveCtx {
@@ -67,6 +82,8 @@ struct ResolveCtx {
     next_scope_id: usize,
     scope_stack: Vec<ScopeId>,
     scope_local_vars: HashMap<ScopeId, Vec<Option<VarId>>>,
+    scope_parent: HashMap<ScopeId, ScopeId>,
+    scope_func: HashMap<ScopeId, Option<usize>>,
 }
 
 impl ResolveCtx {
@@ -74,16 +91,24 @@ impl ResolveCtx {
         let mut scope_local_vars = HashMap::new();
         scope_local_vars.insert(ScopeId(0), Vec::new());
 
+        let mut scope_func = HashMap::new();
+        scope_func.insert(ScopeId(0), None);
+
         Self {
             vars: HashMap::new(),
             func_stack: Vec::new(),
             finished_funcs: Vec::new(),
             next_func_ind: 0,
+            next_label_id: 0,
             next_scope_id: 1,
             scope_stack: vec![ScopeId(0)],
             scope_local_vars,
-            next_label_id: 0,
+            scope_parent: HashMap::new(),
+            scope_func,
         }
+    }
+    fn cur_func(&self) -> Option<usize> {
+        self.func_stack.last().map(|f| f.func_ind)
     }
 
     fn cur_scope(&self) -> ScopeId {
@@ -91,11 +116,16 @@ impl ResolveCtx {
     }
 
     fn push_scope(&mut self) -> ScopeId {
+        let parent = self.cur_scope();
         let id = ScopeId(self.next_scope_id);
         self.next_scope_id += 1;
         self.scope_stack.push(id);
         self.scope_local_vars.insert(id, Vec::new());
-         id
+
+        self.scope_parent.insert(id, parent);
+        self.scope_func.insert(id, self.cur_func());
+
+        id
     }
 
     fn pop_scope(&mut self) {
@@ -144,11 +174,17 @@ impl ResolveCtx {
 
         meta.captured = true;
 
-        // Every enclosing function on the call stack between owner_depth and cur_depth
-        // must forward the active Env pointer (`has_env = true`)
-        for depth_idx in owner_depth..cur_depth {
-            self.func_stack[depth_idx].has_env = true;
-        }
+        // // Every enclosing function on the call stack between owner_depth and cur_depth
+        // // must forward the active Env pointer (`has_env = true`)
+        // for depth_idx in owner_depth..cur_depth {
+        //     self.func_stack[depth_idx].has_env = true;
+        // }
+
+        self.func_stack
+            .last_mut()
+            .expect("captured variable outside function")
+            .direct_captures
+            .insert(id);
     }
 }
 
@@ -156,8 +192,9 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
     let mut ctx = ResolveCtx::new();
     walk_seq(exprs, &mut ctx);
 
-    // 1. Group captured variables by their owning lexical node_ind
+    // 1. Group captured variables by their owning ScopeId.
     let mut node_captured_vars: HashMap<ScopeId, Vec<VarId>> = HashMap::new();
+    let mut var_owner_scope: HashMap<VarId, ScopeId> = HashMap::new();
 
     for (&var_id, meta) in &ctx.vars {
         if meta.captured {
@@ -167,20 +204,74 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
             };
 
             node_captured_vars.entry(owner_scope).or_default().push(var_id);
+            var_owner_scope.insert(var_id, owner_scope);
         }
     }
 
+    // 2. Build co-capture graph per ScopeId and partition into connected components.
+    let mut scope_adj: HashMap<ScopeId, HashMap<VarId, Vec<VarId>>> = HashMap::new();
+    for func in &ctx.finished_funcs {
+        let mut by_scope: HashMap<ScopeId, Vec<VarId>> = HashMap::new();
+        for &vid in &func.direct_captures {
+            if let Some(&owner_scope) = var_owner_scope.get(&vid) {
+                by_scope.entry(owner_scope).or_default().push(vid);
+            }
+        }
+        for (owner_scope, vids) in by_scope {
+            let adj = scope_adj.entry(owner_scope).or_default();
+            for i in 0..vids.len() {
+                for j in (i + 1)..vids.len() {
+                    adj.entry(vids[i]).or_default().push(vids[j]);
+                    adj.entry(vids[j]).or_default().push(vids[i]);
+                }
+            }
+        }
+    }
+
+
+
     // 2. Sort each node's captured VarIds for deterministic slot_ind assignment
-    let mut var_to_env_slot: HashMap<VarId, (ScopeId, usize)> = HashMap::new();
-    let mut node_env_slots: HashMap<ScopeId, usize> = HashMap::new();
+    let mut var_to_env_slot: HashMap<VarId, (ScopeId, usize, usize)> = HashMap::new();
+    let mut scope_env_comps: HashMap<ScopeId, Vec<usize>> = HashMap::new();
 
     for (owner_scope, mut vars) in node_captured_vars {
         vars.sort_by_key(|v| v.0);
-        node_env_slots.insert(owner_scope, vars.len());
+        // node_env_slots.insert(owner_scope, vars.len());
 
-        for (slot_ind, var_id) in vars.into_iter().enumerate() {
-            var_to_env_slot.insert(var_id, (owner_scope, slot_ind));
+        // for (slot_ind, var_id) in vars.into_iter().enumerate() {
+        //     var_to_env_slot.insert(var_id, (owner_scope, slot_ind));
+        // }
+
+        let adj = scope_adj.get(&owner_scope);
+        let mut visited: HashSet<VarId> = HashSet::with_capacity(vars.len());
+        let mut comp_slot_counts = Vec::new();
+
+        for &start_var in &vars {
+            if !visited.insert(start_var) {
+                continue;
+            }
+
+            let mut comp_vars = vec![start_var];
+            let mut queue = VecDeque::from([start_var]);
+            while let Some(u) = queue.pop_front() {
+                if let Some(neighbors) = adj.and_then(|m| m.get(&u)) {
+                    for &v in neighbors {
+                        if visited.insert(v) {
+                            comp_vars.push(v);
+                            queue.push_back(v);
+                        }
+                    }
+                }
+            }
+            comp_vars.sort_by_key(|v| v.0);
+            let comp_ind = comp_slot_counts.len();
+            comp_slot_counts.push(comp_vars.len());
+            for (slot_ind, var_id) in comp_vars.into_iter().enumerate() {
+                var_to_env_slot.insert(var_id, (owner_scope, comp_ind, slot_ind));
+            }
         }
+
+        scope_env_comps.insert(owner_scope, comp_slot_counts);
     }
 
     // 3. Build final ResolvedVar map
@@ -192,8 +283,10 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
             VarOrigin::Local { .. } => None,
         };
 
-        let storage = if let Some(&(owner_scope, slot_ind)) = var_to_env_slot.get(&id) {
-            VarStorage::Env { owner_scope, slot_ind }
+        // let storage = if let Some(&(owner_scope, slot_ind)) = var_to_env_slot.get(&id) {
+        //     VarStorage::Env { owner_scope, slot_ind }
+        let storage = if let Some(&(owner_scope, comp_ind, slot_ind)) = var_to_env_slot.get(&id) {
+            VarStorage::Env { owner_scope, comp_ind, slot_ind }
         } else {
             match meta.origin {
                 VarOrigin::Param { func_ind, param_ind, .. } => {
@@ -209,17 +302,82 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
     }
 
     // 4. Finalize ResolvedFunc list
+    // 3. Compute transitive captured components per function (bottom-up).
     ctx.finished_funcs.sort_by_key(|f| f.func_ind);
 
-    let funcs = ctx.finished_funcs.into_iter()
-        .map(|f| ResolvedFunc {has_env: f.has_env,})
-        .collect();
+    // let funcs = ctx.finished_funcs.into_iter()
+    //     .map(|f| ResolvedFunc {has_env: f.has_env,})
+    //     .collect();
 
+    let num_funcs = ctx.finished_funcs.len();
+    let mut func_comp_sets: Vec<HashSet<CompId>> = vec![HashSet::new(); num_funcs];
+    for func in &ctx.finished_funcs {
+        let set = &mut func_comp_sets[func.func_ind];
+        for &vid in &func.direct_captures {
+            let &(scope, comp_ind, _) = &var_to_env_slot[&vid];
+            set.insert(CompId { scope, comp_ind });
+        }
+    }
+    for func_ind in (0..num_funcs).rev() {
+        if let Some(parent_func_ind) = ctx.finished_funcs[func_ind].parent_func {
+            let child_comps: Vec<CompId> = func_comp_sets[func_ind].iter().copied().collect();
+            for comp in child_comps {
+                if ctx.scope_func[&comp.scope] != Some(parent_func_ind) {
+                    func_comp_sets[parent_func_ind].insert(comp);
+                }
+            }
+        }
+    }
+    let mut func_ordered_comps: Vec<Vec<CompId>> = Vec::with_capacity(num_funcs);
+    let mut body_scope_to_func: HashMap<ScopeId, usize> = HashMap::with_capacity(num_funcs);
+    for (func_ind, func) in ctx.finished_funcs.iter().enumerate() {
+        let mut comps: Vec<CompId> = func_comp_sets[func_ind].iter().copied().collect();
+        comps.sort();
+        func_ordered_comps.push(comps);
+        body_scope_to_func.insert(func.body_scope, func_ind);
+    }
+    let mut scope_active_envs: HashMap<ScopeId, Vec<CompId>> =
+        HashMap::with_capacity(ctx.next_scope_id);
+    let mut env_indices: HashMap<(ScopeId, ScopeId, usize), usize> = HashMap::new();
+    for raw_id in 0..ctx.next_scope_id {
+        let scope = ScopeId(raw_id);
+        let mut active = if raw_id == 0 {
+            Vec::new()
+        } else if let Some(&func_ind) = body_scope_to_func.get(&scope) {
+            func_ordered_comps[func_ind].clone()
+        } else {
+            let parent = ctx.scope_parent[&scope];
+            scope_active_envs[&parent].clone()
+        };
+        if let Some(comps) = scope_env_comps.get(&scope) {
+            for comp_ind in 0..comps.len() {
+                active.push(CompId { scope, comp_ind });
+            }
+        }
+        for (env_ind, &comp) in active.iter().enumerate() {
+            env_indices.insert((scope, comp.scope, comp.comp_ind), env_ind);
+        }
+        scope_active_envs.insert(scope, active);
+    }
+    let funcs = ctx
+        .finished_funcs
+        .into_iter()
+        .map(|f| {
+            let capture_env_inds = func_ordered_comps[f.func_ind]
+                .iter()
+                .map(|comp| env_indices[&(f.enclosing_scope, comp.scope, comp.comp_ind)])
+                .collect();
+            ResolvedFunc { capture_env_inds }
+        })
+        .collect();
+    //
     HirResolution {
         vars: resolved_vars,
         funcs,
-        node_env_slots,
+        // node_env_slots,
         next_label_id: ctx.next_label_id,
+        scope_env_comps,
+        env_indices,
     }
 }
 
@@ -287,11 +445,11 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
             walk_expr(expr, ctx);
         }
         HirExpr::ToString(expr, _) => {
-            ctx.push_scope();                      // <-- matches 1st block_start
+            // ctx.push_scope();                      // <-- matches 1st block_start
             walk_expr(expr, ctx);                 // <-- walks `expr` at the same `node_ind`
-            ctx.push_scope();                      // <-- matches 2nd block_start
-            ctx.pop_scope();                       // <-- matches 2nd block_end
-            ctx.pop_scope();                       // <-- matches 1st block_end
+            // ctx.push_scope();                      // <-- matches 2nd block_start
+            // ctx.pop_scope();                       // <-- matches 2nd block_end
+            // ctx.pop_scope();                       // <-- matches 1st block_end
         }
         HirExpr::Binary { lhs, rhs, .. } => {
             walk_expr(lhs, ctx);
@@ -417,17 +575,31 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
             let func_ind = ctx.next_func_ind;
 
             ctx.next_func_ind += 1;
+
+            let enclosing_scope = ctx.cur_scope();
+            let parent_func = ctx.cur_func();
+
+            ctx.func_stack.push(FuncState {
+                func_ind,
+                body_scope: ScopeId(0),
+                enclosing_scope,
+                parent_func,
+                direct_captures: HashSet::new(),
+            });
+
             ctx.push_scope();
 
             let body_scope  = ctx.push_scope();
-
+            ctx.func_stack.last_mut().unwrap().body_scope = body_scope;
             let non_var_len = if *variadic && !params.is_empty() {
                 params.len() - 1
             } else {
                 params.len()
             };
 
-            let depth = ctx.func_stack.len() + 1;
+            // let depth = ctx.func_stack.len() + 1;
+            let depth = ctx.func_stack.len();
+
             for (param_ind, (pid, _)) in params[..non_var_len].iter().enumerate() {
                 ctx.vars.insert(
                     *pid,
@@ -440,7 +612,6 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
             }
 
             //
-            ctx.func_stack.push(FuncState { func_ind, has_env: false, });
 
             //
             if *variadic {

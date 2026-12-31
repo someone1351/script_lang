@@ -424,14 +424,14 @@ pub fn test_labels_and_goto() {
 
 fn main() {
 
-    // // test_closure_optimizations();
+    // // // test_closure_optimizations();
     println!("");
     test_labels_and_goto();
     println!("");
     test_script3("scripts/clike/test_suite.script",false,);
-    println!("");
+    // println!("");
 
-    test_script3("scripts/clike/test22.script",false,);
+    test_script3("scripts/clike/test23.script",false,);
     println!("");
 
     // test_methods();

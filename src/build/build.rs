@@ -1,34 +1,17 @@
 use std::{path::{Path, PathBuf}, sync::Arc};
-
-// use crate::script_lang::common::build;
-
 use crate::{InstrPos, SymbolInd};
-
 use super::{Instruction, Loc, };
-
-// use super::super::primitive_types::*;
 
 #[derive(Clone,Debug,Default)]
 pub struct BuildFunc {
-    // pub instruct_start_ind : usize,
-    // pub instruct_end_ind : usize,
-    // pub variadic : bool,
-    // pub captures_num : usize,
-
     pub instruct_start_pos : InstrPos,
     pub instruct_len : InstrPos,
     pub params_num : u16,
-
-    pub name_ind: Option<SymbolInd>, //Option<StringVal>,
+    pub name_ind: Option<SymbolInd>,
+    pub capture_env_inds: Box<[u16]>,
 }
 
 pub type StringVal=Arc<str>;
-
-// #[derive(Clone,Debug,Default)]
-// pub struct Include {
-//     pub path : PathBuf,
-//     pub first_loc : Option<Loc>,
-// }
 
 #[derive(Default)]
 pub struct Build {
@@ -42,21 +25,11 @@ pub struct Build {
     pub version:usize,
     pub src:Option<StringVal>,
 
-    // pub instr_locs : HashMap<InstrPos,Loc>,
     pub locs:Vec<Loc>,
 
-    // // pub include_first_locs : HashMap<usize,Loc>,
-
-    // pub instr_locs_alt : Vec<(usize,Option<Loc>)>, //[(start_instr_pos,)]
-
-    // pub instr_stack_var_names : HashMap<usize,usize>, //instr_ind, symbol_ind
-
-    // // pub func_names : HashMap<usize,usize>, //func_ind, symbol_ind
-    // // pub func_locs : HashMap<usize,Loc>, //func_ind, //can get from instr_locs[functions[i].instruct_start_pos]
 }
 impl std::fmt::Debug for Build {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        // write!(f, "Build({:?})", self.path.clone().unwrap_or(PathBuf::from("_")))
         write!(f, "Build({})", self.path.as_ref().and_then(|x|Some(x.to_string_lossy().to_string())).unwrap_or("_".to_string()))
     }
 }
@@ -95,32 +68,16 @@ impl Build {
             Instruction::GetConst { symbol_ind,allow_undefined,  .. } => {
                 format!("GetConst {{ symbol: {}, allow_undefined: {allow_undefined} }}", sym(*symbol_ind))
             }
-            // Instruction::CallMethod {
-            //     symbol_ind,
-            //     params_num,
-            //     const_fallback,
-            //     is_tail,
-            //     is_try,
-            //     ..
 
-            // } => format!(
-            //     "CallMethod {{ symbol: {}, params_num: {params_num}, const_fallback: {const_fallback}, is_tail: {is_tail}, is_try: {is_try} }}",
-            //     sym(*symbol_ind)
-            // ),
             Instruction::CallResult {
                 params_num,
                 call_name_ind,
                 is_tail,
-                // loc_ind,
                 use_method,
                 use_result,
                 throw_error,
                 pop_params,
-                // is_try,
                 ..
-
-
-
             } => {
                 let name = call_name_ind
                     .map(sym)
@@ -219,7 +176,7 @@ impl Build {
             | Instruction::MakeEnv { loc_ind, .. }
             | Instruction::SetEnvVar { loc_ind, .. }
             | Instruction::GetEnvVar { loc_ind, .. }
-            | Instruction::PopEnv { loc_ind }
+            | Instruction::PopEnv { loc_ind, .. }
 
             | Instruction::SetStackVar { loc_ind, .. }
             | Instruction::GetStackVar { loc_ind, .. }

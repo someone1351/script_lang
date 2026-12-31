@@ -105,7 +105,8 @@ impl<'a> Lir<'a> {
 
     pub fn func_start(&mut self,
         in_params: Vec<&'a str>,
-        has_env: bool,
+        // has_env: bool,
+        capture_env_inds: Vec<u16>,
         variadic: bool,
         name: Option<&'a str>,
         loc: Loc,
@@ -135,7 +136,8 @@ impl<'a> Lir<'a> {
             (!variadic || i != in_params.len() - 1).then_some(LirFuncParam {name: param_name,stack_ind: 0,})
         }).collect::<Vec<_>>();
 
-        self.funcs.push(LirFunc {params,variadic,node_ind,name,has_env,});
+        // self.funcs.push(LirFunc {params,variadic,node_ind,name,has_env,});
+        self.funcs.push(LirFunc { params, variadic, node_ind, name, capture_env_inds });
 
         //
         self.result_void();
@@ -544,9 +546,13 @@ impl<'a> Lir<'a> {
                     let loc = self.get_node(0).children.last().cloned().map(|id| self.node_loc(id)).unwrap_or(Loc::zero());
                     let loc_ind = loc_inds.get(&loc)?;
 
-                    if cur_node.env_slots_num > 0 {
-                        instructions.push(Instruction::PopEnv { loc_ind });
-                    }
+                    // if cur_node.env_slots_num > 0 {
+                    //     instructions.push(Instruction::PopEnv { loc_ind });
+                    // }
+                    if !cur_node.env_comp_slots.is_empty() {
+                        let amount = to_u16(cur_node.env_comp_slots.len(), loc, "env_amount")?;
+                        instructions.push(Instruction::PopEnv { amount, loc_ind });
+                     }
 
                     if !cur_node.local_refs.is_empty() {
                         let amount = to_u16(cur_node.local_refs.len(), loc, "stack_amount")?;
@@ -565,16 +571,24 @@ impl<'a> Lir<'a> {
                         instructions.push(Instruction::StackLocals { amount, loc_ind });
                     }
 
-                    if cur_node.env_slots_num > 0 {
-                        let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
-                        instructions.push(Instruction::MakeEnv {slots_num,has_parent: false,loc_ind,});
-                    }
+                    // if cur_node.env_slots_num > 0 {
+                    //     let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
+                    //     instructions.push(Instruction::MakeEnv {slots_num,has_parent: false,loc_ind,});
+                    // }
+                    for &slots in &cur_node.env_comp_slots {
+                        let slots_num = to_u16(slots, loc, "env_slots_num")?;
+                        instructions.push(Instruction::MakeEnv { slots_num, loc_ind });
+                     }
                 }
                 LirNodeType::Block { loc, .. } if exited => {
                     let loc_ind = loc_inds.get(&loc)?;
 
-                    if cur_node.env_slots_num > 0 {
-                        instructions.push(Instruction::PopEnv { loc_ind });
+                    // if cur_node.env_slots_num > 0 {
+                    //     instructions.push(Instruction::PopEnv { loc_ind });
+                    // }
+                    if !cur_node.env_comp_slots.is_empty() {
+                        let amount = to_u16(cur_node.env_comp_slots.len(), loc, "env_amount")?;
+                        instructions.push(Instruction::PopEnv { amount, loc_ind });
                     }
 
                     if !cur_node.local_refs.is_empty() {
@@ -603,9 +617,13 @@ impl<'a> Lir<'a> {
                         instructions.push(Instruction::StackLocals { amount, loc_ind });
                     }
 
-                    if cur_node.env_slots_num > 0 {
-                        let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
-                        instructions.push(Instruction::MakeEnv {slots_num,has_parent: self.has_parent_env(cur_node_ind),loc_ind,});
+                    // if cur_node.env_slots_num > 0 {
+                    //     let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
+                    //     instructions.push(Instruction::MakeEnv {slots_num,has_parent: self.has_parent_env(cur_node_ind),loc_ind,});
+                    // }
+                    for &slots in &cur_node.env_comp_slots {
+                        let slots_num = to_u16(slots, loc, "env_slots_num")?;
+                        instructions.push(Instruction::MakeEnv { slots_num, loc_ind });
                     }
 
                     block_start_instr_inds.insert(cur_node_ind, instructions.len());
@@ -613,8 +631,13 @@ impl<'a> Lir<'a> {
                 LirNodeType::Function { func_ind, loc, .. } if exited => {
                     let loc_ind = loc_inds.get(&loc)?;
 
-                    if cur_node.env_slots_num > 0 {
-                        instructions.push(Instruction::PopEnv { loc_ind });
+                    // if cur_node.env_slots_num > 0 {
+                    //     instructions.push(Instruction::PopEnv { loc_ind });
+                    // }
+
+                    if !cur_node.env_comp_slots.is_empty() {
+                        let amount = to_u16(cur_node.env_comp_slots.len(), loc, "env_amount")?;
+                        instructions.push(Instruction::PopEnv { amount, loc_ind });
                     }
 
                     if !cur_node.local_refs.is_empty() {
@@ -627,7 +650,8 @@ impl<'a> Lir<'a> {
 
                     //
                     let lambda_ind = to_u16(func_ind, loc, "func_ind")?;
-                    instructions.push(Instruction::ResultFunc {lambda_ind,has_env: self.funcs[func_ind].has_env,});
+                    // instructions.push(Instruction::ResultFunc {lambda_ind,has_env: self.funcs[func_ind].has_env,});
+                    instructions.push(Instruction::ResultFunc { lambda_ind });
 
                     //
                     continue;
@@ -646,16 +670,23 @@ impl<'a> Lir<'a> {
                         instructions.push(Instruction::StackLocals { amount, loc_ind });
                     }
 
-                    if cur_node.env_slots_num > 0 {
-                        let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
-                        instructions.push(Instruction::MakeEnv {slots_num,has_parent: self.has_parent_env(cur_node_ind),loc_ind,});
+                    // if cur_node.env_slots_num > 0 {
+                    //     let slots_num = to_u16(cur_node.env_slots_num, loc, "env_slots_num")?;
+                    //     instructions.push(Instruction::MakeEnv {slots_num,has_parent: self.has_parent_env(cur_node_ind),loc_ind,});
+                    // }
+
+                    for &slots in &cur_node.env_comp_slots {
+                        let slots_num = to_u16(slots, loc, "env_slots_num")?;
+                        instructions.push(Instruction::MakeEnv { slots_num, loc_ind });
                     }
                 }
                 LirNodeType::ToBlockStart {cond,block_node_ind,loc, ..} => {
                     let loc_ind = loc_inds.get(&loc)?;
                     let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
                     let pop_envs = self.count_exited_envs(cur_node_ind, block_node_ind);
-                    let cleanup_instrs = usize::from(dif_stack_size > 0) + pop_envs;
+                    // let cleanup_instrs = usize::from(dif_stack_size > 0) + pop_envs;
+                    let cleanup_instrs = usize::from(dif_stack_size > 0) + usize::from(pop_envs > 0);
+
 
                     let jmp_cond = if cleanup_instrs > 0 {
                         if cond != JmpCond::None {
@@ -665,8 +696,13 @@ impl<'a> Lir<'a> {
                             instructions.push(Instruction::Jmp {cond: not_cond,instr_pos,loc_ind,});
                         }
 
-                        for _ in 0..pop_envs {
-                            instructions.push(Instruction::PopEnv { loc_ind });
+                        // for _ in 0..pop_envs {
+                        //     instructions.push(Instruction::PopEnv { loc_ind });
+                        // }
+
+                        if pop_envs > 0 {
+                            let amount = to_u16(pop_envs, loc, "env_amount")?;
+                            instructions.push(Instruction::PopEnv { amount, loc_ind });
                         }
 
                         if dif_stack_size > 0 {
@@ -688,7 +724,8 @@ impl<'a> Lir<'a> {
                     let loc_ind = loc_inds.get(&loc)?;
                     let dif_stack_size = jump_pops.get(&cur_node_ind).copied().unwrap_or(0); //google
                     let pop_envs = self.count_exited_envs(cur_node_ind, block_node_ind);
-                    let cleanup_instrs = usize::from(dif_stack_size > 0) + pop_envs;
+                    // let cleanup_instrs = usize::from(dif_stack_size > 0) + pop_envs;
+                    let cleanup_instrs = usize::from(dif_stack_size > 0) + usize::from(pop_envs > 0);
 
                     let jmp_cond = if cleanup_instrs > 0 {
                         if cond != JmpCond::None {
@@ -697,8 +734,13 @@ impl<'a> Lir<'a> {
                             instructions.push(Instruction::Jmp {cond: not_cond,instr_pos,loc_ind,});
                         }
 
-                        for _ in 0..pop_envs {
-                            instructions.push(Instruction::PopEnv { loc_ind });
+                        // for _ in 0..pop_envs {
+                        //     instructions.push(Instruction::PopEnv { loc_ind });
+                        // }
+
+                        if pop_envs > 0 {
+                            let amount = to_u16(pop_envs, loc, "env_amount")?;
+                            instructions.push(Instruction::PopEnv { amount, loc_ind });
                         }
 
                         if dif_stack_size > 0 {
@@ -784,12 +826,16 @@ impl<'a> Lir<'a> {
                     let loc_ind = loc_inds.get(&loc)?;
 
                     match var {
-                        LirAccessVar::Env { owner_node, slot_ind } => {
-                            let (upvalues_depth, slot_ind) =self.resolve_env_access(cur_node_ind, owner_node, slot_ind);
-                            let upvalues_depth=to_u16(upvalues_depth, loc, "upvalues_depth")?;
+                        LirAccessVar::Env { env_ind, slot_ind } => {
+                            let env_ind = to_u16(env_ind, loc, "env_ind")?;
+
+                            // let (upvalues_depth, slot_ind) =self.resolve_env_access(cur_node_ind, owner_node, slot_ind);
+                            // let upvalues_depth=to_u16(upvalues_depth, loc, "upvalues_depth")?;
                             let slot_ind=to_u16(slot_ind, loc, "slot_ind")?;
 
-                            instructions.push(Instruction::GetEnvVar {upvalues_depth,slot_ind,allow_undefined,loc_ind,});
+                            // instructions.push(Instruction::GetEnvVar {upvalues_depth,slot_ind,allow_undefined,loc_ind,});
+                            instructions.push(Instruction::GetEnvVar { env_ind, slot_ind, allow_undefined, loc_ind });
+
                         }
                         LirAccessVar::Const { name } => {
                             let symbol_ind = symbol_inds.get(name, &loc)?;
@@ -806,11 +852,13 @@ impl<'a> Lir<'a> {
                     let loc_ind = loc_inds.get(&loc)?;
 
                     match var {
-                        LirAccessVar::Env { owner_node, slot_ind } => {
-                            let (upvalues_depth, slot_ind) = self.resolve_env_access(cur_node_ind, owner_node, slot_ind);
-                            let upvalues_depth = to_u16(upvalues_depth, loc, "upvalues_depth")?;
+                        LirAccessVar::Env { env_ind, slot_ind } => {
+                            // let (upvalues_depth, slot_ind) = self.resolve_env_access(cur_node_ind, owner_node, slot_ind);
+                            // let upvalues_depth = to_u16(upvalues_depth, loc, "upvalues_depth")?;
+                            let env_ind = to_u16(env_ind, loc, "env_ind")?;
                             let slot_ind = to_u16(slot_ind, loc, "slot_ind")?;
-                            instructions.push(Instruction::SetEnvVar {upvalues_depth,slot_ind,allow_void,loc_ind,});
+                            // instructions.push(Instruction::SetEnvVar {upvalues_depth,slot_ind,allow_void,loc_ind,});
+                            instructions.push(Instruction::SetEnvVar { env_ind, slot_ind, allow_void, loc_ind });
                         }
                         _ => {
                             let stack_offset = self.calc_var_stack_offset(var, cur_node.stack_size).unwrap();
@@ -837,8 +885,12 @@ impl<'a> Lir<'a> {
                     let label_scope_ind = self.nodes[label_node_ind].parent.unwrap();
                     let pop_envs = self.count_exited_envs(cur_node_ind, label_scope_ind);
 
-                    for _ in 0..pop_envs {
-                        instructions.push(Instruction::PopEnv { loc_ind });
+                    // for _ in 0..pop_envs {
+                    //     instructions.push(Instruction::PopEnv { loc_ind });
+                    // }
+                    if pop_envs > 0 {
+                        let amount = to_u16(pop_envs, loc, "env_amount")?;
+                        instructions.push(Instruction::PopEnv { amount, loc_ind });
                     }
 
                     if dif_stack_size > 0 {
@@ -942,6 +994,7 @@ impl<'a> Lir<'a> {
                 instruct_len: to_u32(instruct_len, func_loc, "instruct_len")?,
                 params_num: to_u16(func.params.len(), func_loc, "params_num")?,
                 name_ind,
+                capture_env_inds: func.capture_env_inds.clone().into_boxed_slice(),
             });
 
             instructions.append(func_instrs);
@@ -1707,52 +1760,57 @@ impl<'a> Lir<'a> {
 
     /// Reserves 1 hidden local slot (`local_ind`) on every lexical node
     /// that owns at least one captured variable (`slots_num > 0`).
-    pub fn init_envs(&mut self, node_env_slots: &HashMap<usize, usize>) {
-        for (&node_ind, &slots_num) in node_env_slots {
-            if slots_num > 0 {
-                let node = &mut self.nodes[node_ind];
-                node.env_slots_num = slots_num;
-            }
+    // pub fn init_envs(&mut self, node_env_slots: &HashMap<usize, usize>) {
+    //     for (&node_ind, &slots_num) in node_env_slots {
+    //         if slots_num > 0 {
+    //             let node = &mut self.nodes[node_ind];
+    //             node.env_slots_num = slots_num;
+    //         }
+    //     }
+    // }
+    pub fn init_envs(&mut self, node_env_comps: &HashMap<usize, Vec<usize>>) {
+        for (&node_ind, comp_slots) in node_env_comps {
+            self.nodes[node_ind].env_comp_slots = comp_slots.clone();
         }
     }
 
-    /// Returns true if any strict ancestor of `node_ind` has an active `Env`
-    /// (either via `env_slots_num > 0` or an enclosing function's `has_env`).
-    fn has_parent_env(&self, mut cur: usize) -> bool {
-        while let Some(parent) = self.nodes[cur].parent {
-            let pnode = &self.nodes[parent];
+    // /// Returns true if any strict ancestor of `node_ind` has an active `Env`
+    // /// (either via `env_slots_num > 0` or an enclosing function's `has_env`).
+    // fn has_parent_env(&self, mut cur: usize) -> bool {
+    //     while let Some(parent) = self.nodes[cur].parent {
+    //         let pnode = &self.nodes[parent];
 
-            if pnode.env_slots_num > 0 {
-                return true;
-            }
+    //         if pnode.env_slots_num > 0 {
+    //             return true;
+    //         }
 
-            if let LirNodeType::Function { func_ind, .. } = pnode.node_type {
-                if self.funcs[func_ind].has_env {
-                    return true;
-                }
-            }
+    //         if let LirNodeType::Function { func_ind, .. } = pnode.node_type {
+    //             if self.funcs[func_ind].has_env {
+    //                 return true;
+    //             }
+    //         }
 
-            cur = parent;
-        }
+    //         cur = parent;
+    //     }
 
-        false
-    }
+    //     false
+    // }
 
-    /// Computes `(upvalues_depth, slot_ind)` from `access_node_ind` to `owner_node`
-    /// by counting intermediate lexical nodes that pushed an `Env` onto `state.envs`.
-    fn resolve_env_access(&self,mut cur_node: usize,owner_node: usize,slot_ind: usize,) -> (usize, usize) {
-        let mut upvalues_depth = 0;
+    // /// Computes `(upvalues_depth, slot_ind)` from `access_node_ind` to `owner_node`
+    // /// by counting intermediate lexical nodes that pushed an `Env` onto `state.envs`.
+    // fn resolve_env_access(&self,mut cur_node: usize,owner_node: usize,slot_ind: usize,) -> (usize, usize) {
+    //     let mut upvalues_depth = 0;
 
-        while cur_node != owner_node {
-            if self.nodes[cur_node].env_slots_num > 0 {
-                upvalues_depth += 1;
-            }
+    //     while cur_node != owner_node {
+    //         if self.nodes[cur_node].env_slots_num > 0 {
+    //             upvalues_depth += 1;
+    //         }
 
-            cur_node = self.nodes[cur_node].parent.unwrap();
-        }
+    //         cur_node = self.nodes[cur_node].parent.unwrap();
+    //     }
 
-        (upvalues_depth, slot_ind)
-    }
+    //     (upvalues_depth, slot_ind)
+    // }
 
     /// Counts how many `Block` nodes strictly inside `target_scope_ind`
     /// (from `from_node_ind` up to `target_scope_ind`) allocated an `Env`.
@@ -1760,10 +1818,11 @@ impl<'a> Lir<'a> {
         let mut count = 0;
 
         while cur != target_scope_ind {
-            if self.nodes[cur].env_slots_num > 0 {
-                count += 1;
-            }
+            // if self.nodes[cur].env_slots_num > 0 {
+            //     count += 1;
+            // }
 
+            count += self.nodes[cur].env_comp_slots.len();
             cur = self.nodes[cur].parent.unwrap();
         }
 

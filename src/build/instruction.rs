@@ -86,31 +86,18 @@ pub enum Instruction {
     ResultNil,
     ResultVoid,
     ResultUndefined,
-    ResultFunc{
-        lambda_ind:u16,
-        // captures_num:u16,
-        // env_offset: Option<u16>,
-        has_env: bool,
-    },
+    ResultFunc{ lambda_ind:u16, },
 
 // Allocates a new Env with `slots_num` slots (initialized to Value::Undefined),
     // links `parent` to the Env at `parent_offset` (if Some),
     // and writes Value::Env(Arc<Env>) into `dst_offset`.
-    MakeEnv {
-        slots_num: u16,
-        // parent_offset: Option<u16>,
-        // dst_offset: u16,
-        loc_ind: u32,
-        has_parent: bool,
-    },
-    PopEnv {
-        loc_ind: u32,
-    },
+    MakeEnv { slots_num: u16, loc_ind: u32, },
+    PopEnv {amount: u16, loc_ind: u32, },
 
     // Reads `env.parent^upvalues_depth.slots[slot_ind]` into the VM's `result` register
     GetEnvVar {
-        // env_offset: u16,
-        upvalues_depth: u16,
+        env_ind: u16,
+        // upvalues_depth: u16,
         slot_ind: u16,
         allow_undefined: bool,
         loc_ind: u32,
@@ -119,8 +106,9 @@ pub enum Instruction {
     // Writes the VM's `result` register into `env.parent^upvalues_depth.slots[slot_ind]`
     // (downgrading Closure.env to Weak if it points to the target Env)
     SetEnvVar {
-        // env_offset: u16,
-        upvalues_depth: u16,
+        // // env_offset: u16,
+        // upvalues_depth: u16,
+        env_ind: u16,
         slot_ind: u16,
         allow_void: bool,
         loc_ind: u32,

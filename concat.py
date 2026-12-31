@@ -37,7 +37,6 @@ def process_code_segment(segment: str, compact_symbols: bool, collapse_spaces: b
         segment = MULTI_SPACE_RE.sub(" ", segment)
     return segment
 
-
 def parse_config(config_path: Path):
     options = {
         "strip_comments": False,
@@ -47,6 +46,7 @@ def parse_config(config_path: Path):
         "compact_symbols": False,
         "collapse_spaces": False,
     }
+    global_excludes = []
     jobs = []
 
     for line_num, raw_line in enumerate(config_path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -61,6 +61,13 @@ def parse_config(config_path: Path):
             key, val = [part.strip() for part in line[1:].split("=", 1)]
             if " #" in val:
                 val = val.split(" #", 1)[0].strip()
+
+            if key == "exclude":
+                for item in val.split():
+                    clean_ex = item.replace("\\", "/")
+                    if clean_ex:
+                        global_excludes.append(clean_ex)
+                continue
 
             bool_val = val.lower() in {"true", "1", "yes", "on"}
             if key in options:
@@ -78,8 +85,13 @@ def parse_config(config_path: Path):
 
         raw_targets = []
         normal_targets = []
+        rem_targets = []
         for token in left.split():
-            if token.startswith("raw:"):
+            if token.startswith("rem:"):
+                clean_path = token[4:].replace("\\", "/")
+                if clean_path:
+                    rem_targets.append(clean_path)
+            elif token.startswith("raw:"):
                 clean_path = token[4:].replace("\\", "/")
                 if clean_path:
                     raw_targets.append((clean_path, True))
@@ -88,14 +100,12 @@ def parse_config(config_path: Path):
                 if clean_path:
                     normal_targets.append((clean_path, False))
 
-        # Place raw: targets first so they always win over broader directory matches,
-        # while preserving relative order and deduplicating identical entries.
         targets = list(dict.fromkeys(raw_targets + normal_targets))
+        excludes = list(dict.fromkeys(global_excludes + rem_targets))
         if targets and out_name:
-            jobs.append((targets, out_name))
+            jobs.append((targets, excludes, out_name))
 
     return options, jobs
-
 
 def clean_code(text: str, options: dict) -> str:
     # Normalize Windows CRLF / lone CR to LF
@@ -228,15 +238,32 @@ def clean_code(text: str, options: dict) -> str:
 
     return text
 
-
-def build_bundle(root: Path, targets: list[tuple[str, bool]], out_name: str, options: dict):
+def build_bundle(root: Path, targets: list[tuple[str, bool]], excludes: list[str], out_name: str, options: dict):
     out_path = root / out_name
     entries = []
     seen_files = set()
 
+    # Supports both path-based excludes (e.g., "old/compiler") and name-based excludes (e.g., "target", ".git")
+    excluded_paths = [(root / ex).resolve() for ex in excludes if "/" in ex]
+    excluded_names = {ex for ex in excludes if "/" not in ex}
+
+    def is_excluded(file_path: Path, resolved_file: Path) -> bool:
+        try:
+            rel_parts = file_path.relative_to(root).parts
+        except ValueError:
+            rel_parts = file_path.parts
+
+        if any(part in excluded_names for part in rel_parts):
+            return True
+
+        for ex_path in excluded_paths:
+            if resolved_file == ex_path or ex_path in resolved_file.parents:
+                return True
+        return False
+
     def add_file(file_path: Path, is_raw: bool):
         resolved = file_path.resolve()
-        if resolved in seen_files:
+        if resolved in seen_files or is_excluded(file_path, resolved):
             return
         if file_path.suffix.lower() in SKIP_EXT:
             return
@@ -297,8 +324,8 @@ def main():
         print(f"No valid rules found in '{CONFIG_FILE}'.")
         return
 
-    for targets, out_name in jobs:
-        build_bundle(root, targets, out_name, options)
+    for targets, excludes, out_name in jobs:
+        build_bundle(root, targets, excludes, out_name, options)
 
 
 if __name__ == "__main__":

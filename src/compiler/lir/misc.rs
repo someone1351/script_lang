@@ -21,72 +21,28 @@ pub struct LirFuncParam<'a> {
 pub struct LirFunc<'a> {
     pub params:Vec<LirFuncParam<'a>>,
     pub variadic:bool,
-    // pub captures : Vec<LirCapture<'a>>,
     pub node_ind:usize,
     pub name: Option<&'a str>,
-
-    pub has_env: bool,
-    // pub env_stack_ind: usize,
+    pub capture_env_inds: Vec<u16>,
 }
 
-
-// #[derive(Debug,Clone,Copy)]
-// pub enum LirDeclVar {
-//     // Uninit,
-
-//     //only used for global decls ie ones predefined outside cur script aren't going to be recognised at compile time
-//     // Global,
-
-//     //only used for (var somedecl _) where somedecl matches cur func param name in root of the func, ie not in a block etc,
-//     Param{func_ind:usize,param_ind:usize,},
-
-//     Local{
-//         node_ind:usize, //not needed, but was prev for reused vars
-
-//         local_ind:usize,
-//     },
-//     // Vararg{local_ind:usize,},
-// }
-
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub enum LirAccessVar<'a> { //
-    // None
-    //     { node_ind: usize, local_ind: usize } //google new
-    //     ,
-    // // OuterGlobal,
-    // Global, //{name:&'a str}, //in env
-    // // GlobalDecl,
-    // // Global(&'a str),
+pub enum LirAccessVar<'a> {
     Param{
-        // stack_param_ind:usize, //todo remove, just calc from param_ind
         func_ind:usize,
         param_ind:usize,
     },
-    // Vararg {
-    //     local_stack_ind:usize,
-    //     node_ind:usize,
-    //     // func_node_index:usize,
-    // },
     Local{
-        // // local_stack_ind:usize,
         node_ind:usize,
         local_ind : usize,
-        // // anon : bool,
     },
-    // Capture{ //aka capture param, an additional param representing captured variables (from outside func scope) to funcs
-    //     func_ind:usize,
-    //     capture_ind:usize,
-    // }, //refers to capture "param" (not a param or a local var in the current scope that has been captured) that is passed to a func
-
     Env {
-        owner_node: usize,
+        env_ind: usize,
         slot_ind: usize,
     },
 
     Const {
-        // name_ind: Option<usize>,
         name:&'a str,
-
     },
 }
 

@@ -849,6 +849,7 @@ struct HirToLirCtx<'a> {
     var_access: HashMap<VarId, LirAccessVar<'a>>,
     next_scope_id: usize,
     scope_to_lir_node: HashMap<ScopeId, usize>,
+    cur_scope: ScopeId,
 }
 
 impl<'a> HirToLirCtx<'a> {
@@ -861,6 +862,7 @@ impl<'a> HirToLirCtx<'a> {
             var_access: HashMap::new(),
             next_scope_id: 1,
             scope_to_lir_node,
+            cur_scope: ScopeId(0),
         }
     }
 
@@ -878,14 +880,23 @@ impl<'a> HirToLirCtx<'a> {
     }
 
     fn lookup_var_access(&self, id: VarId) -> LirAccessVar<'a> {
-        self.var_access[&id]
+        // self.var_access[&id]
+        match self.resolution.vars[&id].storage {
+            VarStorage::Env { owner_scope, comp_ind, slot_ind } => {
+                self.env_access(owner_scope, comp_ind, slot_ind)
+            }
+            _ => self.var_access[&id],
+        }
+    }
+    fn env_access(&self, owner_scope: ScopeId, comp_ind: usize, slot_ind: usize) -> LirAccessVar<'a> {
+        let env_ind = self.resolution.env_indices[&(self.cur_scope, owner_scope, comp_ind)];
+        LirAccessVar::Env { env_ind, slot_ind }
     }
 
     fn bind_var(&mut self, id: VarId, lir: &mut Lir<'a>, loc: Loc) -> LirAccessVar<'a> {
         match self.resolution.vars[&id].storage {
-            VarStorage::Env { owner_scope, slot_ind } => {
-                let owner_node = self.scope_to_lir_node[&owner_scope];
-                let access = LirAccessVar::Env { owner_node, slot_ind };
+            VarStorage::Env { owner_scope, comp_ind, slot_ind } => {
+                let access = self.env_access(owner_scope, comp_ind, slot_ind);
                 self.var_access.insert(id, access);
                 access
             }
@@ -917,11 +928,11 @@ fn predeclare_hir_seq<'a>(
                             node_ind: lir.body_node_ind,
                             local_ind,
                         },
-                        VarStorage::Env { owner_scope, slot_ind } => LirAccessVar::Env {
-                            owner_node: ctx.scope_to_lir_node[&owner_scope],
+                        VarStorage::Env { owner_scope, comp_ind, slot_ind } => LirAccessVar::Env {
+                            env_ind: ctx.resolution.env_indices[&(ctx.cur_scope, owner_scope, comp_ind)],
                             slot_ind,
                         },
-                        other => panic!("expected Local storage for {:?}, got {:?}", id, other),
+                         other => unreachable!("unexpected storage {:?} for {:?}", other, id),
                     },
                     "node_ind/local_ind mismatch for {:?}",
                     id,
@@ -958,11 +969,11 @@ pub fn lower_hir_to_lir<'a>(exprs: &'a [HirExpr<'a>], lir: &mut Lir<'a>) -> Resu
 
     lower_hir_seq(exprs, lir, &mut ctx)?;
 
-    let lir_node_env_slots: HashMap<usize, usize> = ctx.resolution.node_env_slots.iter()
-        .map(|(scope_id, &slots)| (ctx.scope_to_lir_node[scope_id], slots))
+    let lir_node_env_comps: HashMap<usize, Vec<usize>> = ctx.resolution.scope_env_comps.iter()
+        .map(|(scope_id, comps)| (ctx.scope_to_lir_node[scope_id], comps.clone()))
         .collect();
 
-    lir.init_envs(&lir_node_env_slots);
+    lir.init_envs(&lir_node_env_comps);
 
     Ok(())
 }
@@ -1109,11 +1120,11 @@ fn lower_hir_expr<'a>(
                         node_ind: lir.body_node_ind,
                         local_ind,
                     },
-                    VarStorage::Env { owner_scope, slot_ind } => LirAccessVar::Env {
-                        owner_node: ctx.scope_to_lir_node[&owner_scope],
-                         slot_ind,
+                    VarStorage::Env { owner_scope, comp_ind, slot_ind } => LirAccessVar::Env {
+                        env_ind: ctx.resolution.env_indices[&(ctx.cur_scope, owner_scope, comp_ind)],
+                        slot_ind,
                     },
-                    other => panic!("expected Local storage for {:?}, got {:?}", id, other),
+                    other => unreachable!("unexpected storage {:?} for {:?}", other, id),
                 },
                 "node_ind/local_ind mismatch for {:?}",
                 id,
@@ -1346,22 +1357,30 @@ fn lower_hir_expr<'a>(
         }
         HirExpr::Block(stmts, loc) => {
             lir.block_start(None, *loc);
-            ctx.record_scope(lir.body_node_ind);
+            // ctx.record_scope(lir.body_node_ind);
+            let prev_scope = ctx.cur_scope;
+            ctx.cur_scope = ctx.record_scope(lir.body_node_ind);
             lower_hir_seq(stmts, lir, ctx)?;
+            ctx.cur_scope = prev_scope;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         HirExpr::IfChain {branches,else_body,loc,} => {
             lir.block_start(None, *loc);
-            ctx.record_scope(lir.body_node_ind);
+            // ctx.record_scope(lir.body_node_ind);
+            let prev_outer_scope = ctx.cur_scope;
+            let chain_scope = ctx.record_scope(lir.body_node_ind);
+            ctx.cur_scope = chain_scope;
 
             for (cond, body) in branches {
                 lir.block_start(None, *loc);
-                ctx.record_scope(lir.body_node_ind);
+                // ctx.record_scope(lir.body_node_ind);
+                ctx.cur_scope = ctx.record_scope(lir.body_node_ind);
 
                 lower_hir_expr(cond, lir, ctx)?;
                 lir.to_block_end(JmpCond::False, 0, None,0,*loc).map_err(|e| HirError::from_lir(*loc, e))?;
                 lower_hir_seq(body, lir, ctx)?;
                 lir.to_block_end(JmpCond::None, 1, None,0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
+                ctx.cur_scope = chain_scope;
                 lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
             }
 
@@ -1371,23 +1390,31 @@ fn lower_hir_expr<'a>(
                 lir.result_void();
             }
 
+            ctx.cur_scope = prev_outer_scope;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         HirExpr::Loop { body, step, loc } => {
             lir.block_start(None, *loc);
-            ctx.record_scope(lir.body_node_ind);
+            // ctx.record_scope(lir.body_node_ind);
+            let prev_outer_scope = ctx.cur_scope;
+            ctx.cur_scope = ctx.record_scope(lir.body_node_ind);
 
             let r_val = lir.alloc_temp();
             lir.result_void();
             lir.set_var(r_val, true, *loc);
             lir.block_start(Some("loop"), *loc);
-            ctx.record_scope(lir.body_node_ind);
+            // ctx.record_scope(lir.body_node_ind);
+            let loop_scope = ctx.record_scope(lir.body_node_ind);
+            ctx.cur_scope = loop_scope;
+
             lir.block_start(Some("continue"), *loc);
-            ctx.record_scope(lir.body_node_ind);
+            // ctx.record_scope(lir.body_node_ind);
+            ctx.cur_scope = ctx.record_scope(lir.body_node_ind);
 
             lir.result_void();
             lower_hir_seq(body, lir, ctx)?;
             lir.set_var(r_val, true, *loc);
+            ctx.cur_scope = loop_scope;
 
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
 
@@ -1400,6 +1427,7 @@ fn lower_hir_expr<'a>(
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
 
             lir.get_var(r_val, true, *loc);
+            ctx.cur_scope = prev_outer_scope;
 
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
@@ -1452,17 +1480,26 @@ fn lower_hir_expr<'a>(
             let func_ind = lir.funcs.len();
             let resolved_func = &ctx.resolution.funcs[func_ind];
             let in_params: Vec<&'a str> = params.iter().map(|&(_, pname)|pname).collect();
-            let has_env=resolved_func.has_env;
+            // let has_env=resolved_func.has_env;
 
-            let actual_func_ind = lir.func_start(in_params,has_env,*variadic,*name,*loc)
-                .map_err(|e| HirError::from_lir(*loc, e))?;
+            // let actual_func_ind = lir.func_start(in_params,has_env,*variadic,*name,*loc)
+            //     .map_err(|e| HirError::from_lir(*loc, e))?;
+
+            let capture_env_inds: Vec<u16> = resolved_func.capture_env_inds.iter().map(|&ind| {
+                u16::try_from(ind).map_err(|_| HirError::from_lir(*loc, LirError::BlockOffsetNotFound(ind)))
+            }).collect::<Result<_, _>>()?;
+
+            let actual_func_ind = lir.func_start(in_params, capture_env_inds, *variadic, *name, *loc)
+                 .map_err(|e| HirError::from_lir(*loc, e))?;
 
             debug_assert_eq!(actual_func_ind, func_ind);
+            let prev_outer_scope = ctx.cur_scope;
             ctx.record_scope(lir.body_node_ind) ;
 
             //
             lir.block_start(Some("func"), *loc);
-            ctx.record_scope(lir.body_node_ind);
+            // ctx.record_scope(lir.body_node_ind);
+            ctx.cur_scope = ctx.record_scope(lir.body_node_ind);
 
             let mut prev_bindings: Vec<(VarId, Option<LirAccessVar<'a>>)> = Vec::new();
             let non_var_len = if *variadic && !params.is_empty() {params.len() - 1} else {params.len()};
@@ -1472,11 +1509,12 @@ fn lower_hir_expr<'a>(
 
                 //
                 let binding = match ctx.resolution.vars[&param_var_id].storage {
-                    VarStorage::Env { owner_scope, slot_ind } => {
-                        let env_access = LirAccessVar::Env {
-                            owner_node: ctx.scope_to_lir_node[&owner_scope],
-                            slot_ind,
-                        };
+                    VarStorage::Env { owner_scope, comp_ind, slot_ind } => {
+                        // let env_access = LirAccessVar::Env {
+                        //     owner_node: ctx.scope_to_lir_node[&owner_scope],
+                        //     slot_ind,
+                        // };
+                        let env_access = ctx.env_access(owner_scope, comp_ind, slot_ind);
 
                         lir.get_var(param_access, false, *loc);
                         lir.set_var(env_access, false, *loc);
@@ -1514,11 +1552,19 @@ fn lower_hir_expr<'a>(
             }
 
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
+            ctx.cur_scope = prev_outer_scope;
             lir.func_end().map_err(|e| HirError::from_lir(*loc, e))?;
 
             if let Some(id) = var_id {
-                let access = if let Some(&existing) = ctx.var_access.get(id) {
-                    existing
+
+                // let access = if let Some(&existing) = ctx.var_access.get(id) {
+                //     existing
+                // } else {
+                //     ctx.bind_var(*id, lir, *loc)
+                // };
+
+                let access = if ctx.var_access.contains_key(id) {
+                    ctx.lookup_var_access(*id)
                 } else {
                     ctx.bind_var(*id, lir, *loc)
                 };

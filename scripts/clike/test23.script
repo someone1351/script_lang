@@ -1,0 +1,22 @@
+
+// fn abc() { def();}
+// var x = 1
+// fn def(){x}
+// abc()
+
+// fn helper_make_counter() {
+//     var count = 1;
+//     return fn() {
+//         return count;
+//     };
+// }
+
+// var counter = helper_make_counter();
+// counter()
+
+fn helper_make_counter(start) {
+    var count = start;
+    return fn(step) {
+        return count;
+    };
+}

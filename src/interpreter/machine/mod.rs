@@ -356,10 +356,10 @@ impl<'a,C:CoreType> Machine<'a,C> {
             Err(MachineError::from_machine(self, MachineErrorType::InvalidStackAccess(stack_offset_ind) ))
         }
     }
-    fn stack_params_iter(&self, params_num : usize) -> impl DoubleEndedIterator<Item=&Value> {
-        let params_start = self.state.stack.len()-params_num;
-        self.state.stack[params_start..].iter().rev()
-    }
+    // fn stack_params_iter(&self, params_num : usize) -> impl DoubleEndedIterator<Item=&Value> {
+    //     let params_start = self.state.stack.len()-params_num;
+    //     self.state.stack[params_start..].iter().rev()
+    // }
 
     fn get_stack_param_types(&self,params_num : usize) -> Vec<String> {
         self.state.stack[self.state.stack.len() - params_num .. self.state.stack.len()].iter().rev().map(|x|x.type_string()).collect()
@@ -560,75 +560,93 @@ impl<'a,C:CoreType> Machine<'a,C> {
             //         }
             //     }
             // }
-            Instruction::ResultFunc {
-                lambda_ind: func_ind,
-                has_env,
-            } => {
+            Instruction::ResultFunc { lambda_ind: func_ind } => {
                 let func_ind = func_ind as usize;
                 let build = self.state.cur_build.as_ref().unwrap();
-                if !has_env {
+
+                let capture_inds = &build.functions[func_ind].capture_env_inds;
+
+                // if !has_env
+
+                if capture_inds.is_empty()
+                {
                     let key = (build.as_ptr_usize(), func_ind);
-                    let v = self
-                        .state
-                        .zero_capture_closures
+                    let v = self.state.zero_capture_closures
                         .entry(key)
                         .or_insert_with(|| {
-                            Value::custom_unmanaged(Closure {
-                                env: None,
-                                build: build.clone(),
-                                func_ind,
-                            })
+                            Value::custom_unmanaged(Closure {envs: Box::new([]),build: build.clone(),func_ind,})
                         })
                         .clone();
                     self.set_result_val(&v);
                 } else {
-                    let env = self
-                        .state
-                        .envs
-                        .last()
-                        .expect("ResultFunc has_env=true with empty envs")
-                        .clone();
+                    // let env = self
+                    //     .state
+                    //     .envs
+                    //     .last()
+                    //     .expect("ResultFunc has_env=true with empty envs")
+                    //     .clone();
+
+                let base = self.state.stack_frames.last().map(|f| f.env_stack_len).unwrap_or(0);
+                let envs = capture_inds.iter()
+                    .map(|&ind| EnvRef::Strong(self.state.envs[base + ind as usize].clone()))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+
                     let closure = Closure {
-                        env: Some(EnvRef::Strong(env)),
+                        // env: Some(EnvRef::Strong(env)),
+                        envs,
                         build: build.clone(),
                         func_ind,
                     };
                     self.set_result_val(&Value::custom_unmanaged(closure));
                 }
             }
-            Instruction::MakeEnv {
-                slots_num,
-                has_parent,
-                ..
-            } => {
-                let parent = if has_parent {
-                    Some(
-                        self.state
-                            .envs
-                            .last()
-                            .expect("MakeEnv has_parent=true with empty envs")
-                            .clone(),
-                    )
-                } else {
-                    None
-                };
-                self.state.envs.push(Env::new(slots_num as usize, parent));
+            // Instruction::MakeEnv {
+            //     slots_num,
+            //     has_parent,
+            //     ..
+            // } => {
+            //     let parent = if has_parent {
+            //         Some(
+            //             self.state
+            //                 .envs
+            //                 .last()
+            //                 .expect("MakeEnv has_parent=true with empty envs")
+            //                 .clone(),
+            //         )
+            //     } else {
+            //         None
+            //     };
+            //     self.state.envs.push(Env::new(slots_num as usize, parent));
+            // }
+            Instruction::MakeEnv { slots_num, .. } => {
+                self.state.envs.push(Env::new(slots_num as usize));
             }
-            Instruction::PopEnv { .. } => {
-                self.state.envs.pop().expect("PopEnv with empty envs");
+
+            // Instruction::PopEnv { .. } => {
+            //     self.state.envs.pop().expect("PopEnv with empty envs");
+            // }
+            Instruction::PopEnv { amount, .. } => {
+                let new_len = self.state.envs.len().checked_sub(amount as usize).expect("PopEnv underflow");
+                self.state.envs.truncate(new_len);
             }
             Instruction::GetEnvVar {
-                upvalues_depth,
+                // upvalues_depth,
+                env_ind,
                 slot_ind,
                 allow_undefined,
                 ..
             } => {
-                let cur_env = self
-                    .state
-                    .envs
-                    .last()
-                    .expect("GetEnvVar with empty envs");
-                let target_env = cur_env.ancestor(upvalues_depth as usize);
+                // let cur_env = self
+                //     .state
+                //     .envs
+                //     .last()
+                //     .expect("GetEnvVar with empty envs");
+                // let target_env = cur_env.ancestor(upvalues_depth as usize);
+
+                let base = self.state.stack_frames.last().map(|f| f.env_stack_len).unwrap_or(0);
+                let target_env = &self.state.envs[base + env_ind as usize];
+
                 let mut v = target_env.slots[slot_ind as usize]
                     .lock()
                     .unwrap()
@@ -642,12 +660,30 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 // Upgrade Weak(Env) -> Strong(Env) when reading a cyclic closure out of an Env slot
                 if let Some(custom) = v.get_custom() {
                     if let Ok(closure) = custom.data_clone::<Closure>() {
-                        if matches!(closure.env, Some(EnvRef::Weak(_))) {
-                            let upgraded = closure.env.as_ref().and_then(|e| e.to_strong()).ok_or_else(
-                                || MachineError::from_machine(self, MachineErrorType::GetUndefinedVar),
-                            )?;
+                        // if matches!(closure.env, Some(EnvRef::Weak(_))) {
+                        //     let upgraded = closure.env.as_ref().and_then(|e| e.to_strong()).ok_or_else(
+                        //         || MachineError::from_machine(self, MachineErrorType::GetUndefinedVar),
+                        //     )?;
+                        //     v = Value::custom_unmanaged(Closure {
+                        //         env: Some(upgraded),
+                        //         build: closure.build,
+                        //         func_ind: closure.func_ind,
+                        //     });
+                        // }
+
+                        if closure.envs.iter().any(|e| matches!(e, EnvRef::Weak(_))) {
+                            let upgraded = closure
+                                .envs
+                                .iter()
+                                .map(|e| {
+                                    e.to_strong().ok_or_else(|| {
+                                        MachineError::from_machine(self, MachineErrorType::GetUndefinedVar)
+                                    })
+                                })
+                                .collect::<Result<Vec<_>, _>>()?
+                                .into_boxed_slice();
                             v = Value::custom_unmanaged(Closure {
-                                env: Some(upgraded),
+                                envs: upgraded,
                                 build: closure.build,
                                 func_ind: closure.func_ind,
                             });
@@ -657,7 +693,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                 self.set_result_val(&v);
             }
             Instruction::SetEnvVar {
-                upvalues_depth,
+                // upvalues_depth,
+                env_ind,
                 slot_ind,
                 allow_void,
                 ..
@@ -666,28 +703,55 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
                 let mut to_val = self.result_val();
+
                 if to_val.is_void() && !self.result_val_ref().is_void() {
                     return Err(MachineError::from_machine(self, MachineErrorType::VoidNotExpr));
                 }
-                let cur_env = self
-                    .state
-                    .envs
-                    .last()
-                    .expect("SetEnvVar with empty envs");
-                let target_env = cur_env.ancestor(upvalues_depth as usize);
+
+                // let cur_env = self
+                //     .state
+                //     .envs
+                //     .last()
+                //     .expect("SetEnvVar with empty envs");
+                // let target_env = cur_env.ancestor(upvalues_depth as usize);
+
+                let base = self.state.stack_frames.last().map(|f| f.env_stack_len).unwrap_or(0);
+                let target_env = &self.state.envs[base + env_ind as usize];
 
                 // Break same-scope cycles: if storing a Closure whose Strong(Env) points to `target_env`,
                 // downgrade it to Weak(Env) inside `target_env.slots`.
                 if let Some(custom) = to_val.get_custom() {
                     if let Ok(closure) = custom.data_clone::<Closure>() {
-                        if let Some(EnvRef::Strong(ref c_env)) = closure.env {
-                            if Arc::ptr_eq(c_env, target_env) {
-                                to_val = Value::custom_unmanaged(Closure {
-                                    env: Some(EnvRef::Weak(Arc::downgrade(c_env))),
-                                    build: closure.build,
-                                    func_ind: closure.func_ind,
-                                });
-                            }
+                        // if let Some(EnvRef::Strong(ref c_env)) = closure.env {
+                        //     if Arc::ptr_eq(c_env, target_env) {
+                        //         to_val = Value::custom_unmanaged(Closure {
+                        //             env: Some(EnvRef::Weak(Arc::downgrade(c_env))),
+                        //             build: closure.build,
+                        //             func_ind: closure.func_ind,
+                        //         });
+                        //     }
+                        // }
+                        let has_cycle = closure
+                            .envs
+                            .iter()
+                            .any(|e| matches!(e, EnvRef::Strong(c_env) if Arc::ptr_eq(c_env, target_env)));
+                        if has_cycle {
+                            let downgraded = closure
+                                .envs
+                                .iter()
+                                .map(|e| match e {
+                                    EnvRef::Strong(c_env) if Arc::ptr_eq(c_env, target_env) => {
+                                        EnvRef::Weak(Arc::downgrade(c_env))
+                                    }
+                                    other => other.clone(),
+                                })
+                                .collect::<Vec<_>>()
+                                .into_boxed_slice();
+                            to_val = Value::custom_unmanaged(Closure {
+                                envs: downgraded,
+                                build: closure.build,
+                                func_ind: closure.func_ind,
+                            });
                         }
                     }
                 }
@@ -1521,27 +1585,36 @@ impl<'a,C:CoreType> Machine<'a,C> {
         //     self.push_stack_val(x.clone_root())?;
         // }
 
-        //google
-        let (func_build, func_ind, env) = custom.with_data_ref_ext(|data: &Closure| {
-            // for x in data.captures.iter() {
-            //     self.push_stack_val(x.clone_root())?;
-            // }
+        // //google
+        // let (func_build, func_ind, env) = custom.with_data_ref_ext(|data: &Closure| {
+        //     // for x in data.captures.iter() {
+        //     //     self.push_stack_val(x.clone_root())?;
+        //     // }
 
-            // Ok::<_, MachineError>((data.build.clone(), data.func_ind, data.captures.len()))
+        //     // Ok::<_, MachineError>((data.build.clone(), data.func_ind, data.captures.len()))
 
-            let env = match &data.env {
-                Some(env_ref) => Some(
-                    env_ref.as_strong_arc().ok_or_else(|| MachineError::from_machine(self, MachineErrorType::GetUndefinedVar))?,
-                ),
-                None => None,
-            };
-            Ok::<_, MachineError>((data.build.clone(), data.func_ind, env))
+        //     let env = match &data.env {
+        //         Some(env_ref) => Some(
+        //             env_ref.as_strong_arc().ok_or_else(|| MachineError::from_machine(self, MachineErrorType::GetUndefinedVar))?,
+        //         ),
+        //         None => None,
+        //     };
+        //     Ok::<_, MachineError>((data.build.clone(), data.func_ind, env))
+        // }).map_err(|e| e.with_machine(self))?;
+        let (func_build, func_ind, envs) = custom.with_data_ref_ext(|data: &Closure| {
+            let envs = data
+                .envs
+                .iter()
+                .map(|env_ref| {
+                    env_ref.as_strong_arc().ok_or_else(|| MachineError::from_machine(self, MachineErrorType::GetUndefinedVar))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, MachineError>((data.build.clone(), data.func_ind, envs))
         }).map_err(|e| e.with_machine(self))?;
-
         //
         self.inner_call_build_func(params_num,
             // captures_num,
-            env,
+            envs,
             func_build, func_ind, finish,pop_params,call_name, is_tail)?; //google says so
 
         //
@@ -1586,7 +1659,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
             }
             MethodType::BuildFunc { build } if allow_build_func => {
                 let name=Some(entry.name.clone());
-                self.inner_call_build_func(params_num, None, build.clone(), 0, finish,pop_params,name,is_tail,)?;
+                // self.inner_call_build_func(params_num, None, build.clone(), 0, finish,pop_params,name,is_tail,)?;
+                self.inner_call_build_func(params_num, Vec::new(), build.clone(), 0, finish,pop_params,name,is_tail,)?;
                 Ok(None)
             }
             MethodType::BuildFunc { .. } => {
@@ -1620,7 +1694,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
     fn inner_call_build_func(&mut self,
         params_num:usize,
         // captures_num :usize,
-        env: Option<Arc<Env>>,
+        // env: Option<Arc<Env>>,
+        envs: Vec<Arc<Env>>,
         build:BuildVal, func_ind:usize,finish:bool,
         pop_params: bool, //google says so
         call_name: Option<StringVal>, //google says so
@@ -1674,9 +1749,11 @@ impl<'a,C:CoreType> Machine<'a,C> {
         let can_tail_reuse = is_tail && self.state.stack_frames.last().is_some_and(|f| if let FrameInfo::BuildFunc{..}=&f.info{true}else{false});
 
         //
-        // let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,captures_num,};
-        let has_env = env.is_some();
-        let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,has_env,};
+        // // let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,captures_num,};
+        // let has_env = env.is_some();
+        // let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,has_env,};
+        let envs_num = envs.len();
+        let frame_info=FrameInfo::BuildFunc {call_name,build: build.clone(),func_ind,envs_num,};
 
         //
         if can_tail_reuse {
@@ -1697,15 +1774,17 @@ impl<'a,C:CoreType> Machine<'a,C> {
             let base_env_len = frame.env_stack_len;
             // Truncate the caller's active Envs BEFORE pushing the tail-callee's Env
             self.state.envs.truncate(base_env_len);
-            if let Some(env_arc) = env {
-                self.state.envs.push(env_arc);
-            }
+            // if let Some(env_arc) = env {
+            //     self.state.envs.push(env_arc);
+            // }
+            self.state.envs.extend(envs);
         } else {
             let env_stack_len = self.state.envs.len();
 
-            if let Some(env_arc) = env {
-                self.state.envs.push(env_arc);
-            }
+            // if let Some(env_arc) = env {
+            //     self.state.envs.push(env_arc);
+            // }
+            self.state.envs.extend(envs);
 
             self.state.stack_frames.push(StackFrame {
                 ret_build: self.state.cur_build.clone(),
@@ -1785,7 +1864,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                     build,
                     func_ind,
                     // captures_num,
-                    has_env,
+                    // has_env,
+                    envs_num,
 
                 } => {
                     let def_name = build.functions.get(*func_ind)
@@ -1808,7 +1888,8 @@ impl<'a,C:CoreType> Machine<'a,C> {
                         .map(|v| v.type_string())
                         .collect::<Vec<_>>().join(", ");
 
-                    let env_tag = if *has_env { "[env]" } else { "" };
+                    // let env_tag = if *has_env { "[env]" } else { "" };
+                    let env_tag = if *envs_num > 0 { "[env]" } else { "" };
 
                     // // Captured variables sit in reverse push order at [split .. end]
                     // let captures = if *captures_num == 0 {
