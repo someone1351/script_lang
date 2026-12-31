@@ -56,7 +56,7 @@ enum VarOrigin {
         func_ind: usize, param_ind: usize,
         body_scope: ScopeId,
     },
-    Local { node_ind: usize, local_ind: usize },
+    Local { node_ind: usize,  },
 }
 
 struct VarMeta {
@@ -135,7 +135,7 @@ impl ResolveCtx {
     fn alloc_hir_local(&mut self, id: VarId) {
         let scope = self.cur_scope();
         let slots = self.scope_local_vars.entry(scope).or_default();
-        let local_ind = slots.len();
+        // let local_ind = slots.len();
         let depth = self.func_stack.len();
 
         slots.push(Some(id));
@@ -143,7 +143,7 @@ impl ResolveCtx {
         self.vars.insert(
             id,
             VarMeta {
-                origin: VarOrigin::Local { node_ind: scope.0, local_ind, },
+                origin: VarOrigin::Local { node_ind: scope.0,  }, //local_ind,
                 owner_func_depth: depth,
                 captured: false,
             },
