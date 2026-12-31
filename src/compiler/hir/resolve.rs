@@ -274,6 +274,18 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
         scope_env_comps.insert(owner_scope, comp_slot_counts);
     }
 
+    //
+    let mut dense_local_ind: HashMap<VarId, usize> = HashMap::new();
+    for slots in ctx.scope_local_vars.values() {
+        let mut next_local = 0;
+        for vid in slots.iter().flatten() {
+            if !var_to_env_slot.contains_key(vid) {
+                dense_local_ind.insert(*vid, next_local);
+                next_local += 1;
+            }
+        }
+    }
+
     // 3. Build final ResolvedVar map
     let mut resolved_vars = HashMap::with_capacity(ctx.vars.len());
 
@@ -292,8 +304,11 @@ pub fn resolve_hir(exprs: &[HirExpr<'_>]) -> HirResolution {
                 VarOrigin::Param { func_ind, param_ind, .. } => {
                     VarStorage::Param { func_ind, param_ind }
                 }
-                VarOrigin::Local { node_ind, local_ind } => {
-                    VarStorage::Local { node_ind, local_ind }
+                // VarOrigin::Local { node_ind, local_ind } => {
+                //     VarStorage::Local { node_ind, local_ind }
+                // }
+                VarOrigin::Local { node_ind, .. } => {
+                    VarStorage::Local { node_ind, local_ind: dense_local_ind[&id] }
                 }
             }
         };

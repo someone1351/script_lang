@@ -1,3 +1,36 @@
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+use script_lang::*;
+
+const HELPER_SUITE_SRC: &str = r#"
+var helper_loaded = true;
+
+fn is_helper_loaded() {
+    helper_loaded
+}
+
+fn helper_add(a, b) {
+    return a + b;
+}
+
+fn helper_make_counter(start) {
+    var count = start;
+    return fn(step) {
+        if step == nil {
+            step = 1;
+        }
+        count += step;
+        return count;
+    };
+}
+
+{helper_add, helper_make_counter, is_helper_loaded,}
+"#;
+
+const TEST_SUITE_SRC: &str = r#"
 
 fn assert(cond, msg) {
     if !cond {
@@ -153,3 +186,44 @@ println(
     formatted
 )
 "final_ok"
+
+"#;
+
+#[test]
+fn clike2_test_suite() {
+    let main_build = langs::clike2::compile(TEST_SUITE_SRC, Some(Path::new("test_suite.script")))
+        .unwrap_or_else(|e| panic!("test_suite compile failed:\n{}", e.msg()));
+
+    let helper_build =
+        langs::clike2::compile(HELPER_SUITE_SRC, Some(Path::new("helper_suite.script")))
+            .unwrap_or_else(|e| panic!("helper_suite compile failed:\n{}", e.msg()));
+
+    let mut includes: HashMap<PathBuf, BuildVal> = HashMap::new();
+    includes.insert(PathBuf::from("helper_suite.script"), helper_build);
+
+    let mut gc_scope = GcScope::new();
+    let mut lib_scope = LibScope::new_full();
+    lib_scope.insert_constant("myconst", Value::custom_unmanaged_mut(Dict::default()));
+
+    {
+        let mut state = MachineState::default();
+        let mut machine = Machine::new_simple(&mut state, &mut gc_scope, &lib_scope);
+        machine.set_includer(|include_path: &Path| includes.get(include_path).cloned());
+
+        let status = machine.run_build(&main_build).unwrap_or_else(|e| {
+            e.eprint(None);
+            machine.print_stack_trace(true);
+            machine.print_stack();
+            panic!("runtime error in test_suite");
+        });
+
+        match status {
+            RunStatus::Finished(val) => {
+                assert_eq!(val.get_string().as_deref(), Some("final_ok"));
+            }
+            RunStatus::Paused => panic!("expected test_suite to finish, but it paused"),
+        }
+    }
+
+    gc_scope.mark_and_sweep().unwrap();
+}

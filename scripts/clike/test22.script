@@ -10,11 +10,7 @@ loop_start:
     funcs.push(def);
     step += 1;
     x*=2;
-    println("abc inner({step})={}",abc()) //first output is "abc inner(1)=0", second output is "abc inner(2)=2", third output is "abc inner(3)=4"
     if step < 3 { goto loop_start; }
 
-println("funcs={}",[funcs[0](), funcs[1](), funcs[2]()]) //outputs "Array(0,2,4)"
-println("abc={}",abc()) //outputs "abc=4"
-//label outer_lbl:
-//fn inner() { goto outer_lbl}
+[funcs[0](), funcs[1](), funcs[2]()]
 
