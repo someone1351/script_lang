@@ -1,6 +1,6 @@
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
-    Arc,
+    Arc, Mutex,
 };
 
 use script_lang::*;
@@ -19,17 +19,13 @@ fn make_drop_tracker() -> (Value, Arc<AtomicUsize>) {
     (val, drops)
 }
 
-fn run_clike2(src: &str, constants: &[(&str, Value)]) -> Value {
+fn run_clike2(src: &str) -> Value {
     let build_val = langs::clike2::compile(src, None).expect("clike2 compile failed");
 
     let mut state = MachineState::default();
     let mut gc_scope = GcScope::new();
     let lib_scope = LibScope::new_full();
     let mut machine = Machine::new_simple(&mut state, &mut gc_scope, &lib_scope);
-
-    for (name, val) in constants {
-        machine.set_const(name, val.clone());
-    }
 
     let status = machine.run_build(&build_val).expect("vm execution failed");
     let RunStatus::Finished(v) = status else {
@@ -64,7 +60,7 @@ fn test_captured_regular_and_variadic_params() {
         a + b + c
     "#;
 
-    let res = run_clike2(src, &[]);
+    let res = run_clike2(src);
     assert_eq!(res.get_int(), Some(198));
 }
 
@@ -86,7 +82,7 @@ fn test_tail_calls_across_disjoint_env_components() {
         abc(5)
     "#;
 
-    let res = run_clike2(src, &[]);
+    let res = run_clike2(src);
     assert_eq!(res.get_int(), Some(42));
 }
 
@@ -100,9 +96,9 @@ fn test_disjoint_closures_in_same_scope_drop_independently() {
     // When `drop_b` is overwritten with `nil`, `b`'s Env component must drop immediately
     // even though `keep_a` from the exact same scope is still returned and alive.
     let src = r#"
-        fn make_pair() {
-            var a = RES_A;
-            var b = RES_B;
+        fn make_pair(res_a, res_b) {
+            var a = res_a;
+            var b = res_b;
 
             fn keep_a(n) {
                 if n <= 0 {
@@ -122,25 +118,33 @@ fn test_disjoint_closures_in_same_scope_drop_independently() {
             return keep_a;
         }
 
-        var survivor = make_pair();
+        var survivor = make_pair(make_a(), make_b());
         survivor(2)
     "#;
 
     let build_val = langs::clike2::compile(src, None).expect("clike2 compile failed");
     let mut state = MachineState::default();
     let mut gc_scope = GcScope::new();
-    let lib_scope = LibScope::new_full();
+    let mut lib_scope = LibScope::new_full();
+
+    // Hand ownership of `res_a` and `res_b` to the VM once so `lib_scope` retains no reference.
+    let slot_a = Mutex::new(Some(res_a));
+    let slot_b = Mutex::new(Some(res_b));
+    lib_scope
+        .method("make_a", move |_| Ok(slot_a.lock().unwrap().take().unwrap()))
+        .end();
+    lib_scope
+        .method("make_b", move |_| Ok(slot_b.lock().unwrap().take().unwrap()))
+        .end();
 
     {
         let mut machine = Machine::new_simple(&mut state, &mut gc_scope, &lib_scope);
-        machine.set_const("RES_A", res_a);
-        machine.set_const("RES_B", res_b);
 
         let status = machine.run_build(&build_val).expect("vm execution failed");
         assert!(matches!(status, RunStatus::Finished(_)));
 
         // `b` is in its own connected component and `drop_b` was cleared inside `make_pair`,
-        // so `RES_B` must already be dropped while `survivor` (`keep_a`) is still alive.
+        // so `res_b` must already be dropped while `survivor` (`keep_a`) is still alive.
         assert_eq!(
             drops_b.load(Ordering::SeqCst),
             1,
