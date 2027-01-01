@@ -225,14 +225,14 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
             x.push(v.clone());
             Ok(v)
         })
-    }).custom_mut_ref::<Array>().any().end();
+    }).custom_mut::<Array>().any().end();
 
     //pop(array)
     lib_scope.method("pop",|context|{
         context.param(0).as_custom().with_data_mut_ext(|x:&mut Array|{
             Ok(x.pop().map(|x|x.clone()).unwrap_or(Value::Nil))
         })
-    }).custom_mut_ref::<Array>().end();
+    }).custom_mut::<Array>().end();
 
     //extend(array,array)
     lib_scope.method("extend",|context|{
@@ -243,7 +243,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
             x.extend(other.iter().map(|z|z.clone()));
             Ok(Value::Void)
         })
-    }).custom_mut_ref::<Array>().custom_mut_ref::<Array>().end();
+    }).custom_mut::<Array>().custom_ref::<Array>().end();
 
     //len(array)
     lib_scope.method("len",|context|{
@@ -290,7 +290,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
             Ok(Value::Void)
         })
-    }).custom_mut_ref::<Array>().int().any().end();
+    }).custom_mut::<Array>().int().any().end();
 
     //type(array)
     lib_scope.method("type",|_|{
@@ -360,7 +360,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
             data.clear();
             Ok(Value::Void)
         })
-    }).custom_mut_ref::<Array>().end();
+    }).custom_mut::<Array>().end();
 
     // lib_scope.method("remove",|mut context|{})
     //     .custom_ref::<Array>()

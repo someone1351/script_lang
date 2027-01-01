@@ -63,10 +63,14 @@ def parse_config(config_path: Path):
                 val = val.split(" #", 1)[0].strip()
 
             if key == "exclude":
-                for item in val.split():
-                    clean_ex = item.replace("\\", "/")
-                    if clean_ex:
-                        global_excludes.append(clean_ex)
+                if not val:
+                    # Allow "@exclude =" to reset active excludes mid-file
+                    global_excludes.clear()
+                else:
+                    for item in val.split():
+                        clean_ex = item.replace("\\", "/")
+                        if clean_ex:
+                            global_excludes.append(clean_ex)
                 continue
 
             bool_val = val.lower() in {"true", "1", "yes", "on"}
@@ -103,9 +107,11 @@ def parse_config(config_path: Path):
         targets = list(dict.fromkeys(raw_targets + normal_targets))
         excludes = list(dict.fromkeys(global_excludes + rem_targets))
         if targets and out_name:
-            jobs.append((targets, excludes, out_name))
+            # Snapshot the current state of options and excludes at this point in the file
+            jobs.append((targets, excludes, out_name, options.copy()))
 
-    return options, jobs
+    return jobs
+
 
 def clean_code(text: str, options: dict) -> str:
     # Normalize Windows CRLF / lone CR to LF
@@ -310,7 +316,6 @@ def build_bundle(root: Path, targets: list[tuple[str, bool]], excludes: list[str
     size_kb = out_path.stat().st_size / 1024
     print(f"Created {out_name} ({len(entries)} files, {size_kb:.1f} KB)")
 
-
 def main():
     root = Path(__file__).resolve().parent
     config_path = root / CONFIG_FILE
@@ -319,14 +324,15 @@ def main():
         print(f"Error: '{CONFIG_FILE}' not found in {root}")
         return
 
-    options, jobs = parse_config(config_path)
+    jobs = parse_config(config_path)
     if not jobs:
         print(f"No valid rules found in '{CONFIG_FILE}'.")
         return
 
-    for targets, excludes, out_name in jobs:
-        build_bundle(root, targets, excludes, out_name, options)
+    for targets, excludes, out_name, job_options in jobs:
+        build_bundle(root, targets, excludes, out_name, job_options)
 
 
 if __name__ == "__main__":
     main()
+

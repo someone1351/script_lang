@@ -70,6 +70,10 @@ impl<'m,C: CoreType> MethodInput<'m,C> {
         self.args.push(vec![Arg::Any]);
         self
     }
+    pub fn any_ref(mut self) -> Self {
+        self.args.push(vec![Arg::AnyRef]);
+        self
+    }
     // pub fn custom_any(mut self) -> Self {
     //     self.args.push(vec![Arg::CustomAny]);
     //     self
@@ -104,8 +108,8 @@ impl<'m,C: CoreType> MethodInput<'m,C> {
     //     self.args.push(vec![Arg::custom_mut::<T>()]);
     //     self
     // }
-    pub fn custom_mut_ref<T:'static>(mut self) -> Self {
-        self.args.push(vec![Arg::custom_mut_ref::<T>()]);
+    pub fn custom_mut<T:'static>(mut self) -> Self {
+        self.args.push(vec![Arg::custom_mut::<T>()]);
         self
     }
 
@@ -131,6 +135,10 @@ impl<'m,C: CoreType> MethodInput<'m,C> {
     }
     pub fn or_any(mut self) -> Self {
         self.args.last_mut().unwrap().push(Arg::Any);
+        self
+    }
+    pub fn or_any_ref(mut self) -> Self {
+        self.args.last_mut().unwrap().push(Arg::AnyRef);
         self
     }
     // pub fn or_custom_any(mut self) -> Self {
@@ -166,8 +174,8 @@ impl<'m,C: CoreType> MethodInput<'m,C> {
     //     self.args.last_mut().unwrap().push(Arg::custom_mut::<T>());
     //     self
     // }
-    pub fn or_custom_mut_ref<T:'static>(mut self) -> Self {
-        self.args.last_mut().unwrap().push(Arg::custom_mut_ref::<T>());
+    pub fn or_custom_mut<T:'static>(mut self) -> Self {
+        self.args.last_mut().unwrap().push(Arg::custom_mut::<T>());
         self
     }
 

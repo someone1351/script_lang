@@ -352,12 +352,12 @@ impl<C: CoreType> LibScope<C> {
             let a_typed = a
                 .args_path
                 .iter()
-                .filter(|x| !matches!(x, Arg::Any))
+                .filter(|x| !matches!(x, Arg::Any| Arg::AnyRef ))
                 .count();
             let b_typed = b
                 .args_path
                 .iter()
-                .filter(|x| !matches!(x, Arg::Any))
+                .filter(|x| !matches!(x, Arg::Any| Arg::AnyRef ))
                 .count();
 
             b_typed
@@ -400,7 +400,7 @@ impl<C: CoreType> LibScope<C> {
             }
 
             if variadic {
-                if matches!(slice.last(), Some(Arg::Any)) {
+                if matches!(slice.last(), Some(Arg::Any| Arg::AnyRef )) {
                     meta.has_any_variadic = true;
                 } else {
                     meta.has_typed_variadic = true;

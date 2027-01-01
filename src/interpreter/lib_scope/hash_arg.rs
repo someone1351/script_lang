@@ -26,7 +26,7 @@ impl HashArg {
             Arg::String => Self::String,
             Arg::Nil => Self::Nil,
             Arg::Custom(id) | Arg::CustomRef(id) | Arg::CustomMutRef(id) => Self::Custom(id),
-            Arg::Any => Self::Any,
+            Arg::Any| Arg::AnyRef  => Self::Any,
         }
     }
 

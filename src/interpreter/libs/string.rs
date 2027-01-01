@@ -33,7 +33,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
     lib_scope.method("is_string", |_|{
         Ok(false.into())
     })
-        .any().end()
+        .any_ref().end()
         // .end_ext(1, false)
         ;
 
@@ -43,8 +43,8 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
         let s1=context.param(1).as_string();
         Ok(Value::string(format!("{s0}{s1}")))
     })
-        .str().or_any().str().end()
-        .str().str().or_any().end();
+        .any_ref().str().end()
+        .str().any_ref().end();
 
     //eq(str,str), eq(any,str), eq(str,any)
     lib_scope.method("eq",|context|{
@@ -52,16 +52,16 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
         let s1=context.param(1).as_string();
         Ok(Value::Bool(s0.eq(&s1)))
     })
-        .str().or_any().str().end()
-        .str().str().or_any().end();
+        .any_ref().str().end()
+        .str().any_ref().end();
     //ne(str,str), eq(any,str), eq(str,any)
     lib_scope.method("ne",|context|{
         let s0=context.param(0).as_string();
         let s1=context.param(1).as_string();
         Ok(s0.ne(&s1).into())
     })
-        .str().or_any().str().end()
-        .str().str().or_any().end();
+        .any_ref().str().end()
+        .str().any_ref().end();
     //string(str)
     lib_scope.method("string",|context|{
         Ok(context.param(0).clone())

@@ -107,8 +107,8 @@ impl<C: CoreType> MethodEntry<C> {
         bucket.sort_by(|a, b| {
             // Higher typed-arg count first (useful for fallback_methods),
             // then most custom_mut_refs, then most custom_refs, then non-variadic first.
-            let a_typed = a.args_path.iter().filter(|x| !matches!(x, Arg::Any)).count();
-            let b_typed = b.args_path.iter().filter(|x| !matches!(x, Arg::Any)).count();
+            let a_typed = a.args_path.iter().filter(|x| !matches!(x, Arg::Any| Arg::AnyRef )).count();
+            let b_typed = b.args_path.iter().filter(|x| !matches!(x, Arg::Any| Arg::AnyRef )).count();
 
             b_typed
                 .cmp(&a_typed)

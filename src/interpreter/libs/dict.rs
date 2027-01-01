@@ -108,7 +108,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
             data.0.insert(key, val.clone());
             Ok(val)
         })
-    }).custom_mut_ref::<Dict>()
+    }).custom_mut::<Dict>()
         .int().or_bool().or_nil().or_str()
         .any().end();
 
@@ -121,7 +121,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
         context.param(0).as_custom().with_data_mut_ext(|data:&mut Dict|{
             Ok(data.0.remove(&key).unwrap_or(Value::Nil))
         })
-    }).custom_mut_ref::<Dict>()
+    }).custom_mut::<Dict>()
         .int().or_bool().or_nil().or_str()
         .end();
 
@@ -154,7 +154,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
             data.0.insert(key, val);
             Ok(Value::Void)
         })
-    }).custom_mut_ref::<Dict>()
+    }).custom_mut::<Dict>()
         .int().or_bool().or_nil().or_str()
         .any().end();
 
@@ -204,7 +204,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
             data.0.clear();
             Ok(Value::Void)
         })
-    }).custom_ref::<Dict>().end();
+    }).custom_mut::<Dict>().end();
 
     //extend(dict,dict)
     lib_scope.method("extend", |context|{
@@ -218,7 +218,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
         Ok(Value::Void)
     })
-        .custom_mut_ref::<Dict>()
+        .custom_mut::<Dict>()
         .custom_ref::<Dict>()
         .end();
 

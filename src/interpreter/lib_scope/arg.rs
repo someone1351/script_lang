@@ -22,6 +22,7 @@ pub enum Arg {
     // CustomAnyMutRef,
 
     Any,
+    AnyRef,
 }
 
 impl Arg {
@@ -34,7 +35,7 @@ impl Arg {
     // pub fn custom_mut<T:'static>() -> Arg {
     //     Arg::CustomMut(std::any::TypeId::of::<T>())
     // }
-    pub fn custom_mut_ref<T:'static>() -> Arg {
+    pub fn custom_mut<T:'static>() -> Arg {
         Arg::CustomMutRef(std::any::TypeId::of::<T>())
     }
 
@@ -96,6 +97,7 @@ impl Arg {
             // (Value::Custom(c),Arg::CustomAnyMut) => c.is_mut(),
             // (Value::Custom(c),Arg::CustomAnyMutRef) => c.is_mut(),
 
+            (_,Arg::AnyRef) => true,
             (_,Arg::Any) => true,
 
             _ => false,
@@ -108,6 +110,7 @@ impl Arg {
             // |Arg::CustomAny
             // | Arg::CustomMut(_)
             // |Arg::CustomAnyMut
+            |Arg::Any
             => true,
             _ => false
         }
@@ -118,6 +121,7 @@ impl Arg {
             // |Arg::CustomAnyRef
             |Arg::CustomMutRef(_)
             // |Arg::CustomAnyMutRef
+            |Arg::AnyRef
             => true,
             _ => false
         }

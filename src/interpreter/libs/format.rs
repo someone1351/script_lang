@@ -220,7 +220,7 @@ pub fn register_rest<C: CoreType>(lib_scope: &mut LibScope<C>) {
 
             Ok(Value::string(out))
         })
-        .any()
+        .any_ref()
         .int()
         .str()
         .int()

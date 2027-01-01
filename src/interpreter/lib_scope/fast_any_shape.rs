@@ -17,7 +17,7 @@ pub fn classify_fast_any_shape(slice: &[Arg]) -> Option<FastAnyShape> {
         return Some(FastAnyShape::TypedOnly);
     }
 
-    let any_count = slice.iter().filter(|a| matches!(a, Arg::Any)).count();
+    let any_count = slice.iter().filter(|a| matches!(a, Arg::Any| Arg::AnyRef )).count();
 
     if any_count == 0 {
         return Some(FastAnyShape::TypedOnly);
@@ -27,7 +27,7 @@ pub fn classify_fast_any_shape(slice: &[Arg]) -> Option<FastAnyShape> {
     }
 
     // Single leading Any followed only by typed args: [Any, typed+]
-    if matches!(slice[0], Arg::Any) && any_count == 1 && slice.len() >= 2 {
+    if matches!(slice[0], Arg::Any| Arg::AnyRef ) && any_count == 1 && slice.len() >= 2 {
         return Some(FastAnyShape::LeadingSingleAny);
     }
 

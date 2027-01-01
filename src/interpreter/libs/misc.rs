@@ -16,7 +16,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //string(any)
     lib_scope.method("string",|context|Ok(Value::string(context.param(0).as_string())))
-        .any()
+        .any_ref()
         .end();
 
     //error(any?)
@@ -30,7 +30,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
         Err(context.error(msg))
     })
         .optional()
-        .any()
+        .any_ref()
         .end();
 
     // //len(nil)
@@ -40,7 +40,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //type(any)
     lib_scope.method("type",|context|Ok(Value::string(context.param(0).type_string())))
-        .any()
+        .any_ref()
         .end();
 
     //is_nil(nil)
@@ -50,7 +50,7 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //is_nil(any)
     lib_scope.method("is_nil", |_|Ok(Value::Bool(false)))
-        .any()
+        .any_ref()
         .end();
 
     //is_bool(bool)
@@ -60,30 +60,30 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
 
     //is_bool(any)
     lib_scope.method("is_bool", |_|Ok(Value::Bool(false)))
-        .any()
+        .any_ref()
         .end();
 
     //not(any)
     lib_scope.method("not",|context|Ok(Value::Bool(!context.param(0).as_bool())))
         //.bool().or_nil().or_int()
-        .any()
+        .any_ref()
         .end();
 
     //eq(any,any)
     lib_scope.method("eq",|_|Ok(Value::Bool(false)))
-        .any()
-        .any()
+        .any_ref()
+        .any_ref()
         .end();
 
     //eq(nil,any)
     lib_scope.method("eq",|context|Ok(Value::Bool(context.param(1).is_nil())))
         .nil()
-        .any()
+        .any_ref()
         .end();
 
     //eq(any,nil)
     lib_scope.method("eq",|context|Ok(Value::Bool(context.param(0).is_nil())))
-        .any()
+        .any_ref()
         .nil()
         .end();
 
@@ -94,6 +94,6 @@ pub fn register<C:CoreType>(lib_scope : &mut LibScope<C>) {
         Ok(x.is_alive().into())
     })
         // .custom_any()
-        .any()
+        .any_ref()
         .end();
 }
