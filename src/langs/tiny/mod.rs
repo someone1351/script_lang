@@ -30,7 +30,7 @@ pub fn compile<'p, 't>(
     hir::fold_constants(&mut hir_exprs);
 
     let mut lir = Lir::new();
-    hir::lower_hir_to_lir(&hir_exprs, &mut lir).map_err(|e| CompileError {
+    hir::lower_hir_to_lir(&mut hir_exprs, &mut lir).map_err(|e| CompileError {
         src: Some(src),path,loc: e.loc,error_type: CompileErrorType::Hir(e.error_type),
     })?;
 

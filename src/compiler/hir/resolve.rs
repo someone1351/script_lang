@@ -650,3 +650,381 @@ fn walk_expr(expr: &HirExpr<'_>, ctx: &mut ResolveCtx) {
         }
     }
 }
+
+
+
+
+
+
+
+pub fn mark_last_uses(exprs: &mut [HirExpr<'_>], resolution: &HirResolution) {
+    if !contains_label_in_current_func(exprs) {
+        let mut ctx = LastUseCtx {
+            resolution,
+            live: HashSet::new(),
+            loop_depth: 0,
+            var_loop_depth: HashMap::new(),
+        };
+        collect_var_depths_seq(exprs, 0, &mut ctx.var_loop_depth);
+        mark_seq(exprs, &mut ctx);
+    }
+    mark_nested_funcs_seq(exprs, resolution);
+}
+
+struct LastUseCtx<'a> {
+    resolution: &'a HirResolution,
+    live: HashSet<VarId>,
+    loop_depth: usize,
+    var_loop_depth: HashMap<VarId, usize>,
+}
+
+fn contains_label_in_current_func(exprs: &[HirExpr<'_>]) -> bool {
+    exprs.iter().any(|e| match e {
+        HirExpr::Label { .. } => true,
+        HirExpr::Block(stmts, _) => contains_label_in_current_func(stmts),
+        HirExpr::Loop { body, step, .. } => {
+            contains_label_in_current_func(body)
+                || step.as_ref().is_some_and(|s| contains_label_in_current_func(s))
+        }
+        HirExpr::IfChain { branches, else_body, .. } => {
+            branches.iter().any(|(_, b)| contains_label_in_current_func(b))
+                || else_body.as_ref().is_some_and(|b| contains_label_in_current_func(b))
+        }
+        _ => false,
+    })
+}
+
+fn collect_var_depths_seq(exprs: &[HirExpr<'_>], depth: usize, out: &mut HashMap<VarId, usize>) {
+    for expr in exprs {
+        collect_var_depths_expr(expr, depth, out);
+    }
+}
+
+fn collect_var_depths_expr(expr: &HirExpr<'_>, depth: usize, out: &mut HashMap<VarId, usize>) {
+    match expr {
+        HirExpr::VarDecl { id, init, .. } => {
+            out.insert(*id, depth);
+            if let Some(init_expr) = init {
+                collect_var_depths_expr(init_expr, depth, out);
+            }
+        }
+        HirExpr::SetLocal { rhs, .. }
+        | HirExpr::Unary { expr: rhs, .. }
+        | HirExpr::ToString(rhs, _) => collect_var_depths_expr(rhs, depth, out),
+        HirExpr::Binary { lhs, rhs, .. } => {
+            collect_var_depths_expr(lhs, depth, out);
+            collect_var_depths_expr(rhs, depth, out);
+        }
+        HirExpr::ShortCircuit { terms, .. } => collect_var_depths_seq(terms, depth, out),
+        HirExpr::CallMethod { args, .. } => collect_var_depths_seq(args, depth, out),
+        HirExpr::CallVal { callee, args, .. } => {
+            collect_var_depths_expr(callee, depth, out);
+            collect_var_depths_seq(args, depth, out);
+        }
+        HirExpr::Array(elems, _) => collect_var_depths_seq(elems, depth, out),
+        HirExpr::Dict(entries, _) => {
+            for (k, v) in entries {
+                collect_var_depths_expr(k, depth, out);
+                collect_var_depths_expr(v, depth, out);
+            }
+        }
+        HirExpr::GetChain { base, chain } => {
+            collect_var_depths_expr(base, depth, out);
+            for step in chain {
+                collect_var_depths_step(step, depth, out);
+            }
+        }
+        HirExpr::SetChain { base, chain, rhs, .. } => {
+            collect_var_depths_expr(base, depth, out);
+            for step in chain {
+                collect_var_depths_step(step, depth, out);
+            }
+            collect_var_depths_expr(rhs, depth, out);
+        }
+        HirExpr::Block(stmts, _) => collect_var_depths_seq(stmts, depth, out),
+        HirExpr::IfChain { branches, else_body, .. } => {
+            for (cond, body) in branches {
+                collect_var_depths_expr(cond, depth, out);
+                collect_var_depths_seq(body, depth, out);
+            }
+            if let Some(eb) = else_body {
+                collect_var_depths_seq(eb, depth, out);
+            }
+        }
+        HirExpr::Loop { body, step, .. } => {
+            collect_var_depths_seq(body, depth + 1, out);
+            if let Some(s) = step {
+                collect_var_depths_seq(s, depth + 1, out);
+            }
+        }
+        HirExpr::Return(Some(v), _) => collect_var_depths_expr(v, depth, out),
+        HirExpr::Func { var_id: Some(id), .. } => {
+            out.insert(*id, depth);
+        }
+        _ => {}
+    }
+}
+
+fn collect_var_depths_step(step: &HirAccessStep<'_>, depth: usize, out: &mut HashMap<VarId, usize>) {
+    match step {
+        HirAccessStep::Index(e, _) => collect_var_depths_expr(e, depth, out),
+        HirAccessStep::Call(args, _) | HirAccessStep::CallField(_, args, _) => {
+            collect_var_depths_seq(args, depth, out);
+        }
+        HirAccessStep::FieldName(..) | HirAccessStep::FieldIndex(..) => {}
+    }
+}
+
+fn mark_nested_funcs_seq(exprs: &mut [HirExpr<'_>], resolution: &HirResolution) {
+    for expr in exprs.iter_mut() {
+        mark_nested_funcs_expr(expr, resolution);
+    }
+}
+
+fn mark_nested_funcs_expr(expr: &mut HirExpr<'_>, resolution: &HirResolution) {
+    match expr {
+        HirExpr::Func { body, .. } => mark_last_uses(body, resolution),
+        HirExpr::VarDecl { init: Some(e), .. }
+        | HirExpr::SetLocal { rhs: e, .. }
+        | HirExpr::Unary { expr: e, .. }
+        | HirExpr::ToString(e, _)
+        | HirExpr::Return(Some(e), _) => mark_nested_funcs_expr(e, resolution),
+        HirExpr::Binary { lhs, rhs, .. } => {
+            mark_nested_funcs_expr(lhs, resolution);
+            mark_nested_funcs_expr(rhs, resolution);
+        }
+        HirExpr::ShortCircuit { terms, .. }
+        | HirExpr::CallMethod { args: terms, .. }
+        | HirExpr::Array(terms, _)
+        | HirExpr::Block(terms, _) => mark_nested_funcs_seq(terms, resolution),
+        HirExpr::CallVal { callee, args, .. } => {
+            mark_nested_funcs_expr(callee, resolution);
+            mark_nested_funcs_seq(args, resolution);
+        }
+        HirExpr::Dict(entries, _) => {
+            for (k, v) in entries {
+                mark_nested_funcs_expr(k, resolution);
+                mark_nested_funcs_expr(v, resolution);
+            }
+        }
+        HirExpr::GetChain { base, chain } => {
+            mark_nested_funcs_expr(base, resolution);
+            for step in chain {
+                mark_nested_funcs_step(step, resolution);
+            }
+        }
+        HirExpr::SetChain { base, chain, rhs, .. } => {
+            mark_nested_funcs_expr(base, resolution);
+            for step in chain {
+                mark_nested_funcs_step(step, resolution);
+            }
+            mark_nested_funcs_expr(rhs, resolution);
+        }
+        HirExpr::IfChain { branches, else_body, .. } => {
+            for (cond, body) in branches {
+                mark_nested_funcs_expr(cond, resolution);
+                mark_nested_funcs_seq(body, resolution);
+            }
+            if let Some(eb) = else_body {
+                mark_nested_funcs_seq(eb, resolution);
+            }
+        }
+        HirExpr::Loop { body, step, .. } => {
+            mark_nested_funcs_seq(body, resolution);
+            if let Some(s) = step {
+                mark_nested_funcs_seq(s, resolution);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn mark_nested_funcs_step(step: &mut HirAccessStep<'_>, resolution: &HirResolution) {
+    match step {
+        HirAccessStep::Index(e, _) => mark_nested_funcs_expr(e, resolution),
+        HirAccessStep::Call(args, _) | HirAccessStep::CallField(_, args, _) => {
+            mark_nested_funcs_seq(args, resolution);
+        }
+        HirAccessStep::FieldName(..) | HirAccessStep::FieldIndex(..) => {}
+    }
+}
+
+fn mark_seq(stmts: &mut [HirExpr<'_>], ctx: &mut LastUseCtx<'_>) {
+    for stmt in stmts.iter_mut().rev() {
+        mark_expr(stmt, ctx);
+    }
+}
+
+fn mark_step(step: &mut HirAccessStep<'_>, ctx: &mut LastUseCtx<'_>) {
+    match step {
+        HirAccessStep::FieldName(..) | HirAccessStep::FieldIndex(..) => {}
+        HirAccessStep::Index(idx_expr, _) => mark_expr(idx_expr, ctx),
+        // Arguments are evaluated in reverse order (`args.iter().rev()`), so walk forward in backward pass
+        HirAccessStep::Call(args, _) | HirAccessStep::CallField(_, args, _) => {
+            for arg in args.iter_mut() {
+                mark_expr(arg, ctx);
+            }
+        }
+    }
+}
+
+fn mark_expr(expr: &mut HirExpr<'_>, ctx: &mut LastUseCtx<'_>) {
+    match expr {
+        HirExpr::Nil(_)
+        | HirExpr::Void(_)
+        | HirExpr::Bool(..)
+        | HirExpr::Int(..)
+        | HirExpr::Float(..)
+        | HirExpr::String(..)
+        | HirExpr::Include(..)
+        | HirExpr::GlobalConst { .. }
+        | HirExpr::Break(..)
+        | HirExpr::Continue(..)
+        | HirExpr::Label { .. }
+        | HirExpr::Goto { .. } => {}
+
+        HirExpr::LocalVar { id, last_use, .. } => {
+            let is_unshared_local = matches!(
+                ctx.resolution.vars.get(id).map(|v| v.storage),
+                Some(VarStorage::Local { .. })
+            );
+            let same_loop_depth = ctx.var_loop_depth.get(id) == Some(&ctx.loop_depth);
+            if is_unshared_local && same_loop_depth && ctx.live.insert(*id) {
+                *last_use = true;
+            } else {
+                ctx.live.insert(*id);
+            }
+        }
+
+        HirExpr::VarDecl { id, init, .. } => {
+            ctx.live.remove(id);
+            if let Some(init_expr) = init {
+                mark_expr(init_expr, ctx);
+            }
+        }
+
+        HirExpr::SetLocal { id, rhs, .. } => {
+            ctx.live.remove(id);
+            mark_expr(rhs, ctx);
+        }
+
+        HirExpr::Unary { expr: inner, .. } | HirExpr::ToString(inner, _) => {
+            mark_expr(inner, ctx);
+        }
+
+        HirExpr::Binary { lhs, rhs, .. } => {
+            mark_expr(rhs, ctx);
+            mark_expr(lhs, ctx);
+        }
+
+        HirExpr::ShortCircuit { terms, .. } => {
+            for term in terms.iter_mut().rev() {
+                mark_expr(term, ctx);
+            }
+        }
+        HirExpr::CallMethod { args, .. } => {
+            for arg in args.iter_mut() {
+                mark_expr(arg, ctx);
+            }
+        }
+        HirExpr::CallVal { callee, args, .. } => {
+            for arg in args.iter_mut() {
+                mark_expr(arg, ctx);
+            }
+            mark_expr(callee, ctx);
+        }
+        HirExpr::Array(elems, _) => {
+            for elem in elems.iter_mut().rev() {
+                mark_expr(elem, ctx);
+            }
+        }
+        HirExpr::Dict(entries, _) => {
+            // Lowering evaluates val first, then key, so backward walk visits key then val
+            for (key, val) in entries.iter_mut().rev() {
+                mark_expr(key, ctx);
+                mark_expr(val, ctx);
+            }
+        }
+        HirExpr::GetChain { base, chain } => {
+            for step in chain.iter_mut().rev() {
+                mark_step(step, ctx);
+            }
+            mark_expr(base, ctx);
+        }
+        HirExpr::SetChain {
+            base,
+            chain,
+            compound_op,
+            rhs,
+            ..
+        } => {
+            let Some((target_step, prefix_steps)) = chain.split_last_mut() else {
+                return;
+            };
+            let last_call_chain_ind = prefix_steps
+                .iter()
+                .rposition(|s| matches!(s, HirAccessStep::Call(..) | HirAccessStep::CallField(..)));
+            if last_call_chain_ind.is_none() {
+                if let HirExpr::LocalVar { id: root_id, .. } = base.as_ref() {
+                    // Mutation of root_id keeps it live after rhs if anything reads it later,
+                    // and ensures base itself isn't treated as a destructive move.
+                    ctx.live.insert(*root_id);
+                }
+            }
+            mark_expr(rhs, ctx);
+            if compound_op.is_some() {
+                if let HirAccessStep::Index(idx_expr, _) = target_step {
+                    mark_expr(idx_expr, ctx);
+                }
+            }
+            if let HirAccessStep::Index(idx_expr, _) = target_step {
+                mark_expr(idx_expr, ctx);
+            }
+            for step in prefix_steps.iter_mut().rev() {
+                mark_step(step, ctx);
+            }
+            mark_expr(base, ctx);
+        }
+        HirExpr::Block(stmts, _) => mark_seq(stmts, ctx),
+        HirExpr::IfChain {
+            branches,
+            else_body,
+            ..
+        } => {
+            let base_live = ctx.live.clone();
+            let mut merged_live = base_live.clone();
+            if let Some(eb) = else_body {
+                ctx.live = base_live.clone();
+                mark_seq(eb, ctx);
+                merged_live.extend(&ctx.live);
+            }
+            for (cond, body) in branches.iter_mut().rev() {
+                ctx.live = base_live.clone();
+                mark_seq(body, ctx);
+                merged_live.extend(&ctx.live);
+                ctx.live = merged_live.clone();
+                mark_expr(cond, ctx);
+                merged_live = ctx.live.clone();
+            }
+            ctx.live = merged_live;
+        }
+        HirExpr::Loop { body, step, .. } => {
+            ctx.loop_depth += 1;
+            if let Some(s) = step {
+                mark_seq(s, ctx);
+            }
+            mark_seq(body, ctx);
+            ctx.loop_depth -= 1;
+        }
+        HirExpr::Return(val, _) => {
+            if let Some(v) = val {
+                mark_expr(v, ctx);
+            }
+        }
+        HirExpr::Func { var_id, .. } => {
+            if let Some(id) = var_id {
+                ctx.live.remove(id);
+            }
+        }
+    }
+}

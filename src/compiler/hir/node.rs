@@ -29,7 +29,7 @@ pub enum HirExpr<'a> {
     Include(&'a str, Loc),
 
     // Resolved Variables (No shadowing, no string lookups)
-    LocalVar{id:VarId,allow_undefined: bool,loc:Loc,}, // (VarId, Loc),
+    LocalVar{id:VarId,allow_undefined: bool,last_use: bool,loc:Loc,}, // (VarId, Loc),
     GlobalConst{name:&'a str, allow_undefined:bool, loc:Loc,}, //(&'a str, bool, Loc),
     VarDecl {
         id: VarId,
@@ -149,9 +149,12 @@ impl<'a> HirExpr<'a> {
                     && branches.iter().all(|(_, b)| b.last().is_some_and(|s| s.is_owned_rvalue()))
             }
 
+            HirExpr::LocalVar { last_use, .. } => *last_use,
+
             // Variable, constant, and field/index accesses may alias existing storage
-            HirExpr::LocalVar { .. }
-            | HirExpr::GlobalConst { .. }
+            // HirExpr::LocalVar { .. }
+            // |
+            HirExpr::GlobalConst { .. }
             | HirExpr::GetChain { .. }
             | HirExpr::SetChain { .. }
             | HirExpr::Loop { .. }
