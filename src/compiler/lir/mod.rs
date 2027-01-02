@@ -274,17 +274,18 @@ impl<'a> Lir<'a> {
     pub fn get_var(&mut self, var: LirAccessVar<'a>, allow_undefined: bool, loc: Loc) {
         self.add_next(LirNodeType::GetVar {var,allow_undefined,loc,});
     }
-    pub fn set_var(&mut self, var: LirAccessVar<'a>, allow_void: bool, loc: Loc) {
+
+    pub fn set_var(&mut self, var: LirAccessVar<'a>, allow_void: bool, skip_copy: bool, loc: Loc) {
         if let LirAccessVar::Const { .. } = var {unreachable!();};
 
-        if !allow_void {
+        if !skip_copy && !allow_void {
             self.copy_result(loc);
         }
 
         self.add_next(LirNodeType::SetVar {var,allow_void,loc,});
     }
 
-    pub fn call_method(&mut self,name: &'a str,params_num: usize,const_fallback: bool,loc: Loc,)  {
+    pub fn call_method(&mut self,name: &'a str,params_num: usize,const_fallback: bool,skip_copy: &[bool],loc: Loc,)  {
         //google
         self.resolve_method(name, params_num, loc);
 
@@ -296,7 +297,9 @@ impl<'a> Lir<'a> {
         }
 
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, true, loc);
+            if !skip_copy.get(offset).copied().unwrap_or(false) {
+                self.copy_stack_offset(offset, true, loc);
+            }
         }
 
         self.add_next(LirNodeType::CallResult {
@@ -315,11 +318,14 @@ impl<'a> Lir<'a> {
         params_num: usize,
         call_name: Option<&'a str>,
         pop_params: bool,
+        skip_copy: &[bool],
         loc: Loc,
     ) {
         //google
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, false, loc);
+            if !skip_copy.get(offset).copied().unwrap_or(false) {
+                self.copy_stack_offset(offset, false, loc);
+            }
         }
 
         self.add_next(LirNodeType::CallResult {
@@ -1145,9 +1151,11 @@ impl<'a> Lir<'a> {
     }
 
     //google
-    pub fn call_resolved_method(&mut self,name: &'a str,params_num: usize,pop_params: bool,loc: Loc,)  {
+    pub fn call_resolved_method(&mut self,name: &'a str,params_num: usize,pop_params: bool,skip_copy: &[bool],loc: Loc,)  {
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, true, loc);
+            if !skip_copy.get(offset).copied().unwrap_or(false) {
+                self.copy_stack_offset(offset, true, loc);
+            }
         }
 
         self.add_next(LirNodeType::CallResult {

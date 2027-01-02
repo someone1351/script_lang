@@ -621,6 +621,7 @@ impl<'a> Lir<'a> {
         params_num: usize,
         call_name: Option<&'a str>,
         pop_params: bool,
+        skip_copy: &[bool],
         loc: Loc,
     ) -> Result<(), LirError> {
         if self.body_stack_pushed_num(self.body_node_ind) < params_num {
@@ -639,7 +640,9 @@ impl<'a> Lir<'a> {
         //google
         // self.block_start(None, loc);
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, false, loc)?;
+            if !skip_copy.get(offset).copied().unwrap_or(false) {
+                self.copy_stack_offset(offset, false, loc)?;
+            }
         }
         self.add_next(LirNodeType::CallResult {
             params_num,
@@ -1715,6 +1718,7 @@ impl<'a> Lir<'a> {
         name: &'a str,
         params_num: usize,
         pop_params: bool,
+        skip_copy: &[bool],
         loc: Loc,
     ) -> Result<(), LirError> {
         if self.body_stack_pushed_num(self.body_node_ind) < params_num {
@@ -1723,7 +1727,9 @@ impl<'a> Lir<'a> {
 
         // self.block_start(None, loc);
         for offset in 0..params_num {
-            self.copy_stack_offset(offset, true, loc)?;
+            if !skip_copy.get(offset).copied().unwrap_or(false) {
+                self.copy_stack_offset(offset, true, loc)?;
+            }
         }
         self.add_next(LirNodeType::CallResult {
             params_num,

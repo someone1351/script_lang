@@ -990,34 +990,36 @@ fn lower_hir_step<'a>(
             lir.result_string(name, *loc);
             lir.stack_param_push(*loc);
             lir.stack_swap(*loc);
-            lir.call_method("_field", 2, false,*loc);
+            lir.call_method("_field", 2, false, &[],*loc);
         }
         HirAccessStep::FieldIndex(idx, loc) => {
             lir.stack_param_push(*loc);
             lir.result_int(*idx);
             lir.stack_param_push(*loc);
             lir.stack_swap(*loc);
-            lir.call_method("_field", 2, false, *loc);
+            lir.call_method("_field", 2, false, &[], *loc);
         }
         HirAccessStep::Index(idx_expr, loc) => {
             lir.stack_param_push(*loc);
             lower_hir_expr(idx_expr, lir, ctx)?;
             lir.stack_param_push(*loc);
             lir.stack_swap(*loc);
-            lir.call_method("_index", 2, false, *loc);
+            lir.call_method("_index", 2, false, &[], *loc);
         }
         HirAccessStep::Call(args, loc) => {
             lir.block_start(None, *loc);
             let self_var = lir.alloc_temp();
-            lir.set_var(self_var, true, *loc);
+            lir.set_var(self_var, true, true,*loc);
 
             for arg in args.iter().rev() {
                 lower_hir_expr(arg, lir, ctx)?;
                 lir.stack_param_push(*loc);
             }
 
+            let skip_copy: Vec<bool> = args.iter().map(|a| a.is_owned_rvalue()).collect();
+
             lir.get_var(self_var, true, *loc);
-            lir.call_result(args.len(), None, true,*loc);
+            lir.call_result(args.len(), None, true, &skip_copy,*loc);
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
 
@@ -1029,13 +1031,18 @@ fn lower_hir_step<'a>(
 
             lir.block_start(None, *loc);
             let self_var = lir.alloc_temp();
-            lir.set_var(self_var, true, *loc);
+            lir.set_var(self_var, true, true, *loc);
 
             //params
             for arg in args.iter().rev() {
                 lower_hir_expr(arg, lir, ctx)?;
                 lir.stack_param_push(*loc);
             }
+
+            //
+            let mut method_skip = Vec::with_capacity(total_params);
+            method_skip.push(false);
+            method_skip.extend(args.iter().map(|a| a.is_owned_rvalue()));
 
             //
             lir.get_var(self_var, true, *loc); //[args..]
@@ -1046,7 +1053,7 @@ fn lower_hir_step<'a>(
             // Jumps to `fallback_label` with `total_params` still on the stack.
             lir.goto(JmpCond::HasNotMethod, fallback_label, 0,*loc); //[args..,self]
 
-            lir.call_resolved_method(field_name, total_params, true, *loc); // => []
+            lir.call_resolved_method(field_name, total_params, true, &method_skip, *loc); // => []
 
             lir.goto(JmpCond::None, end_label, 0,*loc); //[args..]
 
@@ -1055,8 +1062,8 @@ fn lower_hir_step<'a>(
             lir.result_string(field_name, *loc);
             lir.stack_param_push(*loc); //[args..,self,field_name]
             lir.stack_swap(*loc); //[args..,field_name,self]
-            lir.call_method("_field", 2, false, *loc); //=> [args..,]
-            lir.call_result(args.len(), Some(field_name), true,*loc); //=>[]
+            lir.call_method("_field", 2, false, &[], *loc); //=> [args..,]
+            lir.call_result(args.len(), Some(field_name), true, &method_skip[1..],*loc); //=>[]
 
             lir.label(end_label, *loc); //[args..,]
             lir.block_end().map_err(e)?;
@@ -1132,23 +1139,35 @@ fn lower_hir_expr<'a>(
 
             ctx.var_access.insert(*id, access);
 
-            if let Some(init_expr) = init {
+            //
+            let skip_copy = if let Some(init_expr) = init {
                 lower_hir_expr(init_expr, lir, ctx)?;
+                init_expr.is_owned_rvalue()
             } else {
                 lir.result_nil();
-            }
+                true
+            };
 
-            lir.set_var(access, false, *loc);
+            //
+            // if let Some(init_expr) = init {
+            //     lower_hir_expr(init_expr, lir, ctx)?;
+            // } else {
+            //     lir.result_nil();
+            // }
+
+            lir.set_var(access, false,skip_copy, *loc);
         }
         HirExpr::SetLocal { id, rhs, loc  } => {
             let var = ctx.lookup_var_access(*id);
+            let skip_copy = rhs.is_owned_rvalue();
+
             lower_hir_expr(rhs, lir, ctx)?;
-            lir.set_var(var, false, *loc);
+            lir.set_var(var, false,skip_copy, *loc);
         }
         HirExpr::Unary { op, expr, loc } => {
             lower_hir_expr(expr, lir, ctx)?;
             lir.stack_param_push(*loc);
-            lir.call_method(op, 1, false, *loc);
+            lir.call_method(op, 1, false, &[], *loc);
         }
         HirExpr::Binary { op, lhs, rhs, loc } => {
             lower_hir_expr(lhs, lir, ctx)?;
@@ -1156,7 +1175,7 @@ fn lower_hir_expr<'a>(
             lower_hir_expr(rhs, lir, ctx)?;
             lir.stack_param_push(*loc);
             lir.stack_swap(*loc);
-            lir.call_method(op, 2, false, *loc);
+            lir.call_method(op, 2, false, &[], *loc);
         }
         HirExpr::ShortCircuit { is_or, terms, loc } => {
             let cond = if *is_or { JmpCond::True } else { JmpCond::False };
@@ -1179,37 +1198,42 @@ fn lower_hir_expr<'a>(
                 lir.stack_param_push(*loc);
             }
 
-            lir.call_method(name, args.len(),*const_fallback, *loc);
+            let skip_copy: Vec<bool> = args.iter().map(|a| a.is_owned_rvalue()).collect();
+            lir.call_method(name, args.len(),*const_fallback, &skip_copy,*loc);
         }
         HirExpr::CallVal {callee,call_name,args,loc,} => {
             lower_hir_expr(callee, lir, ctx)?;
             lir.block_start(None, *loc);
 
             let self_var = lir.alloc_temp();
-            lir.set_var(self_var, true, *loc);
+            lir.set_var(self_var, true, true,*loc);
 
             for arg in args.iter().rev() {
                 lower_hir_expr(arg, lir, ctx)?;
                 lir.stack_param_push(*loc);
             }
 
+            let skip_copy: Vec<bool> = args.iter().map(|a| a.is_owned_rvalue()).collect();
+
             lir.get_var(self_var, true, *loc);
-            lir.call_result(args.len(), *call_name, true,*loc);
+            lir.call_result(args.len(), *call_name, true, &skip_copy,*loc);
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
         }
         HirExpr::Array(elems, loc) => {
             lir.block_start(None, *loc);
 
             let d_var = lir.alloc_temp();
-            lir.call_method("array", 0, false, *loc);
-            lir.set_var(d_var, true, *loc);
+            lir.call_method("array", 0, false, &[], *loc);
+            lir.set_var(d_var, true,true, *loc);
 
             for elem in elems {
                 lower_hir_expr(elem, lir, ctx)?;
                 lir.stack_param_push(*loc);
                 lir.get_var(d_var, true, *loc);
                 lir.stack_param_push(*loc);
-                lir.call_method("push", 2, false, *loc);
+
+                let skip_copy= &[true, elem.is_owned_rvalue()];
+                lir.call_method("push", 2, false, skip_copy, *loc);
             }
 
             lir.get_var(d_var, true, *loc);
@@ -1218,8 +1242,8 @@ fn lower_hir_expr<'a>(
         HirExpr::Dict(entries, loc) => {
             lir.block_start(None, *loc);
             let d_var = lir.alloc_temp();
-            lir.call_method("dict", 0, false, *loc);
-            lir.set_var(d_var, true, *loc);
+            lir.call_method("dict", 0, false, &[], *loc);
+            lir.set_var(d_var, true,true, *loc);
 
             for (key, val) in entries {
                 lower_hir_expr(val, lir, ctx)?;
@@ -1228,7 +1252,9 @@ fn lower_hir_expr<'a>(
                 lir.stack_param_push(*loc);
                 lir.get_var(d_var, true, *loc);
                 lir.stack_param_push(*loc);
-                lir.call_method("insert", 3, false, *loc);
+
+                let skip_copy=&[true, true, val.is_owned_rvalue()];
+                lir.call_method("insert", 3, false,skip_copy, *loc);
             }
 
             lir.get_var(d_var, true, *loc);
@@ -1280,7 +1306,7 @@ fn lower_hir_expr<'a>(
                 lir.stack_rot_left(step_loc);
 
                 //(container, key)
-                lir.call_method(func, 2, false, step_loc); //get, result = next container
+                lir.call_method(func, 2, false, &[], step_loc); //get, result = next container
             }
 
             // Evaluate final target key, optional compound op, and RHS
@@ -1300,9 +1326,11 @@ fn lower_hir_expr<'a>(
                 lir.stack_rot_left(target_loc);
 
                 //(target_container, target_key)
-                lir.call_method(end_field_func, 2, false, target_loc); //result = cur_val
+                lir.call_method(end_field_func, 2, false, &[], target_loc); //result = cur_val
                 lir.stack_param_push(target_loc); //cur_val (for compound op)
             }
+
+            let rhs_owned = compound_op.is_some() || rhs.is_owned_rvalue();
 
             lower_hir_expr(rhs, lir, ctx)?; //eval rhs
 
@@ -1311,7 +1339,7 @@ fn lower_hir_expr<'a>(
                 lir.stack_swap(*op_loc);
 
                 //(current_value, rhs_value)
-                lir.call_method(op_method, 2, false, *op_loc); //op(cur_val,rhs)
+                lir.call_method(op_method, 2, false, &[], *op_loc); //op(cur_val,rhs)
             }
 
             lir.stack_param_push(target_loc); //cur_val or op(cur_val,rhs)
@@ -1319,7 +1347,7 @@ fn lower_hir_expr<'a>(
             lir.stack_rot_left(target_loc);
 
             //(target_container, target_key, new_value)
-            lir.call_method(end_field_func, 3, false, target_loc); //set target container, returnss void (stop) or updated target container
+            lir.call_method(end_field_func, 3, false, &[true, true, rhs_owned], target_loc); //set target container, returnss void (stop) or updated target container
 
             // Write back modified copies up the chain; stop early if a setter mutates in-place (returns Void)
             let wb_end_label = ctx.alloc_synth_label();
@@ -1342,14 +1370,14 @@ fn lower_hir_expr<'a>(
                 lir.stack_rot_left(field_loc);
 
                 //(parent_container, step_key, updated_child_container)
-                lir.call_method(func, 3, false, field_loc); //result = updated_container or void(stop)
+                lir.call_method(func, 3, false, &[], field_loc); //result = updated_container or void(stop)
             }
 
             if last_call_chain_ind.is_none() {
                 if let HirExpr::LocalVar{id:root_id, loc:root_loc, ..} = base.as_ref() {
                     let root_var = ctx.lookup_var_access(*root_id);
                     lir.goto(JmpCond::Void, wb_end_label,0, *root_loc);
-                    lir.set_var(root_var, true, *root_loc); //set root
+                    lir.set_var(root_var, true, true,*root_loc); //set root
                 }
             }
 
@@ -1401,7 +1429,7 @@ fn lower_hir_expr<'a>(
 
             let r_val = lir.alloc_temp();
             lir.result_void();
-            lir.set_var(r_val, true, *loc);
+            lir.set_var(r_val, true,true, *loc);
             lir.block_start(Some("loop"), *loc);
             // ctx.record_scope(lir.body_node_ind);
             let loop_scope = ctx.record_scope(lir.body_node_ind);
@@ -1413,7 +1441,7 @@ fn lower_hir_expr<'a>(
 
             lir.result_void();
             lower_hir_seq(body, lir, ctx)?;
-            lir.set_var(r_val, true, *loc);
+            lir.set_var(r_val, true,true, *loc);
             ctx.cur_scope = loop_scope;
 
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
@@ -1517,7 +1545,7 @@ fn lower_hir_expr<'a>(
                         let env_access = ctx.env_access(owner_scope, comp_ind, slot_ind);
 
                         lir.get_var(param_access, false, *loc);
-                        lir.set_var(env_access, false, *loc);
+                        lir.set_var(env_access, false, true,*loc);
                         env_access
                     }
                     _ => param_access,
@@ -1534,7 +1562,7 @@ fn lower_hir_expr<'a>(
 
                     let access = ctx.bind_var(vararg_pid, lir, *loc);
 
-                    lir.set_var(access, false, *loc);
+                    lir.set_var(access, false,true, *loc);
 
                     let prev = ctx.var_access.insert(vararg_pid, access);
                     prev_bindings.push((vararg_pid, prev));
@@ -1569,7 +1597,7 @@ fn lower_hir_expr<'a>(
                     ctx.bind_var(*id, lir, *loc)
                 };
 
-                lir.set_var(access, false, *loc);
+                lir.set_var(access, false,true, *loc);
             }
         }
         HirExpr::ToString(inner, loc) => {
@@ -1578,7 +1606,7 @@ fn lower_hir_expr<'a>(
             lir.block_start(None, *loc);
             lir.to_block_end(JmpCond::Undefined, 0, None,0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.stack_param_push(*loc);
-            lir.call_method("string", 1, false, *loc);
+            lir.call_method("string", 1, false, &[], *loc);
             lir.to_block_end(JmpCond::None, 1,None,0, *loc).map_err(|e| HirError::from_lir(*loc, e))?;
             lir.block_end().map_err(|e| HirError::from_lir(*loc, e))?;
             lir.result_string("undefined", *loc);

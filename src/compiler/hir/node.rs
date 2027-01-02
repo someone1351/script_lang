@@ -119,3 +119,43 @@ pub enum HirExpr<'a> {
         loc: Loc,
     },
 }
+
+
+
+impl<'a> HirExpr<'a> {
+    pub fn is_owned_rvalue(&self) -> bool {
+        match self {
+            // Freshly allocated values, literals, and call results
+            HirExpr::Nil(_)
+            | HirExpr::Void(_)
+            | HirExpr::Bool(..)
+            | HirExpr::Int(..)
+            | HirExpr::Float(..)
+            | HirExpr::String(..)
+            | HirExpr::Array(..)
+            | HirExpr::Dict(..)
+            | HirExpr::Func { .. }
+            | HirExpr::CallMethod { .. }
+            | HirExpr::CallVal { .. }
+            | HirExpr::Unary { .. }
+            | HirExpr::Binary { .. }
+            | HirExpr::ToString(..) => true,
+
+            // Compound control-flow expressions are owned only if every tail branch is owned
+            HirExpr::Block(stmts, _) => stmts.last().is_some_and(|s| s.is_owned_rvalue()),
+            HirExpr::ShortCircuit { terms, .. } => terms.iter().all(|t| t.is_owned_rvalue()),
+            HirExpr::IfChain { branches, else_body, .. } => {
+                else_body.as_ref().is_some_and(|eb| eb.last().is_some_and(|s| s.is_owned_rvalue()))
+                    && branches.iter().all(|(_, b)| b.last().is_some_and(|s| s.is_owned_rvalue()))
+            }
+
+            // Variable, constant, and field/index accesses may alias existing storage
+            HirExpr::LocalVar { .. }
+            | HirExpr::GlobalConst { .. }
+            | HirExpr::GetChain { .. }
+            | HirExpr::SetChain { .. }
+            | HirExpr::Loop { .. }
+            | _ => false,
+        }
+    }
+}

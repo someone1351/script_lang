@@ -158,11 +158,11 @@ pub fn test_script3<P: AsRef<Path> >(path: P,debug_compile: bool,  ) {
 
 fn main() {
 
-    println!("");
-    test_script3("scripts/clike/test22.script",false,);
-    println!("");
+    // println!("");
+    // test_script3("scripts/clike/test22.script",false,);
+    // println!("");
 
-    test_script3("scripts/clike/test23.script",false,);
+    test_script3("scripts/clike/test24.script",true,);
     println!("");
 
     // test_methods();
